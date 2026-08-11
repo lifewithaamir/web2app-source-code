@@ -12,8 +12,8 @@ import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { loadConfig, type AppConfig } from '@/constants/storage';
 import { getTheme } from '@/constants/themes';
+import appConfig from '../config';
 // react-native-webview 14 ships platform-specific declarations that TypeScript
 // can resolve as `never` under Expo Router's web/native compiler. The runtime
 // component is the normal typed native WebView on Android and iOS.
@@ -21,17 +21,8 @@ const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
 export default function ViewerScreen() {
   const insets = useSafeAreaInsets();
-  const [config, setConfig] = useState<AppConfig | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const webviewRef = useRef<any>(null);
-
-  useEffect(() => {
-    (async () => {
-      const cfg = await loadConfig();
-      if (!cfg) { router.replace('/setup' as any); return; }
-      setConfig(cfg);
-    })();
-  }, []);
 
   // Android hardware back → WebView back if possible
   useEffect(() => {
@@ -46,9 +37,7 @@ export default function ViewerScreen() {
     return () => sub.remove();
   }, [canGoBack]);
 
-  if (!config) return null;
-
-  const theme = getTheme(config.theme);
+  const theme = getTheme(appConfig.themeSettings.defaultTheme);
   const HEADER_H = 52 + insets.top;
 
   const onNavState = (state: WebViewNavigation) => {
@@ -70,10 +59,10 @@ export default function ViewerScreen() {
         </TouchableOpacity>
         <View style={styles.headerMid}>
           <Text style={[styles.headerBrand, { color: theme.text }]} numberOfLines={1}>
-            {config.brand}
+            {appConfig.appName}
           </Text>
           <Text style={[styles.headerUrl, { color: theme.subtext ?? '#94a3b8' }]} numberOfLines={1}>
-            {config.url.replace(/^https?:\/\//, '')}
+            {appConfig.websiteUrl.replace(/^https?:\/\//, '')}
           </Text>
         </View>
         <View style={[styles.headerDot, { backgroundColor: theme.accent }]} />
@@ -85,7 +74,7 @@ export default function ViewerScreen() {
       {/* WebView */}
       <NativeWebView
         ref={webviewRef}
-        source={{ uri: config.url }}
+        source={{ uri: appConfig.websiteUrl }}
         style={styles.webview}
         javaScriptEnabled
         domStorageEnabled

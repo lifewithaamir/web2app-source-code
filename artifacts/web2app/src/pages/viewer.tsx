@@ -6,19 +6,11 @@ import appConfig from '@/config.js';
 
 export default function ViewerScreen() {
   const [, setLocation] = useLocation();
-  const [url, setUrl] = useState('');
+  const [url] = useState(appConfig.websiteUrl);
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
-    const savedUrl = localStorage.getItem('web2app_url');
-    if (!savedUrl) {
-      setLocation('/');
-      return;
-    }
-    setUrl(savedUrl);
-
-    const savedTheme = localStorage.getItem('web2app_theme') as any;
-    if (savedTheme) applyTheme(savedTheme);
+    applyTheme(appConfig.themeSettings.defaultTheme as any);
   }, [setLocation]);
 
   if (!url) return null;
@@ -43,11 +35,11 @@ export default function ViewerScreen() {
         }}
       >
         <button
-          onClick={() => setLocation('/')}
+          onClick={() => window.location.reload()}
           className="p-2 rounded-full active:bg-white/20 transition-colors -ml-1 shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center touch-manipulation"
           data-testid="button-viewer-back"
           style={{ color: 'var(--app-accent)' }}
-          aria-label="Back to setup"
+          aria-label="Reload configured app"
         >
           <ChevronLeft size={26} />
         </button>

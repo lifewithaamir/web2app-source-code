@@ -1,12 +1,14 @@
 /**
  * Primary white-label settings.
  *
- * Update this file when rebranding the app. The setup screen still lets an
- * end user choose the website, logo, language, and visual theme at runtime.
+ * Update this file when rebranding the app. These values are loaded directly
+ * when the app launches; no in-app configuration screen is required.
  */
 export default {
   appName: 'Web2App',
-  websiteUrl: '',
+  websiteUrl: 'https://example.com',
+  logo: null,
+  language: 'en',
   primaryColor: '#d4af37',
   themeSettings: {
     defaultTheme: 'dark-luxury',

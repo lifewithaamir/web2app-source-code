@@ -3,7 +3,7 @@
  */
 export default {
   appName: 'Web2App',
-  websiteUrl: '',
+  websiteUrl: 'https://example.com',
   primaryColor: '#d4af37',
   themeSettings: {
     defaultTheme: 'dark-luxury',

@@ -22,7 +22,6 @@ function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
       <Stack.Screen name="index" />
-      <Stack.Screen name="setup" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="custom-splash" options={{ animation: 'fade' }} />
       <Stack.Screen name="viewer" options={{ animation: 'fade' }} />
       {/* Keep (tabs) registered so Expo Router doesn't error on discovery */}

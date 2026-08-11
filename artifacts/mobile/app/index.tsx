@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
-import { loadConfig } from '@/constants/storage';
 import appConfig from '../config';
 
 /**
@@ -11,17 +10,7 @@ import appConfig from '../config';
 export default function IndexScreen() {
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const config = await loadConfig();
-      if (cancelled) return;
-      if (!config) {
-        // First run — show setup
-        router.replace('/setup' as any);
-      } else {
-        // Already configured — go to the branded splash, then the viewer.
-        router.replace('/custom-splash' as any);
-      }
-    })();
+    router.replace('/custom-splash' as any);
     return () => { cancelled = true; };
   }, []);
 

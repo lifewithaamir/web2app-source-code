@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Text, Image, StyleSheet, Animated, StatusBar } from 'react-native';
 import { router } from 'expo-router';
-import { loadConfig } from '@/constants/storage';
 import { getTheme } from '@/constants/themes';
 import appConfig from '../config';
 
@@ -18,11 +17,6 @@ export default function CustomSplashScreen() {
 
     // After 2 seconds, decide where to go
     const timer = setTimeout(async () => {
-      const config = await loadConfig();
-      if (!config) {
-        router.replace('/setup' as any);
-        return;
-      }
       router.replace('/viewer' as any);
     }, 2000);
 
@@ -32,7 +26,6 @@ export default function CustomSplashScreen() {
   return <SplashContent opacity={opacity} scale={scale} />;
 }
 
-// Inner component reads config synchronously from storage on mount for display
 function SplashContent({
   opacity,
   scale,
@@ -40,15 +33,9 @@ function SplashContent({
   opacity: Animated.Value;
   scale: Animated.Value;
 }) {
-  const [config, setConfig] = useState<any>(null);
-
-  useEffect(() => {
-    loadConfig().then(setConfig);
-  }, []);
-
-  const theme = config ? getTheme(config.theme) : getTheme('dark-luxury');
-  const brand = config?.brand ?? appConfig.appName;
-  const logo = config?.logo ?? null;
+  const theme = getTheme(appConfig.themeSettings.defaultTheme);
+  const brand = appConfig.appName;
+  const logo = appConfig.logo;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg }]}>

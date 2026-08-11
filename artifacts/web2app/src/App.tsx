@@ -11,7 +11,6 @@ import {
   Router as WouterRouter,
 } from 'wouter';
 
-import SetupScreen from '@/pages/setup';
 import ViewerScreen from '@/pages/viewer';
 
 const queryClient = new QueryClient();
@@ -20,7 +19,7 @@ function Router() {
   return (
     <RoutedErrorBoundary>
       <Switch>
-        <Route path="/" component={SetupScreen} />
+        <Route path="/" component={ViewerScreen} />
         <Route path="/viewer" component={ViewerScreen} />
         <Route component={NotFound} />
       </Switch>
