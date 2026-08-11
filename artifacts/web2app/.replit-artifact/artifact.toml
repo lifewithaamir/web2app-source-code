@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Web2App Play Store Trial"
+description = "A Web2App trial app that lets users enter a website URL and view it inside a branded mobile-style wrapper. Features 6 professional themes, a 7-day trial timer stored in encrypted local storage, floating WhatsApp and Email contact buttons, and an 8-language expiry lock screen after the trial period ends. Developed by CH Aamir Habib."
+version = "1.0.0"
+id = "artifacts/web2app"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20388
+
+[services.development]
+run = "pnpm --filter @workspace/web2app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/web2app", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/web2app/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20388"
+BASE_PATH = "/"

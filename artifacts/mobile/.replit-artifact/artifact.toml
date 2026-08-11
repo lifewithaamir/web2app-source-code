@@ -1,0 +1,24 @@
+kind = "mobile"
+previewPath = "/mobile/"
+title = "Web2App Mobile (Android)"
+description = "A native React Native (Expo) Android app that loads any website in a full-screen WebView. Features a one-time setup screen with URL, brand name, logo picker, and 6 theme swatches, a 7-day trial timer stored in encrypted AsyncStorage, floating WhatsApp and Email contact buttons, a branded splash screen, and an 8-language expiry lock screen after the trial ends. Developed by CH Aamir Habib."
+version = "1.0.0"
+id = "artifacts/mobile"
+router = "expo-domain"
+
+[[services]]
+name = "expo"
+ensurePreviewReachable = "/status"
+paths = [ "/mobile/" ]
+localPort = 18115
+
+[services.development]
+run = "pnpm --filter @workspace/mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/mobile", "run", "serve" ]
+
+[services.env]
+PORT = "18115"
+BASE_PATH = "/mobile/"
