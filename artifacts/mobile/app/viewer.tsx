@@ -48,28 +48,35 @@ export default function ViewerScreen() {
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={theme.bg} />
 
-      {/* App Chrome Header */}
-      <View style={[styles.header, { backgroundColor: theme.bg, height: HEADER_H, paddingTop: insets.top }]}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.replace('/custom-splash' as any)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Feather name="chevron-left" size={26} color={theme.accent} />
-        </TouchableOpacity>
-        <View style={styles.headerMid}>
-          <Text style={[styles.headerBrand, { color: theme.text }]} numberOfLines={1}>
-            {appConfig.appName}
-          </Text>
-          <Text style={[styles.headerUrl, { color: theme.subtext ?? '#94a3b8' }]} numberOfLines={1}>
-            {appConfig.websiteUrl.replace(/^https?:\/\//, '')}
-          </Text>
-        </View>
-        <View style={[styles.headerDot, { backgroundColor: theme.accent }]} />
-      </View>
+      {appConfig.showAppHeader && (
+        <>
+          {/* App Chrome Header */}
+          <View style={[styles.header, { backgroundColor: theme.bg, height: HEADER_H, paddingTop: insets.top }]}>
+            {canGoBack && (
+              <TouchableOpacity
+                style={styles.backBtn}
+                onPress={() => webviewRef.current?.goBack()}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Go back"
+              >
+                <Feather name="chevron-left" size={26} color={theme.accent} />
+              </TouchableOpacity>
+            )}
+            <View style={styles.headerMid}>
+              <Text style={[styles.headerBrand, { color: theme.text }]} numberOfLines={1}>
+                {appConfig.appName}
+              </Text>
+              <Text style={[styles.headerUrl, { color: theme.subtext ?? '#94a3b8' }]} numberOfLines={1}>
+                {appConfig.websiteUrl.replace(/^https?:\/\//, '')}
+              </Text>
+            </View>
+            <View style={[styles.headerDot, { backgroundColor: theme.accent }]} />
+          </View>
 
-      {/* Divider */}
-      <View style={[styles.divider, { backgroundColor: theme.accent + '44' }]} />
+          {/* Divider */}
+          <View style={[styles.divider, { backgroundColor: theme.accent + '44' }]} />
+        </>
+      )}
 
       {/* WebView */}
       <NativeWebView
@@ -81,7 +88,7 @@ export default function ViewerScreen() {
         startInLoadingState
         // Native WebView pull-to-refresh reloads the current URL when the user
         // swipes down from anywhere on the page.
-        pullToRefreshEnabled={true}
+         pullToRefreshEnabled={true}
         mixedContentMode="always"
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
