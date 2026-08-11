@@ -1,5 +1,13 @@
 import { useEffect, useRef } from 'react';
-import { View, Text, Image, StyleSheet, Animated, StatusBar } from 'react-native';
+import {
+  View,
+  Text,
+  Image,
+  StyleSheet,
+  Animated,
+  StatusBar,
+  ActivityIndicator,
+} from 'react-native';
 import { router } from 'expo-router';
 import { getTheme } from '@/constants/themes';
 import appConfig from '../config';
@@ -58,12 +66,13 @@ function SplashContent({
         <Text style={[styles.tagline, { color: theme.subtext ?? '#94a3b8' }]}>
           {appConfig.themeSettings.splashTagline}
         </Text>
-        <View style={[styles.accentDot, { backgroundColor: theme.accent }]} />
+        <ActivityIndicator
+          size="small"
+          color={theme.accent}
+          style={styles.loader}
+          accessibilityLabel="Loading"
+        />
       </Animated.View>
-
-      <Text style={[styles.devCredit, { color: theme.subtext ?? '#475569' }]}>
-        Developed by CH Aamir Habib
-      </Text>
     </View>
   );
 }
@@ -77,6 +86,5 @@ const styles = StyleSheet.create({
   logoMark:        { fontSize: 48, fontWeight: '800' },
   brandName:       { fontSize: 34, fontWeight: '800', letterSpacing: -1, textAlign: 'center' },
   tagline:         { fontSize: 14, letterSpacing: 0.4 },
-  accentDot:       { width: 8, height: 8, borderRadius: 4, marginTop: 8 },
-  devCredit:       { position: 'absolute', bottom: 40, fontSize: 12 },
+  loader:          { marginTop: 8 },
 });

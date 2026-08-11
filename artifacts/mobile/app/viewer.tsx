@@ -79,9 +79,9 @@ export default function ViewerScreen() {
         javaScriptEnabled
         domStorageEnabled
         startInLoadingState
-        // Use the native Android swipe gesture so WebView page scrolling and
-        // pull-to-refresh do not compete inside a nested React Native ScrollView.
-        pullToRefreshEnabled={Platform.OS === 'android'}
+        // Native WebView pull-to-refresh reloads the current URL when the user
+        // swipes down from anywhere on the page.
+        pullToRefreshEnabled={true}
         mixedContentMode="always"
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
