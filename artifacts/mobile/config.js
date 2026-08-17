@@ -8,6 +8,7 @@ export default {
   appName: 'Web2App',
   websiteUrl: 'https://example.com',
   showAppHeader: false,
+  enableBackToTop: true,
   logo: null,
   language: 'en',
   primaryColor: '#d4af37',

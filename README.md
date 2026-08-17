@@ -6,6 +6,7 @@ A clean, commercial-ready Web2App template built with React Native and Expo. Tur
 
 - **Full-screen UI** — the website fills the screen with no app header, footer, or unnecessary chrome.
 - **Native pull-to-refresh** — swipe down from the top of the page to reload the current website.
+- **Smart back-to-top button** — automatically detects an existing website back-to-top control and only adds a native button when one is not already available.
 - **Clean navigation** — website navigation stays inside the WebView, with Android back navigation support.
 - **Config-driven branding** — update one configuration file to rebrand the app.
 - **Automated APK builds** — GitHub Actions builds a release APK using `.github/workflows/build.yml`.
@@ -25,6 +26,7 @@ export default {
   appName: 'Your App Name',
   websiteUrl: 'https://your-website.com',
   showAppHeader: false,
+  enableBackToTop: true,
   logo: null,
   language: 'en',
   primaryColor: '#d4af37',
@@ -44,6 +46,7 @@ Update these values:
 | `primaryColor` | Main accent color used by the app |
 | `themeSettings.defaultTheme` | Splash and app theme |
 | `themeSettings.splashTagline` | Text displayed below the app name |
+| `enableBackToTop` | Enables the smart native back-to-top button |
 | `logo` | Optional logo asset configuration |
 
 The app reads these settings directly at launch. Buyers do not need to enter a URL inside the app.
