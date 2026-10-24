@@ -1,0 +1,305 @@
+import { randomBytes } from "node:crypto";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { Router, type IRouter, type Request } from "express";
+import {
+  CreateCaptchaResponse,
+  GetPublicConfigResponse,
+  RecordContactClickBody,
+  RequestUploadUrlBody,
+  RequestUploadUrlResponse,
+} from "@workspace/api-zod";
+import { db } from "@workspace/db";
+import {
+  appRequestsTable,
+  contactSettingsTable,
+  contactClicksTable,
+  paymentMethodsTable,
+  uploadTicketsTable,
+  visitorAnalyticsTable,
+} from "@workspace/db/schema";
+import { requireAdmin } from "../lib/auth";
+import { publicUrl } from "../lib/builds";
+import {
+  allowRequest,
+  clientAddress,
+  createCaptcha,
+  keyedDigest,
+  tokenDigest,
+  verifyCaptcha,
+} from "../lib/security";
+import {
+  createObjectKey,
+  createUploadUrl,
+  isSupportedMime,
+  readStoredObject,
+  writeLocalUploadStream,
+  type UploadMime,
+  type UploadPurpose,
+} from "../lib/storage";
+
+const router: IRouter = Router();
+const LOGO_LIMIT = 5 * 1024 * 1024;
+const APK_LIMIT = 120 * 1024 * 1024;
+
+function feeFromEnv(key: string, fallback: number): number {
+  const raw = process.env[key];
+  const value = raw === undefined ? fallback : Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`${key} must be a non-negative number.`);
+  }
+  return value;
+}
+
+async function recordVisitor(req: Request): Promise<void> {
+  const ipHash = keyedDigest(`visitor:${clientAddress(req)}`);
+  const recent = await db
+    .select({ id: visitorAnalyticsTable.id })
+    .from(visitorAnalyticsTable)
+    .where(
+      and(
+        eq(visitorAnalyticsTable.ipHash, ipHash),
+        gt(
+          visitorAnalyticsTable.visitedAt,
+          new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
+        ),
+      ),
+    )
+    .limit(1);
+  await db.insert(visitorAnalyticsTable).values({
+    ipHash,
+    userAgent: String(req.headers["user-agent"] ?? "").slice(0, 512),
+    isReturning: recent.length > 0,
+  });
+}
+
+router.get("/public/config", async (req, res) => {
+  await recordVisitor(req);
+  const contacts = await db
+    .select({
+      category: contactSettingsTable.category,
+      labelName: contactSettingsTable.labelName,
+      phoneNumber: contactSettingsTable.phoneNumber,
+      messageTemplate: contactSettingsTable.messageTemplate,
+    })
+    .from(contactSettingsTable)
+    .where(eq(contactSettingsTable.isActive, true))
+    .orderBy(desc(contactSettingsTable.id));
+  const paymentMethods = await db
+    .select({
+      currencyName: paymentMethodsTable.currencyName,
+      extraDetails: paymentMethodsTable.extraDetails,
+      qrObjectKey: paymentMethodsTable.qrObjectKey,
+    })
+    .from(paymentMethodsTable)
+    .where(eq(paymentMethodsTable.isActive, true))
+    .orderBy(desc(paymentMethodsTable.id));
+  const data = GetPublicConfigResponse.parse({
+    brandName: process.env.BRAND_NAME ?? "WebToApp Cloud",
+    slogan: process.env.BRAND_SLOGAN ?? "Build, convert, launch.",
+    downloadFeeUsd: feeFromEnv("DOWNLOAD_FEE_USD", 5),
+    playStoreOfferUsd: feeFromEnv("PLAYSTORE_OFFER_USD", 20),
+    paymentMethods: paymentMethods.map((method) => ({
+      currencyName: method.currencyName,
+      extraDetails: method.extraDetails,
+      qrUrl: method.qrObjectKey
+        ? publicUrl(`/api/files/${method.qrObjectKey}`)
+        : null,
+    })),
+    contacts,
+  });
+  res.json(data);
+});
+
+router.post("/security/captcha", async (req, res) => {
+  const rate = await allowRequest(
+    `captcha:${clientAddress(req)}`,
+    20,
+    10 * 60 * 1000,
+    5 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 60));
+    res.status(429).json({ message: "Please wait before requesting another challenge." });
+    return;
+  }
+  const data = CreateCaptchaResponse.parse(await createCaptcha());
+  res.status(201).json(data);
+});
+
+router.post("/analytics/contact-click", async (req, res) => {
+  const input = RecordContactClickBody.parse(req.body);
+  const ip = clientAddress(req);
+  const rate = await allowRequest(
+    `contact-click:${ip}:${input.category}`,
+    30,
+    15 * 60 * 1000,
+    15 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    res.status(429).json({ message: "Too many support-link clicks." });
+    return;
+  }
+  await db.insert(contactClicksTable).values({
+    category: input.category,
+    ipHash: keyedDigest(`contact:${ip}`),
+  });
+  res.json({ success: true });
+});
+
+router.post(
+  "/uploads/request-url",
+  async (req, res, next) => {
+    const parsed = RequestUploadUrlBody.safeParse(req.body);
+    if (parsed.success && parsed.data.purpose === "payment_qr") {
+      return requireAdmin(req, res, next);
+    }
+    next();
+  },
+  async (req, res) => {
+    const input = RequestUploadUrlBody.parse(req.body);
+    const rate = await allowRequest(
+      `upload:${clientAddress(req)}:${input.purpose}`,
+      input.purpose === "app_logo" ? 8 : 15,
+      10 * 60 * 1000,
+      10 * 60 * 1000,
+    );
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 60));
+      res.status(429).json({ message: "Too many upload requests. Please wait and try again." });
+      return;
+    }
+    if (!isSupportedMime(input.contentType) || input.sizeBytes > LOGO_LIMIT) {
+      res.status(400).json({ message: "Choose a PNG, JPG, or WebP image no larger than 5 MB." });
+      return;
+    }
+    const captchaValid = await verifyCaptcha(input.captchaId, input.captchaAnswer);
+    if (!captchaValid) {
+      res.status(400).json({ message: "The verification code is invalid or expired." });
+      return;
+    }
+    const objectKey = createObjectKey(input.contentType as UploadMime);
+    const token = randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    await db.insert(uploadTicketsTable).values({
+      tokenHash: tokenDigest(token),
+      objectKey,
+      contentType: input.contentType,
+      sizeBytes: input.sizeBytes,
+      purpose: input.purpose as UploadPurpose,
+      expiresAt,
+    });
+    const uploadUrl = await createUploadUrl({
+      objectKey,
+      contentType: input.contentType as UploadMime,
+      token,
+    });
+    const result = RequestUploadUrlResponse.parse({
+      uploadUrl: publicUrl(uploadUrl),
+      objectKey,
+      publicUrl: publicUrl(`/api/files/${objectKey}`),
+    });
+    res.json(result);
+  },
+);
+
+router.put("/uploads/local", async (req, res) => {
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  if (token.length < 32 || token.length > 128) {
+    res.status(401).json({ message: "Upload token is invalid." });
+    return;
+  }
+  const tokenHash = tokenDigest(token);
+  const [ticket] = await db
+    .select()
+    .from(uploadTicketsTable)
+    .where(
+      and(
+        eq(uploadTicketsTable.tokenHash, tokenHash),
+        gt(uploadTicketsTable.expiresAt, new Date()),
+        isNull(uploadTicketsTable.uploadedAt),
+      ),
+    )
+    .limit(1);
+  if (!ticket) {
+    res.status(401).json({ message: "Upload token expired or already used." });
+    return;
+  }
+  const contentType = String(req.headers["content-type"] ?? "").split(";")[0] as UploadMime;
+  if (contentType !== ticket.contentType || !isSupportedMime(contentType)) {
+    res.status(400).json({ message: "The uploaded file type does not match the request." });
+    return;
+  }
+  const isApk = ticket.purpose === "apk_build";
+  const maxBytes = isApk ? APK_LIMIT : LOGO_LIMIT;
+  const declaredLength = Number(req.headers["content-length"]);
+  if (
+    !Number.isSafeInteger(declaredLength) ||
+    declaredLength <= 0 ||
+    declaredLength > maxBytes ||
+    (!isApk && declaredLength !== ticket.sizeBytes)
+  ) {
+    res.status(413).json({ message: "The uploaded file is larger than allowed." });
+    return;
+  }
+  const rate = await allowRequest(`upload-token:${tokenHash}`, 3, 30 * 60 * 1000, 30 * 60 * 1000);
+  if (!rate.allowed) {
+    res.status(429).json({ message: "Upload token has been temporarily rate limited." });
+    return;
+  }
+  let sizeBytes: number;
+  try {
+    sizeBytes = await writeLocalUploadStream(
+      ticket.objectKey,
+      contentType,
+      req,
+      maxBytes,
+    );
+  } catch (error) {
+    const tooLarge = error instanceof Error && error.message.includes("Upload exceeds");
+    res.status(tooLarge ? 413 : 400).json({
+      message: tooLarge
+        ? "The uploaded file is larger than allowed."
+        : "The uploaded file is invalid or could not be stored.",
+    });
+    return;
+  }
+  if ((!isApk && sizeBytes !== ticket.sizeBytes) || (isApk && sizeBytes !== declaredLength)) {
+    res.status(400).json({ message: "Uploaded file size does not match the request." });
+    return;
+  }
+  await db
+    .update(uploadTicketsTable)
+    .set({ sizeBytes, uploadedAt: new Date() })
+    .where(eq(uploadTicketsTable.tokenHash, tokenHash));
+  res.json({ success: true });
+});
+
+router.get("/files/:objectKey", async (req, res) => {
+  const objectKey = String(req.params.objectKey);
+  const [logo] = await db
+    .select({ objectKey: appRequestsTable.logoObjectKey })
+    .from(appRequestsTable)
+    .where(eq(appRequestsTable.logoObjectKey, objectKey))
+    .limit(1);
+  const [qr] = await db
+    .select({ objectKey: paymentMethodsTable.qrObjectKey })
+    .from(paymentMethodsTable)
+    .where(and(eq(paymentMethodsTable.qrObjectKey, objectKey), eq(paymentMethodsTable.isActive, true)))
+    .limit(1);
+  if (!logo && !qr) {
+    res.status(404).json({ message: "File not found." });
+    return;
+  }
+  try {
+    const object = await readStoredObject(objectKey);
+    res.setHeader("Content-Type", object.contentType);
+    res.setHeader("Content-Length", String(object.contentLength ?? ""));
+    res.setHeader("Cache-Control", "public, max-age=3600, immutable");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    object.body.pipe(res);
+  } catch {
+    res.status(404).json({ message: "File not found." });
+  }
+});
+
+export default router;

@@ -2,14 +2,25 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  repository_dispatch:
+    types:
+      - web2app_build
   push:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build-apk:
-    name: Build release APK
+    name: Build Android APK
     runs-on: ubuntu-latest
+    env:
+      WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload) }}
+      APK_UPLOAD_URL: ${{ github.event.client_payload.artifactUploadUrl }}
+      BUILD_COMPLETE_URL: ${{ github.event.client_payload.completeUrl }}
+      BUILD_FAILED_URL: ${{ github.event.client_payload.failedUrl }}
 
     steps:
       - name: Checkout source
@@ -30,6 +41,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Mask one-time build URLs
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          echo "::add-mask::$APK_UPLOAD_URL"
+          echo "::add-mask::$BUILD_COMPLETE_URL"
+          echo "::add-mask::$BUILD_FAILED_URL"
+
+      - name: Apply request branding
+        if: github.event_name == 'repository_dispatch'
+        run: node artifacts/mobile/scripts/apply-cloud-build-config.mjs
+
       - name: Generate Android project
         working-directory: artifacts/mobile
         run: pnpm exec expo prebuild --platform android --no-install
@@ -44,9 +66,42 @@ jobs:
         working-directory: artifacts/mobile/android
         run: ./gradlew assembleRelease
 
+      - name: Upload APK to the app request
+        if: github.event_name == 'repository_dispatch'
+        env:
+          APK_UPLOAD_URL: ${{ github.event.client_payload.artifactUploadUrl }}
+        run: |
+          APK="$(find artifacts/mobile/android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          test -n "$APK"
+          curl --fail-with-body --show-error --retry 3 \
+            --request PUT \
+            --header 'Content-Type: application/vnd.android.package-archive' \
+            --upload-file "$APK" \
+            "$APK_UPLOAD_URL"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: web2app-release-apk
+          name: web2app-apk-${{ github.event.client_payload.pin || 'manual' }}
           path: artifacts/mobile/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Mark app request ready
+        if: github.event_name == 'repository_dispatch'
+        env:
+          BUILD_COMPLETE_URL: ${{ github.event.client_payload.completeUrl }}
+        run: |
+          curl --fail-with-body --show-error --retry 3 \
+            --request POST \
+            "$BUILD_COMPLETE_URL"
+
+      - name: Mark app request failed
+        if: failure() && github.event_name == 'repository_dispatch'
+        env:
+          BUILD_FAILED_URL: ${{ github.event.client_payload.failedUrl }}
+        run: |
+          curl --fail-with-body --show-error --retry 2 \
+            --request POST \
+            --header 'Content-Type: application/json' \
+            --data '{"errorMessage":"The Android build failed. Review the GitHub Actions run for details."}' \
+            "$BUILD_FAILED_URL"

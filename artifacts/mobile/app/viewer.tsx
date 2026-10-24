@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Dimensions,
   RefreshControl,
   ScrollView,
   View,
@@ -117,6 +116,7 @@ export default function ViewerScreen() {
   const [websiteHasBackToTop, setWebsiteHasBackToTop] = useState(false);
   const [pageCanScroll, setPageCanScroll] = useState(false);
   const [scrollY, setScrollY] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(1);
   const webviewRef = useRef<any>(null);
 
   // Android hardware back → WebView back if possible
@@ -133,10 +133,6 @@ export default function ViewerScreen() {
   }, [canGoBack]);
 
   const theme = getTheme(appConfig.themeSettings.defaultTheme);
-  const webViewHeight = Math.max(
-    1,
-    Dimensions.get('window').height - insets.top - insets.bottom,
-  );
 
   const onNavState = (state: WebViewNavigation) => {
     setCanGoBack(state.canGoBack);
@@ -188,6 +184,14 @@ export default function ViewerScreen() {
           paddingBottom: insets.bottom,
         },
       ]}
+      onLayout={(event) =>
+        setViewportHeight(
+          Math.max(
+            1,
+            event.nativeEvent.layout.height - insets.top - insets.bottom,
+          ),
+        )
+      }
     >
       <StatusBar barStyle="light-content" backgroundColor={theme.bg} />
       <ScrollView
@@ -209,7 +213,8 @@ export default function ViewerScreen() {
         <NativeWebView
           ref={webviewRef}
           source={{ uri: appConfig.websiteUrl }}
-          style={[styles.webview, { height: webViewHeight }]}
+          style={[styles.webview, { height: viewportHeight }]}
+          nestedScrollEnabled
           javaScriptEnabled
           domStorageEnabled
           startInLoadingState

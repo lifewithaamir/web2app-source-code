@@ -1,0 +1,267 @@
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+export type UploadPurpose = "app_logo" | "payment_qr" | "apk_build";
+export type UploadMime =
+  | "image/png"
+  | "image/jpeg"
+  | "image/webp"
+  | "application/vnd.android.package-archive";
+
+const mimeExtensions: Record<UploadMime, string> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/webp": ".webp",
+  "application/vnd.android.package-archive": ".apk",
+};
+
+function storageDriver(): "local" | "s3" {
+  const driver = process.env.FILE_STORAGE_DRIVER ?? "local";
+  if (driver !== "local" && driver !== "s3") {
+    throw new Error("FILE_STORAGE_DRIVER must be either 'local' or 's3'.");
+  }
+  return driver;
+}
+
+function localStorageRoot(): string {
+  return path.resolve(process.env.FILE_STORAGE_LOCAL_DIR ?? "var/web2app-objects");
+}
+
+function getS3Settings() {
+  const bucket = process.env.S3_BUCKET;
+  const accessKeyId = process.env.S3_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+  if (!bucket || !accessKeyId || !secretAccessKey) {
+    throw new Error(
+      "S3 storage is selected but S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are not configured.",
+    );
+  }
+  return {
+    bucket,
+    client: new S3Client({
+      region: process.env.S3_REGION ?? "us-east-1",
+      endpoint: process.env.S3_ENDPOINT || undefined,
+      forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+      credentials: { accessKeyId, secretAccessKey },
+    }),
+  };
+}
+
+function localPath(objectKey: string): string {
+  if (!isValidObjectKey(objectKey)) {
+    throw new Error("Invalid object key.");
+  }
+  return path.join(localStorageRoot(), objectKey);
+}
+
+export function isValidObjectKey(objectKey: string): boolean {
+  return /^[a-f0-9-]{36}\.(png|jpg|webp|apk)$/.test(objectKey);
+}
+
+export function createObjectKey(contentType: UploadMime): string {
+  return `${randomUUID()}${mimeExtensions[contentType]}`;
+}
+
+export async function createUploadUrl(args: {
+  objectKey: string;
+  contentType: UploadMime;
+  token: string;
+}): Promise<string> {
+  if (storageDriver() === "local") {
+    return `/api/uploads/local?token=${encodeURIComponent(args.token)}`;
+  }
+  const { bucket, client } = getS3Settings();
+  return getSignedUrl(
+    client,
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: args.objectKey,
+      ContentType: args.contentType,
+    }),
+    {
+      expiresIn:
+        args.contentType === "application/vnd.android.package-archive"
+          ? 2 * 60 * 60
+          : 5 * 60,
+    },
+  );
+}
+
+export async function writeLocalUpload(
+  objectKey: string,
+  contentType: UploadMime,
+  bytes: Buffer,
+): Promise<void> {
+  if (storageDriver() !== "local") {
+    throw new Error("Direct local upload is unavailable with S3 storage.");
+  }
+  await mkdir(localStorageRoot(), { recursive: true });
+  await writeFile(localPath(objectKey), bytes, { flag: "wx" });
+  if (!matchesFileSignature(contentType, bytes)) {
+    await unlink(localPath(objectKey));
+    throw new Error("The uploaded file content does not match its declared type.");
+  }
+}
+
+export async function writeLocalUploadStream(
+  objectKey: string,
+  contentType: UploadMime,
+  input: NodeJS.ReadableStream,
+  maxBytes: number,
+): Promise<number> {
+  if (storageDriver() !== "local") {
+    throw new Error("Direct local upload is unavailable with S3 storage.");
+  }
+  await mkdir(localStorageRoot(), { recursive: true });
+  const target = localPath(objectKey);
+  const temp = `${target}.${randomUUID()}.tmp`;
+  let totalBytes = 0;
+  let signature = Buffer.alloc(0);
+  const limiter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        callback(new Error("Upload exceeds its allowed size."));
+        return;
+      }
+      if (signature.length < 16) {
+        signature = Buffer.concat([signature, chunk.subarray(0, 16 - signature.length)]);
+      }
+      callback(null, chunk);
+    },
+  });
+  try {
+    await pipeline(input, limiter, createWriteStream(temp, { flags: "wx" }));
+    if (totalBytes === 0 || !matchesFileSignature(contentType, signature)) {
+      throw new Error("The uploaded file content does not match its declared type.");
+    }
+    await rename(temp, target);
+    return totalBytes;
+  } catch (error) {
+    await unlink(temp).catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function verifyStoredObject(
+  objectKey: string,
+  expectedSize: number,
+  allowSmaller = false,
+): Promise<boolean> {
+  if (!isValidObjectKey(objectKey)) return false;
+  if (storageDriver() === "local") {
+    try {
+      const file = await stat(localPath(objectKey));
+      return allowSmaller
+        ? file.size > 0 && file.size <= expectedSize
+        : file.size === expectedSize;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const { bucket, client } = getS3Settings();
+    const result = await client.send(
+      new HeadObjectCommand({ Bucket: bucket, Key: objectKey }),
+    );
+    return allowSmaller
+      ? Boolean(result.ContentLength && result.ContentLength <= expectedSize)
+      : result.ContentLength === expectedSize;
+  } catch {
+    return false;
+  }
+}
+
+export async function getStoredObjectSize(objectKey: string): Promise<number | null> {
+  if (!isValidObjectKey(objectKey)) return null;
+  try {
+    if (storageDriver() === "local") {
+      const file = await stat(localPath(objectKey));
+      return file.size;
+    }
+    const { bucket, client } = getS3Settings();
+    const result = await client.send(
+      new HeadObjectCommand({ Bucket: bucket, Key: objectKey }),
+    );
+    return result.ContentLength ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readStoredObject(objectKey: string): Promise<{
+  body: Readable;
+  contentType: string;
+  contentLength?: number;
+}> {
+  if (!isValidObjectKey(objectKey)) throw new Error("Invalid object key.");
+  if (storageDriver() === "local") {
+    const file = localPath(objectKey);
+    const info = await stat(file);
+    const ext = path.extname(file);
+    const contentType =
+      ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+    return {
+      body: createReadStream(file),
+      contentType,
+      contentLength: info.size,
+    };
+  }
+  const { bucket, client } = getS3Settings();
+  const result = await client.send(
+    new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
+  );
+  if (!result.Body) throw new Error("Stored object has no content.");
+  return {
+    body: result.Body as Readable,
+    contentType: result.ContentType ?? "application/octet-stream",
+    contentLength: result.ContentLength,
+  };
+}
+
+export async function deleteStoredObject(objectKey: string): Promise<void> {
+  if (!isValidObjectKey(objectKey)) return;
+  if (storageDriver() === "local") {
+    try {
+      await unlink(localPath(objectKey));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    return;
+  }
+  const { bucket, client } = getS3Settings();
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+}
+
+export function isSupportedMime(contentType: string): contentType is UploadMime {
+  return Object.hasOwn(mimeExtensions, contentType);
+}
+
+export function matchesFileSignature(contentType: UploadMime, bytes: Buffer): boolean {
+  if (contentType === "application/vnd.android.package-archive") {
+    return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+  }
+  if (contentType === "image/png") {
+    return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  }
+  if (contentType === "image/jpeg") {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  return (
+    bytes.length >= 12 &&
+    bytes.toString("ascii", 0, 4) === "RIFF" &&
+    bytes.toString("ascii", 8, 12) === "WEBP"
+  );
+}

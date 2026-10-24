@@ -1,9 +1,12 @@
 import path from 'path';
+import { config as loadEnv } from 'dotenv';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
+
+loadEnv({ path: path.resolve(import.meta.dirname, '../../.env') });
 
 const rawPort = process.env.PORT;
 

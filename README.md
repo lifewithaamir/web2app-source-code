@@ -1,139 +1,103 @@
-# Web2App React Native Template
+# WebToApp Cloud
 
-A clean, commercial-ready Web2App template built with React Native and Expo. Turn any website into a branded Android app without an in-app setup screen or trial restrictions.
+WebToApp Cloud is a commercial-ready Web2App template built with React, TypeScript, and Expo. It includes a customer-facing web app, an API service, PostgreSQL-backed request and admin data, and an Expo Android app that can be branded for each build.
 
 ## Features
 
-- **Full-screen UI** — the website fills the screen with no app header, footer, or unnecessary chrome.
-- **Native pull-to-refresh** — swipe down from the top of the page to reload the current website.
-- **Smart back-to-top button** — automatically detects an existing website back-to-top control and only adds a native button when one is not already available.
-- **Clean navigation** — website navigation stays inside the WebView, with Android back navigation support.
-- **Config-driven branding** — update one configuration file to rebrand the app.
-- **Automated APK builds** — GitHub Actions builds a release APK using `.github/workflows/build.yml`.
+- Full-screen Android WebView with no app header or footer
+- Native pull-to-refresh using React Native `RefreshControl`
+- Clean website navigation and an automatic back-to-top control that stays hidden when the website already has one
+- Customer app requests, PIN-based status checks, download unlocking, and admin tools
+- Progressive Web App manifest and offline app shell; API actions still require a connection
+- Local GitHub Actions APK builds and automatic per-request builds through `.github/workflows/build.yml`
+- Host-portable API: standard PostgreSQL, local persistent storage, or S3-compatible object storage
 
-## Configuration
+## Configure the Android app
 
-Edit the mobile configuration file:
-
-```text
-artifacts/mobile/config.js
-```
-
-Example:
-
-```js
-export default {
-  appName: 'Your App Name',
-  websiteUrl: 'https://your-website.com',
-  showAppHeader: false,
-  enableBackToTop: true,
-  logo: null,
-  language: 'en',
-  primaryColor: '#d4af37',
-  themeSettings: {
-    defaultTheme: 'dark-luxury',
-    splashTagline: 'Your tagline',
-  },
-};
-```
-
-Update these values:
+Edit `artifacts/mobile/config.js` to customize the app:
 
 | Setting | Purpose |
 | --- | --- |
-| `websiteUrl` | Website loaded when the app launches |
-| `appName` | App name shown on the branded splash screen |
-| `primaryColor` | Main accent color used by the app |
-| `themeSettings.defaultTheme` | Splash and app theme |
-| `themeSettings.splashTagline` | Text displayed below the app name |
-| `enableBackToTop` | Enables the smart native back-to-top button |
-| `logo` | Optional logo asset configuration |
+| `appName` | Name shown in the app |
+| `websiteUrl` | Website loaded by the WebView |
+| `primaryColor` | App accent color |
+| `logo` | Optional logo URL |
+| `themeSettings.splashTagline` | Splash-screen tagline |
+| `showAppHeader` | Keep `false` for the full-screen layout |
+| `enableBackToTop` | Enable the native fallback when the website has no back-to-top control |
 
-The app reads these settings directly at launch. Buyers do not need to enter a URL inside the app.
+For local builds, update the Expo app name, icon, and splash assets in `artifacts/mobile/app.json` and `artifacts/mobile/assets/images/`. Cloud requests apply their app name, URL, color, and uploaded logo during the GitHub Actions build.
 
-### App icon and native splash
+## Run locally
 
-To replace the Android app icon or native launch splash, update the image assets in:
+Requirements: Node.js 24, pnpm 10, and a PostgreSQL database.
 
-```text
-artifacts/mobile/assets/images/
-```
-
-Then update the corresponding asset paths in:
-
-```text
-artifacts/mobile/app.json
-```
-
-## Install and preview locally
-
-From the project root:
-
-```bash
-pnpm install
-pnpm --filter @workspace/mobile run dev
-```
-
-Open the project with Expo Go or an Android development build, then edit `artifacts/mobile/config.js` to test your branding and website.
-
-## Build an Android APK locally
-
-1. Install dependencies from the project root:
+1. Install dependencies and create local settings:
 
    ```bash
    pnpm install
+   cp .env.example .env
    ```
 
-2. Enter the mobile project:
+2. Set `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in `.env`. Use a long random session secret and a strong admin password. Admin accounts use a username, not an email address.
+
+3. Apply the database schema:
 
    ```bash
-   cd artifacts/mobile
+   pnpm --filter @workspace/db run push
    ```
 
-3. Generate the native Android project:
+4. Start the API and web app in separate terminals:
 
    ```bash
-   npx expo prebuild --platform android
+   pnpm --filter @workspace/api-server run dev
    ```
-
-4. Build the release APK:
 
    ```bash
-   cd android
-   ./gradlew assembleRelease
+   PORT=5173 BASE_PATH=/ pnpm --filter @workspace/web2app run dev
    ```
 
-The APK is generated at:
+The web development server proxies `/api` to `API_SERVER_URL` (default `http://127.0.0.1:8080`). For production, serve the web build and route `/api` to the API service through the same origin. If using separate web and API domains, set `VITE_API_BASE_URL`, `PUBLIC_BASE_URL`, `CORS_ORIGINS`, and `COOKIE_SAME_SITE=None`; use HTTPS so secure session cookies work.
 
-```text
-artifacts/mobile/android/app/build/outputs/apk/release/
+## Hosting and storage
+
+The application does not require Replit-specific services. Host the web app and API on any platform that supports Node.js, and connect them to any compatible PostgreSQL provider. For uploads, choose one:
+
+- `FILE_STORAGE_DRIVER=local` with a persistent volume mounted at `FILE_STORAGE_LOCAL_DIR`. Do not use an ephemeral container filesystem for production uploads.
+- `FILE_STORAGE_DRIVER=s3` with an S3-compatible service such as AWS S3 or MinIO. Configure the bucket, endpoint, region, access keys, and path-style option. Allow browser `PUT` uploads in the bucket’s CORS policy.
+
+Keep secrets in the hosting provider’s secret manager. Never commit `.env`, database credentials, GitHub tokens, or storage keys. Configure `PUBLIC_BASE_URL` as the public **API origin**. For automatic builds, set `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` that can dispatch workflows in that repository.
+
+The default mandatory app-download and handling fee is `$5`, and the Play Store assistance offer defaults to `$20`. The request form discloses the applicable download fee before submission. Update these values with `DOWNLOAD_FEE_USD` and `PLAYSTORE_OFFER_USD`.
+
+## Build an Android APK locally
+
+From the repository root:
+
+```bash
+pnpm install
+cd artifacts/mobile
+npx expo prebuild --platform android
+cd android
+./gradlew assembleRelease
 ```
+
+The APK is written under `artifacts/mobile/android/app/build/outputs/apk/release/`. The default workflow build is for install/testing; configure a stable private release keystore before distributing updates through Google Play.
 
 ## Build with GitHub Actions
 
-The workflow at `.github/workflows/build.yml` automatically:
+1. Push the source to GitHub and configure the repository’s `GITHUB_TOKEN` and `GITHUB_REPOSITORY` values for the API service.
+2. Push to `main` or run **Build Android APK** from the repository’s Actions tab for a standard build.
+3. For a customer request, the API dispatches a `web2app_build` event. The workflow applies the request branding, builds the APK, uploads it to the configured storage, and updates the PIN status automatically.
+4. Download manual builds from the workflow’s **Artifacts** section. Customer builds appear on the PIN status page after the admin unlocks the download.
 
-1. Installs pnpm and project dependencies.
-2. Runs Expo prebuild for Android.
-3. Builds the release APK with Gradle.
-4. Uploads the APK as a downloadable workflow artifact.
+## Important environment settings
 
-To start a build:
+See `.env.example` for the full list. At minimum, production needs:
 
-1. Push your changes to the `main` branch, **or**
-2. Open the repository on GitHub.
-3. Go to **Actions → Build Android APK**.
-4. Select **Run workflow**.
-5. Download `web2app-release-apk` from the completed workflow run.
+- `DATABASE_URL`, `SESSION_SECRET`
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD`
+- `PUBLIC_BASE_URL`
+- `GITHUB_REPOSITORY`, `GITHUB_TOKEN` for automatic APK builds
+- Persistent local storage or S3-compatible storage settings
 
-## Project structure
-
-```text
-artifacts/mobile       Expo React Native app
-artifacts/web2app      Browser preview
-.github/workflows/     Automated Android build workflow
-```
-
-## License and customization
-
-This source template is designed for commercial white-label use. Customize the website URL, branding, assets, and app metadata before distributing your finished app.

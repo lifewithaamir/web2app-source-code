@@ -1,0 +1,170 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+export const appRequestsTable = pgTable(
+  "web2app_app_requests",
+  {
+    id: serial("id").primaryKey(),
+    pin: varchar("pin", { length: 6 }).notNull(),
+    appName: varchar("app_name", { length: 60 }).notNull(),
+    websiteUrl: text("website_url").notNull(),
+    themeColor: varchar("theme_color", { length: 7 }).notNull(),
+    logoObjectKey: text("logo_object_key"),
+    selectedLanguages: jsonb("selected_languages").$type<string[]>().notNull(),
+    defaultLanguage: varchar("default_language", { length: 5 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("queued"),
+    isUnlocked: boolean("is_unlocked").notNull().default(false),
+    githubRunId: text("github_run_id"),
+    githubArtifactId: text("github_artifact_id"),
+    buildUploadObjectKey: text("build_upload_object_key"),
+    apkObjectKey: text("apk_object_key"),
+    buildError: text("build_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("web2app_app_requests_pin_uidx").on(table.pin),
+    index("web2app_app_requests_status_created_idx").on(table.status, table.createdAt),
+    index("web2app_app_requests_expiry_idx").on(table.expiresAt),
+  ],
+);
+
+export const appSessionsTable = pgTable(
+  "web2app_app_sessions",
+  {
+    tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+    appRequestId: integer("app_request_id")
+      .notNull()
+      .references(() => appRequestsTable.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("web2app_app_sessions_expiry_idx").on(table.expiresAt)],
+);
+
+export const adminUsersTable = pgTable(
+  "web2app_admin_users",
+  {
+    id: serial("id").primaryKey(),
+    username: varchar("username", { length: 100 }).notNull(),
+    passwordHash: text("password_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("web2app_admin_users_username_uidx").on(table.username)],
+);
+
+export const adminSessionsTable = pgTable(
+  "web2app_admin_sessions",
+  {
+    tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+    adminUserId: integer("admin_user_id")
+      .notNull()
+      .references(() => adminUsersTable.id, { onDelete: "cascade" }),
+    lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("web2app_admin_sessions_expiry_idx").on(table.expiresAt)],
+);
+
+export const paymentMethodsTable = pgTable(
+  "web2app_payment_methods",
+  {
+    id: serial("id").primaryKey(),
+    currencyName: varchar("currency_name", { length: 50 }).notNull(),
+    extraDetails: varchar("extra_details", { length: 255 }),
+    qrObjectKey: text("qr_object_key"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("web2app_payment_methods_active_idx").on(table.isActive)],
+);
+
+export const contactSettingsTable = pgTable(
+  "web2app_contact_settings",
+  {
+    id: serial("id").primaryKey(),
+    category: varchar("category", { length: 32 }).notNull(),
+    labelName: varchar("label_name", { length: 100 }).notNull(),
+    phoneNumber: varchar("phone_number", { length: 50 }).notNull(),
+    messageTemplate: text("message_template").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("web2app_contact_settings_category_idx").on(table.category, table.isActive)],
+);
+
+export const captchaChallengesTable = pgTable(
+  "web2app_captcha_challenges",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    answerHash: varchar("answer_hash", { length: 64 }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  },
+  (table) => [index("web2app_captcha_expiry_idx").on(table.expiresAt)],
+);
+
+export const uploadTicketsTable = pgTable(
+  "web2app_upload_tickets",
+  {
+    tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+    objectKey: text("object_key").notNull(),
+    contentType: varchar("content_type", { length: 64 }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    purpose: varchar("purpose", { length: 24 }).notNull(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("web2app_upload_tickets_expiry_idx").on(table.expiresAt)],
+);
+
+export const visitorAnalyticsTable = pgTable(
+  "web2app_visitor_analytics",
+  {
+    id: serial("id").primaryKey(),
+    ipHash: varchar("ip_hash", { length: 64 }).notNull(),
+    userAgent: varchar("user_agent", { length: 512 }).notNull().default(""),
+    isReturning: boolean("is_returning").notNull().default(false),
+    visitedAt: timestamp("visited_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("web2app_visitors_visited_idx").on(table.visitedAt),
+    index("web2app_visitors_hash_visited_idx").on(table.ipHash, table.visitedAt),
+  ],
+);
+
+export const contactClicksTable = pgTable(
+  "web2app_contact_clicks",
+  {
+    id: serial("id").primaryKey(),
+    category: varchar("category", { length: 32 }).notNull(),
+    ipHash: varchar("ip_hash", { length: 64 }).notNull(),
+    clickedAt: timestamp("clicked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("web2app_contact_clicks_category_date_idx").on(table.category, table.clickedAt),
+    index("web2app_contact_clicks_ip_date_idx").on(table.ipHash, table.clickedAt),
+  ],
+);
+
+export const rateLimitsTable = pgTable(
+  "web2app_rate_limits",
+  {
+    keyHash: varchar("key_hash", { length: 64 }).primaryKey(),
+    windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull().defaultNow(),
+    attempts: integer("attempts").notNull().default(0),
+    blockedUntil: timestamp("blocked_until", { withTimezone: true }),
+  },
+  (table) => [index("web2app_rate_limit_block_idx").on(table.blockedUntil)],
+);

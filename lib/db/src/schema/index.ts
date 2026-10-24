@@ -6,6 +6,7 @@
 //
 //   import { pgTable, text, serial } from "drizzle-orm/pg-core";
 //   import { createInsertSchema } from "drizzle-zod";
+export * from "./web2app";
 //   import { z } from "zod/v4";
 //
 //   export const postsTable = pgTable("posts", {

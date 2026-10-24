@@ -1,0 +1,19 @@
+{
+  "name": "WebToApp Cloud",
+  "short_name": "WebToApp",
+  "description": "Build, convert, and launch a branded Android app from your website.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8f5ee",
+  "theme_color": "#f8f5ee",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

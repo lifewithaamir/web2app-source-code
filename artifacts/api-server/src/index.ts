@@ -1,5 +1,17 @@
-import app from "./app";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { config as loadEnv } from "dotenv";
 import { logger } from "./lib/logger";
+
+const envFile =
+  process.env.ENV_FILE ??
+  [
+    path.resolve(process.cwd(), ".env"),
+    path.resolve(process.cwd(), "../../.env"),
+  ].find(existsSync);
+loadEnv(envFile ? { path: envFile } : {});
+
+const { default: app } = await import("./app");
 
 const rawPort = process.env["PORT"];
 

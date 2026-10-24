@@ -9,7 +9,10 @@ servers:
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: public
+  - name: apps
+  - name: admin
+  - name: uploads
 paths:
   /healthz:
     get:
@@ -24,13 +27,896 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /public/config:
+    get:
+      operationId: getPublicConfig
+      tags: [public]
+      summary: Get public platform settings
+      responses:
+        "200":
+          description: Public branding, fee disclosures, and active contacts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicConfig"
+  /security/captcha:
+    post:
+      operationId: createCaptcha
+      tags: [public]
+      summary: Create a short-lived human verification challenge
+      responses:
+        "201":
+          description: Challenge created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptchaChallenge"
+  /analytics/contact-click:
+    post:
+      operationId: recordContactClick
+      tags: [public]
+      summary: Record an anonymous customer interest click
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactClickInput"
+      responses:
+        "200":
+          description: Interest click recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+  /uploads/request-url:
+    post:
+      operationId: requestUploadUrl
+      tags: [uploads]
+      summary: Request a limited-use URL for an app logo or payment QR image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "200":
+          description: Temporary upload URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResponse"
+        "400":
+          description: Invalid challenge or file
+  /uploads/local:
+    put:
+      operationId: uploadLocalObject
+      tags: [uploads]
+      summary: Upload bytes to the local persistent-storage driver
+      description: Used by the local driver and by signed GitHub build-upload URLs; S3 uploads go directly to the configured object store.
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+          application/vnd.android.package-archive:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: File uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Invalid upload or expired upload token
+  /files/{objectKey}:
+    get:
+      operationId: getPublicFile
+      tags: [uploads]
+      summary: Read a stored public image
+      parameters:
+        - in: path
+          name: objectKey
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Image file
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: File not found
+  /internal/builds/{pin}/complete:
+    post:
+      operationId: completeBuildUpload
+      tags: [apps]
+      summary: Verify an uploaded APK and mark the build ready
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Build marked ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Invalid build callback token
+        "409":
+          description: Uploaded APK is not available
+  /internal/builds/{pin}/failed:
+    post:
+      operationId: failBuild
+      tags: [apps]
+      summary: Mark a failed build using its one-time callback token
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                errorMessage:
+                  type: string
+                  maxLength: 250
+              required: [errorMessage]
+      responses:
+        "200":
+          description: Build failure recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Invalid build callback token
+  /apps:
+    post:
+      operationId: createAppRequest
+      tags: [apps]
+      summary: Submit an app build request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppRequestInput"
+      responses:
+        "201":
+          description: App request accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppRequestCreated"
+        "400":
+          description: Invalid app configuration or challenge
+        "409":
+          description: App PIN allocation could not be completed
+  /apps/access:
+    post:
+      operationId: accessAppStatus
+      tags: [apps]
+      summary: Verify an app PIN and captcha to open its status page
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppAccessInput"
+      responses:
+        "200":
+          description: App access granted; sets a short-lived secure cookie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppStatus"
+        "401":
+          description: Invalid PIN or challenge
+  /apps/current:
+    get:
+      operationId: getCurrentAppStatus
+      tags: [apps]
+      summary: Get the status of the app associated with the current access cookie
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Current app status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppStatus"
+        "401":
+          description: App access expired
+  /apps/current/download:
+    get:
+      operationId: downloadCurrentApp
+      tags: [apps]
+      summary: Download an unlocked APK
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Android APK file
+          content:
+            application/vnd.android.package-archive:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: App access expired
+        "403":
+          description: Download is still locked
+        "409":
+          description: APK is not ready
+  /admin/login:
+    post:
+      operationId: adminLogin
+      tags: [admin]
+      summary: Sign in to the admin panel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginInput"
+      responses:
+        "200":
+          description: Admin session established
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Invalid credentials
+  /admin/session:
+    get:
+      operationId: getAdminSession
+      tags: [admin]
+      summary: Check the current admin session
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Not signed in
+  /admin/logout:
+    post:
+      operationId: adminLogout
+      tags: [admin]
+      summary: End the current admin session
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Session ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Get dashboard metrics
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Admin analytics summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboard"
+  /admin/apps:
+    get:
+      operationId: listAdminApps
+      tags: [admin]
+      summary: List app build requests
+      security:
+        - adminSession: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/BuildStatus"
+        - in: query
+          name: page
+          schema:
+            type: number
+            minimum: 1
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: number
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated app requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAppPage"
+  /admin/apps/{pin}:
+    patch:
+      operationId: updateAdminApp
+      tags: [admin]
+      summary: Lock or unlock an app download
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAppUpdate"
+      responses:
+        "200":
+          description: App access updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminApp"
+        "404":
+          description: App not found
+  /admin/payment-methods:
+    get:
+      operationId: listPaymentMethods
+      tags: [admin]
+      summary: List payment methods
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Payment methods
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentMethod"
+    post:
+      operationId: createPaymentMethod
+      tags: [admin]
+      summary: Add a payment method
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentMethodInput"
+      responses:
+        "201":
+          description: Payment method created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethod"
+  /admin/payment-methods/{id}:
+    put:
+      operationId: updatePaymentMethod
+      tags: [admin]
+      summary: Update a payment method
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentMethodInput"
+      responses:
+        "200":
+          description: Payment method updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentMethod"
+    delete:
+      operationId: deletePaymentMethod
+      tags: [admin]
+      summary: Remove a payment method
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Payment method removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+  /admin/contacts:
+    get:
+      operationId: listContacts
+      tags: [admin]
+      summary: List support contacts
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Contact settings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Contact"
+    post:
+      operationId: createContact
+      tags: [admin]
+      summary: Add a support contact
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactInput"
+      responses:
+        "201":
+          description: Contact created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+  /admin/contacts/{id}:
+    put:
+      operationId: updateContact
+      tags: [admin]
+      summary: Update a support contact
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactInput"
+      responses:
+        "200":
+          description: Contact updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+    delete:
+      operationId: deleteContact
+      tags: [admin]
+      summary: Remove a support contact
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Contact removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
 components:
+  securitySchemes:
+    appSession:
+      type: apiKey
+      in: cookie
+      name: web2app_app_session
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: web2app_admin_session
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: number
+        minimum: 1
   schemas:
     HealthStatus:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
-
+      required: [status]
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required: [success]
+    BuildStatus:
+      type: string
+      enum: [queued, building, ready, failed]
+    LanguageCode:
+      type: string
+      enum: [en, de, fr, es, it, nl, pt, pl, tr, ar, ur, ru, zh, ja, ko]
+    ContactCategory:
+      type: string
+      enum: [unlock_download, playstore_publishing]
+    PublicContact:
+      type: object
+      properties:
+        category:
+          $ref: "#/components/schemas/ContactCategory"
+        labelName:
+          type: string
+        phoneNumber:
+          type: string
+        messageTemplate:
+          type: string
+      required: [category, labelName, phoneNumber, messageTemplate]
+    PublicConfig:
+      type: object
+      properties:
+        brandName:
+          type: string
+        slogan:
+          type: string
+        downloadFeeUsd:
+          type: number
+        playStoreOfferUsd:
+          type: number
+        paymentMethods:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicPaymentMethod"
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicContact"
+      required: [brandName, slogan, downloadFeeUsd, playStoreOfferUsd, paymentMethods, contacts]
+    PublicPaymentMethod:
+      type: object
+      properties:
+        currencyName:
+          type: string
+        extraDetails:
+          type: ["string", "null"]
+        qrUrl:
+          type: ["string", "null"]
+      required: [currencyName]
+    CaptchaChallenge:
+      type: object
+      properties:
+        id:
+          type: string
+        imageDataUrl:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+      required: [id, imageDataUrl, expiresAt]
+    UploadRequest:
+      type: object
+      properties:
+        captchaId:
+          type: string
+        captchaAnswer:
+          type: string
+          pattern: "^[0-9]{4}$"
+        fileName:
+          type: string
+          maxLength: 120
+        contentType:
+          type: string
+          enum: [image/png, image/jpeg, image/webp]
+        sizeBytes:
+          type: number
+          minimum: 1
+          maximum: 5242880
+        purpose:
+          type: string
+          enum: [app_logo, payment_qr]
+      required: [captchaId, captchaAnswer, fileName, contentType, sizeBytes, purpose]
+    UploadResponse:
+      type: object
+      properties:
+        uploadUrl:
+          type: string
+        objectKey:
+          type: string
+        publicUrl:
+          type: string
+      required: [uploadUrl, objectKey, publicUrl]
+    AppRequestInput:
+      type: object
+      properties:
+        appName:
+          type: string
+          minLength: 2
+          maxLength: 60
+        websiteUrl:
+          type: string
+        themeColor:
+          type: string
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        logoObjectKey:
+          type: ["string", "null"]
+          maxLength: 512
+        selectedLanguages:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/LanguageCode"
+        defaultLanguage:
+          $ref: "#/components/schemas/LanguageCode"
+        captchaId:
+          type: string
+        captchaAnswer:
+          type: string
+          pattern: "^[0-9]{4}$"
+      required: [appName, websiteUrl, themeColor, selectedLanguages, defaultLanguage, captchaId, captchaAnswer]
+    AppRequestCreated:
+      type: object
+      properties:
+        pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+        status:
+          $ref: "#/components/schemas/BuildStatus"
+        expiresAt:
+          type: string
+          format: date-time
+      required: [pin, status, expiresAt]
+    AppAccessInput:
+      type: object
+      properties:
+        pin:
+          type: string
+          pattern: "^[0-9]{6}$"
+        captchaId:
+          type: string
+        captchaAnswer:
+          type: string
+          pattern: "^[0-9]{4}$"
+      required: [pin, captchaId, captchaAnswer]
+    AppStatus:
+      type: object
+      properties:
+        pin:
+          type: string
+        appName:
+          type: string
+        websiteUrl:
+          type: string
+        status:
+          $ref: "#/components/schemas/BuildStatus"
+        isUnlocked:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        errorMessage:
+          type: ["string", "null"]
+      required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt]
+    AdminLoginInput:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 100
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+      required: [username, password]
+    AdminSession:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        username:
+          type: ["string", "null"]
+      required: [authenticated, username]
+    AdminDashboard:
+      type: object
+      properties:
+        dailyVisitors:
+          type: number
+        returningVisitors:
+          type: number
+        totalApps:
+          type: number
+        buildsInProgress:
+          type: number
+        readyApps:
+          type: number
+        unlockedApps:
+          type: number
+        playStoreInquiries:
+          type: number
+      required: [dailyVisitors, returningVisitors, totalApps, buildsInProgress, readyApps, unlockedApps, playStoreInquiries]
+    AdminApp:
+      type: object
+      properties:
+        pin:
+          type: string
+        appName:
+          type: string
+        websiteUrl:
+          type: string
+        status:
+          $ref: "#/components/schemas/BuildStatus"
+        isUnlocked:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, expiresAt]
+    AdminAppPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminApp"
+        page:
+          type: number
+        pageSize:
+          type: number
+        total:
+          type: number
+      required: [items, page, pageSize, total]
+    AdminAppUpdate:
+      type: object
+      properties:
+        isUnlocked:
+          type: boolean
+      required: [isUnlocked]
+    PaymentMethod:
+      type: object
+      properties:
+        id:
+          type: number
+        currencyName:
+          type: string
+        extraDetails:
+          type: ["string", "null"]
+        qrObjectKey:
+          type: ["string", "null"]
+        isActive:
+          type: boolean
+      required: [id, currencyName, isActive]
+    PaymentMethodInput:
+      type: object
+      properties:
+        currencyName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        extraDetails:
+          type: ["string", "null"]
+          maxLength: 255
+        qrObjectKey:
+          type: ["string", "null"]
+          maxLength: 512
+        isActive:
+          type: boolean
+      required: [currencyName, isActive]
+    Contact:
+      type: object
+      properties:
+        id:
+          type: number
+        category:
+          $ref: "#/components/schemas/ContactCategory"
+        labelName:
+          type: string
+        phoneNumber:
+          type: string
+        messageTemplate:
+          type: string
+        isActive:
+          type: boolean
+      required: [id, category, labelName, phoneNumber, messageTemplate, isActive]
+    ContactClickInput:
+      type: object
+      properties:
+        category:
+          $ref: "#/components/schemas/ContactCategory"
+      required: [category]
+    ContactInput:
+      type: object
+      properties:
+        category:
+          $ref: "#/components/schemas/ContactCategory"
+        labelName:
+          type: string
+          minLength: 2
+          maxLength: 100
+        phoneNumber:
+          type: string
+          pattern: "^[0-9+(). -]{6,50}$"
+        messageTemplate:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        isActive:
+          type: boolean
+      required: [category, labelName, phoneNumber, messageTemplate, isActive]

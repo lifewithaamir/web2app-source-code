@@ -1,0 +1,75 @@
+import { logger } from "./logger";
+
+export type BuildDispatchPayload = {
+  pin: string;
+  appName: string;
+  websiteUrl: string;
+  themeColor: string;
+  logoUrl: string | null;
+  selectedLanguages: string[];
+  defaultLanguage: string;
+  artifactUploadUrl: string;
+  completeUrl: string;
+  failedUrl: string;
+};
+
+export function publicUrl(path: string): string {
+  const base = process.env.PUBLIC_BASE_URL;
+  if (!base) {
+    throw new Error(
+      "PUBLIC_BASE_URL must be configured to accept build callbacks from GitHub Actions.",
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    throw new Error("PUBLIC_BASE_URL must be an absolute HTTP or HTTPS URL.");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("PUBLIC_BASE_URL must use HTTP or HTTPS.");
+  }
+  return new URL(path, parsed).toString();
+}
+
+export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void> {
+  const token =
+    process.env.GITHUB_TOKEN ?? process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
+  const repository =
+    process.env.GITHUB_REPOSITORY ?? "lifewithaamir/web2app-source-code";
+  const [defaultOwner, defaultRepo] = repository.split("/");
+  const owner = process.env.GITHUB_OWNER ?? defaultOwner;
+  const repo = process.env.GITHUB_REPO ?? defaultRepo;
+  if (!token || !owner || !repo) {
+    throw new Error(
+      "GitHub Actions builds need GITHUB_TOKEN (or GITHUB_PERSONAL_ACCESS_TOKEN) and GITHUB_REPOSITORY=owner/repository.",
+    );
+  }
+  const response = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        event_type: "web2app_build",
+        client_payload: payload,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    logger.error(
+      { status: response.status, owner, repo, detail: detail.slice(0, 300) },
+      "GitHub Actions build dispatch failed",
+    );
+    throw new Error(
+      `GitHub Actions could not start a build (HTTP ${response.status}). Check repository dispatch permissions.`,
+    );
+  }
+}

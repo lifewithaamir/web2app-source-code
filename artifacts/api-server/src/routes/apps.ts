@@ -1,0 +1,421 @@
+import { randomBytes, randomInt } from "node:crypto";
+import { and, eq, gt } from "drizzle-orm";
+import { Router, type IRouter } from "express";
+import {
+  AccessAppStatusBody,
+  AccessAppStatusResponse,
+  CreateAppRequestBody,
+  CreateAppRequestResponse,
+  GetCurrentAppStatusResponse,
+} from "@workspace/api-zod";
+import { db } from "@workspace/db";
+import {
+  appRequestsTable,
+  appSessionsTable,
+  uploadTicketsTable,
+} from "@workspace/db/schema";
+import {
+  APP_COOKIE_NAME,
+  APP_SESSION_MS,
+  getAppForRequest,
+} from "../lib/auth";
+import { dispatchBuild, publicUrl } from "../lib/builds";
+import { logger } from "../lib/logger";
+import {
+  allowRequest,
+  clientAddress,
+  tokenDigest,
+  verifyCaptcha,
+  sessionCookieOptions,
+} from "../lib/security";
+import {
+  createObjectKey,
+  createUploadUrl,
+  getStoredObjectSize,
+  isValidObjectKey,
+  readStoredObject,
+  verifyStoredObject,
+  type UploadMime,
+} from "../lib/storage";
+
+const router: IRouter = Router();
+const APP_LIFETIME_MS = 73 * 60 * 60 * 1000;
+const BUILD_UPLOAD_LIMIT = 120 * 1024 * 1024;
+const APK_MIME: UploadMime = "application/vnd.android.package-archive";
+const allowedLanguages = new Set([
+  "en", "de", "fr", "es", "it", "nl", "pt", "pl", "tr", "ar", "ur", "ru", "zh", "ja", "ko",
+]);
+
+function validWebsiteUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      return false;
+    }
+    const host = url.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
+      return false;
+    }
+    const octets = host.split(".").map(Number);
+    if (
+      octets.length === 4 &&
+      octets.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)
+    ) {
+      const [a, b] = octets;
+      if (
+        a === 10 ||
+        a === 127 ||
+        a === 0 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function attachUploadedLogo(objectKey: string | null | undefined): Promise<boolean> {
+  if (!objectKey) return true;
+  if (!isValidObjectKey(objectKey)) return false;
+  const [ticket] = await db
+    .select()
+    .from(uploadTicketsTable)
+    .where(
+      and(
+        eq(uploadTicketsTable.objectKey, objectKey),
+        eq(uploadTicketsTable.purpose, "app_logo"),
+        gt(uploadTicketsTable.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  if (!ticket) return false;
+  if (ticket.uploadedAt) return true;
+  const stored = await verifyStoredObject(objectKey, ticket.sizeBytes);
+  if (!stored) return false;
+  await db
+    .update(uploadTicketsTable)
+    .set({ uploadedAt: new Date() })
+    .where(eq(uploadTicketsTable.tokenHash, ticket.tokenHash));
+  return true;
+}
+
+function newPin(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, "0");
+}
+
+function appStatus(app: typeof appRequestsTable.$inferSelect) {
+  return GetCurrentAppStatusResponse.parse({
+    pin: app.pin,
+    appName: app.appName,
+    websiteUrl: app.websiteUrl,
+    status: app.status,
+    isUnlocked: app.isUnlocked,
+    expiresAt: app.expiresAt.toISOString(),
+    createdAt: app.createdAt.toISOString(),
+    errorMessage: app.buildError,
+  });
+}
+
+router.post("/apps", async (req, res) => {
+  const input = CreateAppRequestBody.parse(req.body);
+  const ip = clientAddress(req);
+  const rate = await allowRequest(`app-create:${ip}`, 4, 60 * 60 * 1000, 60 * 60 * 1000);
+  if (!rate.allowed) {
+    res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 3600));
+    res.status(429).json({ message: "Too many app requests from this connection. Please try again later." });
+    return;
+  }
+  const appName = input.appName.trim();
+  const websiteUrl = input.websiteUrl.trim();
+  if (!validWebsiteUrl(websiteUrl)) {
+    res.status(400).json({ message: "Enter a public website URL that starts with http:// or https://." });
+    return;
+  }
+  if (
+    input.selectedLanguages.some((language) => !allowedLanguages.has(language)) ||
+    !input.selectedLanguages.includes(input.defaultLanguage)
+  ) {
+    res.status(400).json({ message: "Choose a supported language and include the default language in the list." });
+    return;
+  }
+  if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer))) {
+    res.status(400).json({ message: "The verification code is invalid or expired." });
+    return;
+  }
+  if (!(await attachUploadedLogo(input.logoObjectKey))) {
+    res.status(400).json({ message: "The uploaded logo is missing or expired. Please upload it again." });
+    return;
+  }
+  if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
+    res.status(400).json({ message: "The verification code was already used. Please request a new one." });
+    return;
+  }
+
+  const expiresAt = new Date(Date.now() + APP_LIFETIME_MS);
+  let created: typeof appRequestsTable.$inferSelect | undefined;
+  for (let attempt = 0; attempt < 12 && !created; attempt += 1) {
+    const pin = newPin();
+    try {
+      const [app] = await db
+        .insert(appRequestsTable)
+        .values({
+          pin,
+          appName,
+          websiteUrl,
+          themeColor: input.themeColor,
+          logoObjectKey: input.logoObjectKey ?? null,
+          selectedLanguages: input.selectedLanguages,
+          defaultLanguage: input.defaultLanguage,
+          status: "building",
+          expiresAt,
+        })
+        .returning();
+      created = app;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "23505") throw error;
+    }
+  }
+  if (!created) {
+    res.status(503).json({ message: "A PIN could not be generated. Please retry shortly." });
+    return;
+  }
+
+  const sessionToken = randomBytes(32).toString("hex");
+  await db.insert(appSessionsTable).values({
+    tokenHash: tokenDigest(sessionToken),
+    appRequestId: created.id,
+    expiresAt,
+  });
+  res.cookie(APP_COOKIE_NAME, sessionToken, sessionCookieOptions(APP_SESSION_MS));
+
+  const uploadToken = randomBytes(32).toString("hex");
+  const apkObjectKey = createObjectKey(APK_MIME);
+  const uploadExpiresAt = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  await db.insert(uploadTicketsTable).values({
+    tokenHash: tokenDigest(uploadToken),
+    objectKey: apkObjectKey,
+    contentType: APK_MIME,
+    sizeBytes: BUILD_UPLOAD_LIMIT,
+    purpose: "apk_build",
+    expiresAt: uploadExpiresAt,
+  });
+  await db
+    .update(appRequestsTable)
+    .set({ buildUploadObjectKey: apkObjectKey })
+    .where(eq(appRequestsTable.id, created.id));
+
+  let status = "building";
+  let errorMessage: string | null = null;
+  try {
+    const uploadUrl = await createUploadUrl({
+      objectKey: apkObjectKey,
+      contentType: APK_MIME,
+      token: uploadToken,
+    });
+    await dispatchBuild({
+      pin: created.pin,
+      appName: created.appName,
+      websiteUrl: created.websiteUrl,
+      themeColor: created.themeColor,
+      logoUrl: created.logoObjectKey
+        ? publicUrl(`/api/files/${created.logoObjectKey}`)
+        : null,
+      selectedLanguages: created.selectedLanguages,
+      defaultLanguage: created.defaultLanguage,
+      artifactUploadUrl: publicUrl(uploadUrl),
+      completeUrl: publicUrl(`/api/internal/builds/${created.pin}/complete?token=${encodeURIComponent(uploadToken)}`),
+      failedUrl: publicUrl(`/api/internal/builds/${created.pin}/failed?token=${encodeURIComponent(uploadToken)}`),
+    });
+  } catch (error) {
+    logger.error({ err: error, pin: created.pin }, "App build could not be dispatched");
+    status = "failed";
+    errorMessage =
+      error instanceof Error && error.message.includes("PUBLIC_BASE_URL")
+        ? "Build service setup is incomplete. Please contact support."
+        : "The build could not be started. Please contact support.";
+    await db
+      .update(appRequestsTable)
+      .set({ status, buildError: errorMessage })
+      .where(eq(appRequestsTable.id, created.id));
+  }
+
+  res.status(201).json(
+    CreateAppRequestResponse.parse({
+      pin: created.pin,
+      status,
+      expiresAt: expiresAt.toISOString(),
+    }),
+  );
+});
+
+router.post("/apps/access", async (req, res) => {
+  const input = AccessAppStatusBody.parse(req.body);
+  const rate = await allowRequest(
+    `app-access:${clientAddress(req)}`,
+    10,
+    15 * 60 * 1000,
+    15 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 900));
+    res.status(429).json({ message: "Too many PIN attempts. Please wait before trying again." });
+    return;
+  }
+  if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer))) {
+    res.status(401).json({ message: "The PIN or verification code is invalid." });
+    return;
+  }
+  const [app] = await db
+    .select()
+    .from(appRequestsTable)
+    .where(and(eq(appRequestsTable.pin, input.pin), gt(appRequestsTable.expiresAt, new Date())))
+    .limit(1);
+  if (!app) {
+    res.status(401).json({ message: "The PIN or verification code is invalid." });
+    return;
+  }
+  if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
+    res.status(401).json({ message: "The PIN or verification code is invalid." });
+    return;
+  }
+  const sessionToken = randomBytes(32).toString("hex");
+  await db.insert(appSessionsTable).values({
+    tokenHash: tokenDigest(sessionToken),
+    appRequestId: app.id,
+    expiresAt: app.expiresAt,
+  });
+  res.cookie(
+    APP_COOKIE_NAME,
+    sessionToken,
+    sessionCookieOptions(Math.max(0, app.expiresAt.getTime() - Date.now())),
+  );
+  res.json(AccessAppStatusResponse.parse(appStatus(app)));
+});
+
+router.get("/apps/current", async (req, res) => {
+  const app = await getAppForRequest(req);
+  if (!app) {
+    res.clearCookie(APP_COOKIE_NAME, sessionCookieOptions(0));
+    res.status(401).json({ message: "App PIN session expired. Enter your PIN again." });
+    return;
+  }
+  res.json(appStatus(app));
+});
+
+router.get("/apps/current/download", async (req, res) => {
+  const app = await getAppForRequest(req);
+  if (!app) {
+    res.status(401).json({ message: "App PIN session expired. Enter your PIN again." });
+    return;
+  }
+  if (!app.isUnlocked) {
+    res.status(403).json({ message: "This download is still locked." });
+    return;
+  }
+  if (app.status !== "ready" || !app.apkObjectKey) {
+    res.status(409).json({ message: "The APK is not ready yet." });
+    return;
+  }
+  try {
+    const object = await readStoredObject(app.apkObjectKey);
+    res.setHeader("Content-Type", APK_MIME);
+    res.setHeader("Content-Length", String(object.contentLength ?? ""));
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${app.appName.replace(/[^a-zA-Z0-9_-]/g, "_")}.apk"`,
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    object.body.on("error", (error) => {
+      logger.error({ err: error, pin: app.pin }, "APK download stream failed");
+      if (!res.headersSent) res.status(500).end();
+      else res.destroy(error);
+    });
+    object.body.pipe(res);
+  } catch {
+    res.status(404).json({ message: "The APK file is no longer available." });
+  }
+});
+
+async function findBuildTicket(pin: string, token: string) {
+  const tokenHash = tokenDigest(token);
+  const [app] = await db
+    .select()
+    .from(appRequestsTable)
+    .where(eq(appRequestsTable.pin, pin))
+    .limit(1);
+  if (!app || !app.buildUploadObjectKey) return null;
+  const [ticket] = await db
+    .select()
+    .from(uploadTicketsTable)
+    .where(
+      and(
+        eq(uploadTicketsTable.tokenHash, tokenHash),
+        eq(uploadTicketsTable.objectKey, app.buildUploadObjectKey),
+        eq(uploadTicketsTable.purpose, "apk_build"),
+        gt(uploadTicketsTable.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return ticket ? { app, ticket } : null;
+}
+
+router.post("/internal/builds/:pin/complete", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const build = await findBuildTicket(pin, token);
+  if (!build) {
+    res.status(401).json({ message: "Build callback token is invalid or expired." });
+    return;
+  }
+  const actualSize = await getStoredObjectSize(build.ticket.objectKey);
+  if (
+    !actualSize ||
+    actualSize > BUILD_UPLOAD_LIMIT ||
+    !(await verifyStoredObject(build.ticket.objectKey, BUILD_UPLOAD_LIMIT, true))
+  ) {
+    res.status(409).json({ message: "The uploaded APK could not be verified." });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(uploadTicketsTable)
+      .set({ sizeBytes: actualSize, uploadedAt: new Date() })
+      .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
+    await tx
+      .update(appRequestsTable)
+      .set({
+        status: "ready",
+        apkObjectKey: build.ticket.objectKey,
+        buildUploadObjectKey: null,
+        buildError: null,
+      })
+      .where(eq(appRequestsTable.id, build.app.id));
+  });
+  res.json({ success: true });
+});
+
+router.post("/internal/builds/:pin/failed", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const build = await findBuildTicket(pin, token);
+  if (!build) {
+    res.status(401).json({ message: "Build callback token is invalid or expired." });
+    return;
+  }
+  const message =
+    typeof req.body?.errorMessage === "string"
+      ? req.body.errorMessage.slice(0, 250)
+      : "The Android build failed. Check the build log for details.";
+  await db
+    .update(appRequestsTable)
+    .set({ status: "failed", buildError: message, buildUploadObjectKey: null })
+    .where(eq(appRequestsTable.id, build.app.id));
+  res.json({ success: true });
+});
+
+export default router;
