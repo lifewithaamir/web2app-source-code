@@ -478,7 +478,8 @@ body {
 .footer-contacts a { display:inline-flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #d4e1e2;border-radius:9px;background:rgba(255,255,255,.55);color:#456679;font-size:11px;font-weight:800;text-decoration:none;transition:background .16s,border-color .16s,color .16s; }
 .footer-contacts a:hover { border-color:#a9ccd8;background:#fff;color:var(--blue); }
 .footer-bottom { display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:23px;padding-top:13px;border-top:1px solid rgba(174,196,199,.58);color:#7c8f98;font-size:10px; }
-.footer-right { color:#718590; }
+.footer-right,.footer-credit { color:#718590; }
+.footer-credit strong { color:#375b6b;font-weight:700; }
 .form-wrap { padding-top:26px;padding-bottom:58px;max-width:900px; }
 .create-form-wrap { max-width:1160px; }
 .create-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,320px);gap:24px;align-items:start; }

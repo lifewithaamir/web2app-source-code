@@ -113,7 +113,54 @@ function Footer({ ads = false }: { ads?: boolean }) {
   const trackContact=useRecordContactClick();
   const contacts=cfg.data?.contacts||[];
   const year=new Date().getFullYear();
-  return <>{ads&&<AdPlacementBlock placement="footer"/>}<footer className="site-footer" data-testid="footer-public"><div className="footer shell"><div className={`footer-main ${contacts.length?'':'footer-main-no-support'}`}><div className="footer-brand"><Brand small/><p>Practical apps for the businesses behind the web.</p></div><nav className="footer-nav" aria-label="Footer navigation"><span className="footer-label">Explore</span><Link href="/#how" data-testid="link-footer-how">How it works</Link><Link href="/create" data-testid="link-footer-start">Start a build</Link><Link href="/status" data-testid="link-footer-status">Check a build</Link></nav>{contacts.length>0&&<div className="footer-support"><span className="footer-label">Support</span><div className="footer-contacts">{contacts.map((contact,index)=><a key={`${contact.category}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-support-contact-${index}`}>{contact.labelName}<ExternalLink size={12}/></a>)}</div></div>}</div><div className="footer-bottom"><span>© {year} WebToApp Cloud</span><span className="footer-right">Built for a good first launch.</span></div></div></footer></>;
+  return (
+    <>
+      {ads && <AdPlacementBlock placement="footer" />}
+      <footer className="site-footer" data-testid="footer-public">
+        <div className="footer shell">
+          <div className={`footer-main ${contacts.length ? "" : "footer-main-no-support"}`}>
+            <div className="footer-brand">
+              <Brand small />
+              <p>Practical apps for the businesses behind the web.</p>
+            </div>
+            <nav className="footer-nav" aria-label="Footer navigation">
+              <span className="footer-label">Explore</span>
+              <Link href="/#how" data-testid="link-footer-how">How it works</Link>
+              <Link href="/create" data-testid="link-footer-start">Start a build</Link>
+              <Link href="/status" data-testid="link-footer-status">Check a build</Link>
+            </nav>
+            {contacts.length > 0 && (
+              <div className="footer-support">
+                <span className="footer-label">Support</span>
+                <div className="footer-contacts">
+                  {contacts.map((contact, index) => (
+                    <a
+                      key={`${contact.category}-${index}`}
+                      href={`https://wa.me/${contact.phoneNumber.replace(/\D/g, "")}?text=${encodeURIComponent(contact.messageTemplate)}`}
+                      onClick={() => trackContact.mutate({ data: { category: contact.category } })}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      data-testid={`link-support-contact-${index}`}
+                    >
+                      {contact.labelName}
+                      <ExternalLink size={12} />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="footer-bottom">
+            <span>© {year} WebToApp Cloud. All rights reserved.</span>
+            <span className="footer-credit">
+              Developed by <strong>CH Aamir Habib</strong>
+            </span>
+            <span className="footer-right">Built for a good first launch.</span>
+          </div>
+        </div>
+      </footer>
+    </>
+  );
 }
 function PublicFrame({ children, ads = false }: { children: ReactNode; ads?: boolean }) {
   return <div className="public-page"><PublicHeader ads={ads}/>{children}<Footer ads={ads}/></div>;
