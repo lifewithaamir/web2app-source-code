@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
@@ -49,6 +51,33 @@ app.use(express.json({ limit: "32kb" }));
 app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 
 app.use("/api", router);
+const webPublicDirectory = path.resolve(
+  process.env.WEB_PUBLIC_DIR ??
+    path.join(process.cwd(), "artifacts/web2app/dist/public"),
+);
+const webIndexFile = path.join(webPublicDirectory, "index.html");
+
+app.use(express.static(webPublicDirectory, { index: false }));
+app.use((req, res, next) => {
+  if (
+    (req.method !== "GET" && req.method !== "HEAD") ||
+    req.path === "/api" ||
+    req.path.startsWith("/api/")
+  ) {
+    next();
+    return;
+  }
+
+  if (!existsSync(webIndexFile)) {
+    next();
+    return;
+  }
+
+  res.sendFile(webIndexFile, (error) => {
+    if (error) next(error);
+  });
+});
+
 app.use((_req, res) => {
   res.status(404).json({ message: "API route not found." });
 });
