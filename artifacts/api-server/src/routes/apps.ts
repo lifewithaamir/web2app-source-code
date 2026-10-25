@@ -42,11 +42,38 @@ import {
 
 const router: IRouter = Router();
 const APP_LIFETIME_MS = 73 * 60 * 60 * 1000;
+const APP_DOWNLOAD_RETENTION_MS = 2 * 60 * 60 * 1000;
 const BUILD_UPLOAD_LIMIT = 120 * 1024 * 1024;
 const APK_MIME: UploadMime = "application/vnd.android.package-archive";
 const allowedLanguages = new Set([
   "en", "de", "fr", "es", "it", "nl", "pt", "pl", "tr", "ar", "ur", "ru", "zh", "ja", "ko",
 ]);
+
+async function refreshAppRetentionAfterDownload(appRequestId: number): Promise<void> {
+  const expiresAt = new Date(Date.now() + APP_DOWNLOAD_RETENTION_MS);
+  await db.transaction(async (tx) => {
+    const [app] = await tx
+      .select({ id: appRequestsTable.id })
+      .from(appRequestsTable)
+      .where(eq(appRequestsTable.id, appRequestId))
+      .for("update")
+      .limit(1);
+    if (!app) return;
+
+    await tx
+      .update(appRequestsTable)
+      .set({ expiresAt })
+      .where(eq(appRequestsTable.id, appRequestId));
+    await tx
+      .update(appSessionsTable)
+      .set({ expiresAt })
+      .where(eq(appSessionsTable.appRequestId, appRequestId));
+  });
+  logger.info(
+    { appRequestId, expiresAt: expiresAt.toISOString() },
+    "Successful APK download refreshed app retention",
+  );
+}
 
 function validWebsiteUrl(value: string): boolean {
   try {
@@ -362,6 +389,15 @@ router.get("/apps/current/download", async (req, res) => {
       logger.error({ err: error, pin: app.pin }, "APK download stream failed");
       if (!res.headersSent) res.status(500).end();
       else res.destroy(error);
+    });
+    res.once("finish", () => {
+      if (res.statusCode !== 200) return;
+      void refreshAppRetentionAfterDownload(app.id).catch((error) => {
+        logger.error(
+          { err: error, appRequestId: app.id },
+          "Could not start the post-download retention period",
+        );
+      });
     });
     object.body.pipe(res);
   } catch {

@@ -61,6 +61,34 @@ function trackRateLimitKeys(ip) {
   }
 }
 
+async function waitForPostDownloadExpiry(pin) {
+  const retentionMs = 2 * 60 * 60 * 1000;
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const result = await pool.query(
+      `SELECT app.expires_at AS "appExpiresAt",
+              session.expires_at AS "sessionExpiresAt"
+         FROM web2app_app_requests AS app
+         JOIN web2app_app_sessions AS session ON session.app_request_id = app.id
+        WHERE app.pin = $1
+        LIMIT 1`,
+      [pin],
+    );
+    if (result.rowCount) {
+      const appExpiresAt = new Date(result.rows[0].appExpiresAt).getTime();
+      const remainingMs = appExpiresAt - Date.now();
+      if (remainingMs > 0 && remainingMs <= retentionMs + 30_000) {
+        return {
+          appExpiresAt,
+          sessionExpiresAt: new Date(result.rows[0].sessionExpiresAt).getTime(),
+        };
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail("a completed APK download should begin the two-hour retention period");
+}
+
 function makeHeaders(ip, cookie) {
   const headers = { "x-forwarded-for": ip };
   if (cookie) headers.cookie = cookie;
@@ -335,6 +363,14 @@ async function runStorageHappyPath(driver) {
     headers: { cookie: appCookie, "x-forwarded-for": ip },
   });
   assert.equal(lockedDownload.status, 403, "ready builds must remain locked until admin unlock");
+  const lockedExpiry = await pool.query(
+    "SELECT expires_at FROM web2app_app_requests WHERE pin = $1",
+    [created.pin],
+  );
+  assert.ok(
+    new Date(lockedExpiry.rows[0].expires_at).getTime() > Date.now() + 71 * 60 * 60 * 1000,
+    "a locked download attempt must not start the two-hour retention period",
+  );
 
   if (!adminCookie) {
     const rejectedChallenge = await captcha(ip);
@@ -399,6 +435,11 @@ async function runStorageHappyPath(driver) {
   assert.equal(download.headers.get("x-content-type-options"), "nosniff");
   assert.match(download.headers.get("content-disposition"), /\.apk"/);
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), APK_BYTES);
+  const downloadExpiry = await waitForPostDownloadExpiry(created.pin);
+  assert.ok(
+    Math.abs(downloadExpiry.appExpiresAt - downloadExpiry.sessionExpiresAt) < 1_000,
+    "the PIN session should expire with the downloaded app record",
+  );
   return { pin: created.pin, ip, appCookie, apkObjectKey: created.apkObjectKey };
 }
 
@@ -433,6 +474,13 @@ async function runExpiredRequestPath() {
      VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() - INTERVAL '1 second')`,
     [ticketTokenHash, logoObjectKey, logoBytes.length],
   );
+  const unexpiredTicketTokenHash = keyedDigest(randomUUID());
+  await pool.query(
+    `INSERT INTO web2app_upload_tickets
+      (token_hash, object_key, content_type, size_bytes, purpose, expires_at)
+     VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() + INTERVAL '2 hours')`,
+    [unexpiredTicketTokenHash, logoObjectKey, logoBytes.length],
+  );
   const { cleanupExpiredRequests } = await import(
     `${pathToFileURL(new URL("../dist/expiry-cleanup.mjs", import.meta.url).pathname)}?test=${randomUUID()}`
   );
@@ -444,10 +492,10 @@ async function runExpiredRequestPath() {
   );
   assert.equal(remaining.rowCount, 0, "expired request removal should release its unique PIN");
   const remainingTicket = await pool.query(
-    "SELECT 1 FROM web2app_upload_tickets WHERE token_hash = $1",
-    [ticketTokenHash],
+    "SELECT 1 FROM web2app_upload_tickets WHERE token_hash = ANY($1::text[])",
+    [[ticketTokenHash, unexpiredTicketTokenHash]],
   );
-  assert.equal(remainingTicket.rowCount, 0, "expired upload tickets should be removed");
+  assert.equal(remainingTicket.rowCount, 0, "related upload tickets should be removed with the app");
   assert.equal(s3Objects.has(logoObjectKey), false, "expired logo files should be removed from storage");
   assert.equal(s3Objects.has(created.apkObjectKey), false, "expired APK files should be removed from storage");
 

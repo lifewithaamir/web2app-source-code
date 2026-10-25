@@ -6,7 +6,7 @@ const CLEANUP_LOCK_NAMESPACE = 73_000;
 const CLEANUP_LOCK_ID = 1;
 const REQUEST_BATCH_SIZE = 500;
 const TICKET_BATCH_SIZE = 1_000;
-const HOURLY_INTERVAL_MS = 60 * 60 * 1_000;
+const CLEANUP_INTERVAL_MS = 5 * 60 * 1_000;
 
 type ExpiredRequest = {
   id: number;
@@ -91,6 +91,14 @@ export async function cleanupExpiredRequests(): Promise<{
         [objectKeys],
       );
       for (const row of referenced.rows) liveObjectKeys.add(row.objectKey);
+
+      const paymentReferences = await client.query<{ objectKey: string }>(
+        `SELECT DISTINCT qr_object_key AS "objectKey"
+           FROM web2app_payment_methods
+          WHERE qr_object_key = ANY($1::text[])`,
+        [objectKeys],
+      );
+      for (const row of paymentReferences.rows) liveObjectKeys.add(row.objectKey);
     }
 
     const failedObjectKeys = new Set<string>();
@@ -118,15 +126,39 @@ export async function cleanupExpiredRequests(): Promise<{
       .map((row) => row.id);
 
     let deletedRequests = 0;
+    let deletedUploadTickets = 0;
     if (deletableRequestIds.length) {
-      const deleted = await client.query(
+      const deleted = await client.query<ExpiredRequest>(
         `DELETE FROM web2app_app_requests
           WHERE id = ANY($1::integer[])
             AND expires_at <= CURRENT_TIMESTAMP
-        RETURNING id`,
+        RETURNING id,
+                  logo_object_key AS "logoObjectKey",
+                  apk_object_key AS "apkObjectKey",
+                  build_upload_object_key AS "buildUploadObjectKey"`,
         [deletableRequestIds],
       );
       deletedRequests = deleted.rowCount ?? 0;
+
+      const removedObjectKeys = [
+        ...new Set(
+          deleted.rows
+            .flatMap((row) => [
+              row.logoObjectKey,
+              row.apkObjectKey,
+              row.buildUploadObjectKey,
+            ])
+            .filter((key): key is string => key !== null && !liveObjectKeys.has(key)),
+        ),
+      ];
+      if (removedObjectKeys.length) {
+        await client.query(
+          `UPDATE web2app_upload_tickets
+              SET expires_at = LEAST(expires_at, CURRENT_TIMESTAMP)
+            WHERE object_key = ANY($1::text[])`,
+          [removedObjectKeys],
+        );
+      }
     }
 
     const expiredTickets = await client.query<ExpiredUploadTicket>(
@@ -181,7 +213,6 @@ export async function cleanupExpiredRequests(): Promise<{
         !failedTicketKeys.has(ticket.objectKey),
       )
       .map((ticket) => ticket.tokenHash);
-    let deletedUploadTickets = 0;
     if (deletableTicketHashes.length) {
       const deleted = await client.query(
         `DELETE FROM web2app_upload_tickets
@@ -201,7 +232,7 @@ export async function cleanupExpiredRequests(): Promise<{
           retryingRequestFiles: failedObjectKeys.size,
           retryingUploadFiles: failedTicketKeys.size,
         },
-        "Hourly expiry cleanup completed",
+        "App data cleanup completed",
       );
     }
 
@@ -222,12 +253,12 @@ export async function cleanupExpiredRequests(): Promise<{
 export function startExpiryCleanupWorker(): void {
   const run = () => {
     void cleanupExpiredRequests().catch((error) => {
-      logger.error({ err: error }, "Hourly expiry cleanup failed");
+      logger.error({ err: error }, "App data cleanup failed");
     });
   };
 
   run();
-  const timer = setInterval(run, HOURLY_INTERVAL_MS);
+  const timer = setInterval(run, CLEANUP_INTERVAL_MS);
   timer.unref();
-  logger.info({ intervalMs: HOURLY_INTERVAL_MS }, "Hourly expiry cleanup worker started");
+  logger.info({ intervalMs: CLEANUP_INTERVAL_MS }, "App data cleanup worker started");
 }

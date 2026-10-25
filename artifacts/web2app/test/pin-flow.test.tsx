@@ -585,6 +585,9 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('status-build-result').textContent).toContain(
       'Your app is ready to download',
     );
+    expect(screen.getByTestId('notice-download-retention').textContent).toContain(
+      'expire 2 hours after your most recent successful download',
+    );
     expect(screen.getByTestId('button-download-app').textContent).toContain('Download APK');
     expect(mocks.accessRequest).toHaveBeenCalledWith({
       data: { pin: '482913', captchaId: 'mock-captcha', captchaAnswer: '1234' },

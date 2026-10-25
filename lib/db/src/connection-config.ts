@@ -30,21 +30,37 @@ function removeSslQueryOptions(databaseUrl: string): string {
   return parsed.toString();
 }
 
+function getConnectionSettings(
+  databaseUrl: string,
+  env: NodeJS.ProcessEnv,
+): { connectionString: string; ssl?: ConnectionOptions } {
+  const ca = readCaCertificate(env);
+  if (ca) {
+    return {
+      connectionString: removeSslQueryOptions(databaseUrl),
+      ssl: {
+        ca,
+        rejectUnauthorized: true,
+      },
+    };
+  }
+
+  const hostname = new URL(databaseUrl).hostname.toLowerCase();
+  if (hostname === "aivencloud.com" || hostname.endsWith(".aivencloud.com")) {
+    return {
+      connectionString: removeSslQueryOptions(databaseUrl),
+      ssl: { rejectUnauthorized: false },
+    };
+  }
+
+  return { connectionString: databaseUrl };
+}
+
 export function getPoolConnectionOptions(
   env: NodeJS.ProcessEnv = process.env,
 ): { connectionString: string; ssl?: ConnectionOptions } {
   const databaseUrl = readDatabaseUrl(env);
-  const ca = readCaCertificate(env);
-
-  if (!ca) return { connectionString: databaseUrl };
-
-  return {
-    connectionString: removeSslQueryOptions(databaseUrl),
-    ssl: {
-      ca,
-      rejectUnauthorized: true,
-    },
-  };
+  return getConnectionSettings(databaseUrl, env);
 }
 
 export function getDrizzleDatabaseCredentials(
@@ -60,11 +76,9 @@ export function getDrizzleDatabaseCredentials(
       ssl: ConnectionOptions;
     } {
   const databaseUrl = readDatabaseUrl(env);
-  const ca = readCaCertificate(env);
-
-  if (!ca) return { url: databaseUrl };
-
-  const parsed = new URL(databaseUrl);
+  const settings = getConnectionSettings(databaseUrl, env);
+  if (!settings.ssl) return { url: settings.connectionString };
+  const parsed = new URL(settings.connectionString);
   const database = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
   if (!parsed.hostname || !database) {
     throw new Error("DATABASE_URL must include a database host and database name");
@@ -80,9 +94,6 @@ export function getDrizzleDatabaseCredentials(
       ? { password: decodeURIComponent(parsed.password) }
       : {}),
     database,
-    ssl: {
-      ca,
-      rejectUnauthorized: true,
-    },
+    ssl: settings.ssl,
   };
 }

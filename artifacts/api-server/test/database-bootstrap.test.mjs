@@ -73,3 +73,28 @@ test("trusts custom PostgreSQL certificates without disabling verification", () 
   assert.equal(drizzleCredentials.database, "web2app");
   assert.equal(drizzleCredentials.ssl.rejectUnauthorized, true);
 });
+
+test("applies the requested certificate-verification exception only to Aiven hosts", () => {
+  const env = {
+    DATABASE_URL:
+      "postgresql://buyer:sample-password@pg-example.aivencloud.com:12345/web2app?sslmode=require&application_name=web2app",
+  };
+
+  const poolOptions = getPoolConnectionOptions(env);
+  const poolUrl = new URL(poolOptions.connectionString);
+  assert.equal(poolUrl.searchParams.has("sslmode"), false);
+  assert.equal(poolUrl.searchParams.get("application_name"), "web2app");
+  assert.equal(poolOptions.ssl?.rejectUnauthorized, false);
+
+  const drizzleCredentials = getDrizzleDatabaseCredentials(env);
+  assert.equal("url" in drizzleCredentials, false);
+  if ("url" in drizzleCredentials) return;
+  assert.equal(drizzleCredentials.host, "pg-example.aivencloud.com");
+  assert.equal(drizzleCredentials.ssl.rejectUnauthorized, false);
+
+  const otherHost = getPoolConnectionOptions({
+    DATABASE_URL: "postgresql://buyer:sample-password@db.example.test/web2app?sslmode=require",
+  });
+  assert.equal(otherHost.ssl, undefined);
+  assert.equal(new URL(otherHost.connectionString).searchParams.get("sslmode"), "require");
+});
