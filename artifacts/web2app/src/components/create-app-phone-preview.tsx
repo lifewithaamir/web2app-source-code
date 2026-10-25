@@ -152,6 +152,52 @@ export default function CreateAppPhonePreview({
         ))}
       </div>
 
+      {logoPreviewUrl && (
+        <div
+          data-testid="preview-selected-app-logo"
+          style={{
+            width: 'min(100%, 310px)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '9px 12px',
+            border: '1px solid #dce5e2',
+            borderRadius: 12,
+            background: '#fbfcf9',
+          }}
+        >
+          <div
+            data-testid="preview-selected-app-logo-shape"
+            data-logo-ratio={logoRatio ?? '1:1'}
+            style={{
+              width: logoWidth,
+              height: logoHeight,
+              aspectRatio: logoAspectRatio,
+              flex: 'none',
+              display: 'grid',
+              placeItems: 'center',
+              overflow: 'hidden',
+              borderRadius: 7,
+              background: `${theme.colors.accent}12`,
+              boxShadow: `inset 0 0 0 1px ${theme.colors.accent}33`,
+            }}
+          >
+            <img
+              src={logoPreviewUrl}
+              alt={`${displayName} app logo`}
+              data-testid="img-preview-selected-app-logo"
+              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+            />
+          </div>
+          <div style={{ minWidth: 0, display: 'grid', gap: 3 }}>
+            <strong style={{ color: '#29465a', fontSize: 10 }}>App logo selected</strong>
+            <span style={{ color: '#7a8c93', fontSize: 9 }}>
+              {logoRatio ?? '1:1'} ratio · shown on launcher and splash previews
+            </span>
+          </div>
+        </div>
+      )}
+
       {activeView === 'screen' ? (
         <div
           role="tabpanel"

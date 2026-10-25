@@ -156,22 +156,39 @@ async function runLogoUploadPath(driver) {
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/J5cAAAAASUVORK5CYII=",
     "base64",
   );
-  const uploadTicket = await requestJson("/api/uploads/request-url", {
-    method: "POST",
-    ip,
-    body: {
-      captchaId: challenge.id,
-      captchaAnswer: challenge.answer,
-      fileName: "integration-logo.png",
-      contentType: "image/png",
-      sizeBytes: logoBytes.length,
-      purpose: "app_logo",
-    },
-  });
+  const originalPublicBaseUrl = process.env.PUBLIC_BASE_URL;
+  const originalReplitDevDomain = process.env.REPLIT_DEV_DOMAIN;
+  let uploadTicket;
+  try {
+    if (driver === "local") {
+      delete process.env.PUBLIC_BASE_URL;
+      delete process.env.REPLIT_DEV_DOMAIN;
+    }
+    uploadTicket = await requestJson("/api/uploads/request-url", {
+      method: "POST",
+      ip,
+      body: {
+        captchaId: challenge.id,
+        captchaAnswer: challenge.answer,
+        fileName: "integration-logo.png",
+        contentType: "image/png",
+        sizeBytes: logoBytes.length,
+        purpose: "app_logo",
+      },
+    });
+  } finally {
+    if (originalPublicBaseUrl === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = originalPublicBaseUrl;
+    if (originalReplitDevDomain === undefined) delete process.env.REPLIT_DEV_DOMAIN;
+    else process.env.REPLIT_DEV_DOMAIN = originalReplitDevDomain;
+  }
   assert.equal(uploadTicket.response.status, 200, "a valid CAPTCHA should grant a logo upload URL");
   assert.ok(uploadTicket.data.objectKey);
 
-  const signedUploadUrl = new URL(uploadTicket.data.uploadUrl);
+  const signedUploadUrl = new URL(uploadTicket.data.uploadUrl, apiOrigin);
+  if (driver === "local") {
+    assert.equal(signedUploadUrl.pathname, "/api/uploads/local");
+  }
   let uploadResponse;
   if (driver === "local") {
     uploadResponse = await fetch(

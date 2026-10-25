@@ -95,6 +95,22 @@ describe('CreateAppPhonePreview', () => {
     expect(screen.getByTestId('img-preview-splash-logo').getAttribute('src')).toBe('data:image/png;base64,AA==');
   });
 
+  it('shows the uploaded logo in a separate branding preview at the selected ratio', () => {
+    render(
+      <CreateAppPhonePreview
+        {...previewProps}
+        logoPreviewUrl="data:image/png;base64,AA=="
+        logoRatio="16:9"
+      />,
+    );
+
+    expect(screen.getByTestId('preview-selected-app-logo-shape').getAttribute('data-logo-ratio')).toBe('16:9');
+    expect(screen.getByTestId('img-preview-selected-app-logo').getAttribute('src')).toBe(
+      'data:image/png;base64,AA==',
+    );
+    expect(screen.getByTestId('preview-selected-app-logo').textContent).toContain('16:9 ratio');
+  });
+
   it('supports arrow-key navigation through preview tabs', () => {
     render(<CreateAppPhonePreview {...previewProps} />);
     const screenTab = screen.getByRole('tab', { name: 'App screen' });

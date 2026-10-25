@@ -4,3 +4,5 @@
 - [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.
 - [Product and APK preview scope](product-preview-scope.md) — the customer-facing product is one website; its phone mockup is illustrative, while Expo source builds the actual APK.
 - [Expo shared config placement](expo-shared-config.md) — keep JSON imported by Expo Metro inside the mobile artifact; workspace-root imports fail bundling.
+- [Preview and callback URLs](preview-callback-urls.md) — browser uploads should work on same-origin routes; GitHub build callbacks still need a reachable public API URL.
+- [APK download fee policy](apk-download-fee-policy.md) — retain the separate $5 ready-download fee and the existing payment, admin-unlock, and PIN-download flow.

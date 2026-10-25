@@ -20,7 +20,7 @@ import {
   visitorAnalyticsTable,
 } from "@workspace/db/schema";
 import { requireAdmin } from "../lib/auth";
-import { publicUrl } from "../lib/builds";
+import { publicUrlOrRelative } from "../lib/builds";
 import { siteUrl } from "../lib/marketing";
 import {
   allowRequest,
@@ -137,7 +137,7 @@ router.get("/public/config", async (req, res) => {
       currencyName: method.currencyName,
       extraDetails: method.extraDetails,
       qrUrl: method.qrObjectKey
-        ? publicUrl(`/api/files/${method.qrObjectKey}`)
+        ? publicUrlOrRelative(`/api/files/${method.qrObjectKey}`)
         : null,
     })),
     contacts,
@@ -229,9 +229,9 @@ router.post(
       token,
     });
     const result = RequestUploadUrlResponse.parse({
-      uploadUrl: publicUrl(uploadUrl),
+      uploadUrl: publicUrlOrRelative(uploadUrl),
       objectKey,
-      publicUrl: publicUrl(`/api/files/${objectKey}`),
+      publicUrl: publicUrlOrRelative(`/api/files/${objectKey}`),
     });
     res.json(result);
   },

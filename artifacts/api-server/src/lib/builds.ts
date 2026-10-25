@@ -14,8 +14,19 @@ export type BuildDispatchPayload = {
   failedUrl: string;
 };
 
+function configuredPublicBaseUrl(): string | undefined {
+  const configuredUrl = process.env.PUBLIC_BASE_URL?.trim();
+  if (configuredUrl) return configuredUrl;
+
+  const replitDevDomain =
+    process.env.NODE_ENV === "production"
+      ? undefined
+      : process.env.REPLIT_DEV_DOMAIN?.trim();
+  return replitDevDomain ? `https://${replitDevDomain}` : undefined;
+}
+
 export function publicUrl(path: string): string {
-  const base = process.env.PUBLIC_BASE_URL;
+  const base = configuredPublicBaseUrl();
   if (!base) {
     throw new Error(
       "PUBLIC_BASE_URL must be configured to accept build callbacks from GitHub Actions.",
@@ -31,6 +42,12 @@ export function publicUrl(path: string): string {
     throw new Error("PUBLIC_BASE_URL must use HTTP or HTTPS.");
   }
   return new URL(path, parsed).toString();
+}
+
+export function publicUrlOrRelative(urlOrPath: string): string {
+  if (/^https?:\/\//i.test(urlOrPath)) return urlOrPath;
+  const base = configuredPublicBaseUrl();
+  return base ? publicUrl(urlOrPath) : urlOrPath;
 }
 
 export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void> {
