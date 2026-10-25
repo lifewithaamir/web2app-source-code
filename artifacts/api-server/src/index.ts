@@ -11,6 +11,9 @@ const envFile =
   ].find(existsSync);
 loadEnv(envFile ? { path: envFile } : {});
 
+const { validateStorageConfiguration } = await import("./lib/storage");
+validateStorageConfiguration();
+
 const { default: app } = await import("./app");
 
 const rawPort = process.env["PORT"];

@@ -28,7 +28,12 @@ const mimeExtensions: Record<UploadMime, string> = {
 };
 
 function storageDriver(): "local" | "s3" {
-  const driver = process.env.FILE_STORAGE_DRIVER ?? "local";
+  const driver = process.env.FILE_STORAGE_DRIVER;
+  if (!driver) {
+    throw new Error(
+      "FILE_STORAGE_DRIVER is required. Set it to 'local' for a persistent local volume or 's3' for S3-compatible object storage.",
+    );
+  }
   if (driver !== "local" && driver !== "s3") {
     throw new Error("FILE_STORAGE_DRIVER must be either 'local' or 's3'.");
   }
@@ -57,6 +62,12 @@ function getS3Settings() {
       credentials: { accessKeyId, secretAccessKey },
     }),
   };
+}
+
+export function validateStorageConfiguration(): void {
+  if (storageDriver() === "s3") {
+    getS3Settings();
+  }
 }
 
 function localPath(objectKey: string): string {

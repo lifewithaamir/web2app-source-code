@@ -61,10 +61,12 @@ The web development server proxies `/api` to `API_SERVER_URL` (default `http://1
 
 ## Hosting and storage
 
-The application does not require Replit-specific services. Host the web app and API on any platform that supports Node.js, and connect them to any compatible PostgreSQL provider. For uploads, choose one:
+The application does not require Replit-specific services. Host the web app and API on any platform that supports Node.js, and connect them to any compatible PostgreSQL provider. Set `FILE_STORAGE_DRIVER` explicitly; the API refuses to start if it is missing or invalid. For uploads, choose one:
 
-- `FILE_STORAGE_DRIVER=local` with a persistent volume mounted at `FILE_STORAGE_LOCAL_DIR`. Do not use an ephemeral container filesystem for production uploads.
-- `FILE_STORAGE_DRIVER=s3` with an S3-compatible service such as AWS S3 or MinIO. Configure the bucket, endpoint, region, access keys, and path-style option. Allow browser `PUT` uploads in the bucket’s CORS policy.
+- `FILE_STORAGE_DRIVER=local` with a persistent volume mounted at `FILE_STORAGE_LOCAL_DIR`. This is suitable for development or a single server with a durable volume; do not use an ephemeral container filesystem for production uploads.
+- `FILE_STORAGE_DRIVER=s3` with any S3-compatible service, independent of the hosting provider. Set `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. Set `S3_ENDPOINT` for non-AWS services, `S3_REGION` where required, and `S3_FORCE_PATH_STYLE=true` for providers that require path-style requests. If S3 is selected but required settings are missing, the API reports the missing configuration and exits before accepting requests. Allow browser `PUT` uploads in the bucket’s CORS policy.
+
+Use the same bucket and S3 settings on every API instance. Uploaded logos and completed APKs are stored as objects, while PostgreSQL stores their object keys, so they remain readable after a restart or when another API instance handles the request.
 
 Keep secrets in the hosting provider’s secret manager. Never commit `.env`, database credentials, GitHub tokens, or storage keys. Configure `PUBLIC_BASE_URL` as the public **API origin**. For automatic builds, set `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` that can dispatch workflows in that repository.
 

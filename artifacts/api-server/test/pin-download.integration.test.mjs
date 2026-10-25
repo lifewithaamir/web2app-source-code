@@ -32,6 +32,7 @@ const rateLimitKeys = new Set();
 const clientIps = [];
 let adminUsername;
 let server;
+let secondaryServer;
 let s3Server;
 let pool;
 let apiOrigin;
@@ -143,7 +144,11 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
   assert.ok(dispatch.client_payload.artifactUploadUrl);
   assert.ok(dispatch.client_payload.completeUrl);
   assert.ok(dispatch.client_payload.failedUrl);
-  return { ...created.data, payload: dispatch.client_payload };
+  return {
+    ...created.data,
+    payload: dispatch.client_payload,
+    apkObjectKey: stored.rows[0].build_upload_object_key,
+  };
 }
 
 async function runLogoUploadPath(driver) {
@@ -225,6 +230,7 @@ async function runLogoUploadPath(driver) {
   assert.equal(servedLogo.status, 200, "the stored logo should be available to the build worker");
   assert.equal(servedLogo.headers.get("content-type"), "image/png");
   assert.deepEqual(Buffer.from(await servedLogo.arrayBuffer()), logoBytes);
+  return uploadTicket.data.objectKey;
 }
 
 function callbackPath(callbackUrl) {
@@ -324,6 +330,7 @@ async function runStorageHappyPath(driver) {
   assert.equal(download.headers.get("x-content-type-options"), "nosniff");
   assert.match(download.headers.get("content-disposition"), /\.apk"/);
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), APK_BYTES);
+  return { pin: created.pin, ip, appCookie, apkObjectKey: created.apkObjectKey };
 }
 
 async function runExpiredRequestPath() {
@@ -435,6 +442,7 @@ async function startS3Stub() {
 async function cleanup() {
   originalFetch && (globalThis.fetch = originalFetch);
   if (server) await new Promise((resolve) => server.close(resolve));
+  if (secondaryServer) await new Promise((resolve) => secondaryServer.close(resolve));
   if (s3Server) await new Promise((resolve) => s3Server.close(resolve));
   if (pool) {
     try {
@@ -530,13 +538,48 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
 
   try {
     await runLogoUploadPath("local");
-    await runLogoUploadPath("s3");
+    const s3LogoObjectKey = await runLogoUploadPath("s3");
     await runStorageHappyPath("local");
-    await runStorageHappyPath("s3");
+    const s3Build = await runStorageHappyPath("s3");
     await runExpiredRequestPath();
     await runFailedBuildPath();
     await runRejectedUploadPath("local");
     await runRejectedUploadPath("s3");
+
+    const { default: secondaryApp } = await import(
+      `${pathToFileURL(new URL("../dist/app.mjs", import.meta.url).pathname)}?instance=${randomUUID()}`
+    );
+    secondaryServer = secondaryApp.listen(0, "127.0.0.1");
+    await new Promise((resolve, reject) => {
+      secondaryServer.once("listening", resolve);
+      secondaryServer.once("error", reject);
+    });
+    const secondaryOrigin = `http://127.0.0.1:${secondaryServer.address().port}`;
+
+    const logoFromSecondary = await fetch(
+      new URL(`/api/files/${s3LogoObjectKey}`, secondaryOrigin),
+    );
+    assert.equal(logoFromSecondary.status, 200, "another API instance should read the stored logo");
+    assert.equal(logoFromSecondary.headers.get("content-type"), "image/png");
+    assert.deepEqual(
+      Buffer.from(await logoFromSecondary.arrayBuffer()),
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/J5cAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    );
+
+    const apkFromSecondary = await fetch(
+      new URL("/api/apps/current/download", secondaryOrigin),
+      {
+        headers: {
+          cookie: s3Build.appCookie,
+          "x-forwarded-for": s3Build.ip,
+        },
+      },
+    );
+    assert.equal(apkFromSecondary.status, 200, "another API instance should read the completed APK");
+    assert.deepEqual(Buffer.from(await apkFromSecondary.arrayBuffer()), APK_BYTES);
   } finally {
     globalThis.fetch = originalFetch;
   }
