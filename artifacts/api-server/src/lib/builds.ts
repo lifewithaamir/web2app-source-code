@@ -54,7 +54,7 @@ export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void
   const token =
     process.env.GITHUB_TOKEN ?? process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
   const repository =
-    process.env.GITHUB_REPOSITORY ?? "lifewithaamir/web2app-source-code";
+    process.env.GITHUB_REPOSITORY ?? "webtoappcloud/webtoappcloud";
   const [defaultOwner, defaultRepo] = repository.split("/");
   const owner = process.env.GITHUB_OWNER ?? defaultOwner;
   const repo = process.env.GITHUB_REPO ?? defaultRepo;
