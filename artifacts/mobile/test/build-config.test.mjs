@@ -53,11 +53,12 @@ for (const theme of contract.themes) {
     assert.equal(appJson.expo.icon, "./assets/images/icon.png");
     assert.equal(appJson.expo.splash.image, "./assets/images/icon.png");
     assert.equal(appJson.expo.splash.resizeMode, "contain");
+    assert.equal(appJson.expo.android.supportsRTL, true);
   });
 }
 
-for (const language of contract.languages.filter(({ dir }) => dir === "rtl")) {
-  test(`build config preserves RTL direction for ${language.code}`, async (t) => {
+for (const language of contract.languages) {
+  test(`build config applies ${language.dir} direction for ${language.code}`, async (t) => {
     const projectRoot = await makeProject();
     t.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
     const { mobileConfig } = await applyCloudBuildConfig({

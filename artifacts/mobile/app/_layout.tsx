@@ -1,9 +1,12 @@
 import React, { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { I18nManager, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { reloadAppAsync } from 'expo';
+import appConfig from '../config';
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -17,6 +20,15 @@ import * as SplashScreen from 'expo-splash-screen';
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
+const isNativePlatform = Platform.OS !== 'web';
+const appUsesRTL = appConfig.languageDirection === 'rtl';
+const directionReloadRequired =
+  isNativePlatform && I18nManager.isRTL !== appUsesRTL;
+
+if (isNativePlatform) {
+  I18nManager.allowRTL(true);
+  I18nManager.forceRTL(appUsesRTL);
+}
 
 function RootLayoutNav() {
   return (
@@ -31,6 +43,7 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
+  const [directionReloadFailed, setDirectionReloadFailed] = React.useState(false);
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -44,7 +57,21 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError]);
 
+  useEffect(() => {
+    if (!directionReloadRequired) return;
+
+    let mounted = true;
+    void reloadAppAsync().catch((error) => {
+      console.warn('Could not restart the app to apply its text direction.', error);
+      if (mounted) setDirectionReloadFailed(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   if (!fontsLoaded && !fontError) return null;
+  if (directionReloadRequired && !directionReloadFailed) return null;
 
   return (
     <SafeAreaProvider>

@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   webview:         { width: '100%' },
   backToTop:       {
     position: 'absolute',
-    right: 18,
+    end: 18,
     width: 48,
     height: 48,
     borderRadius: 24,

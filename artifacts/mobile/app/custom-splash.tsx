@@ -65,7 +65,18 @@ function SplashContent({
             accessibilityLabel="WebToApp Cloud logo"
           />
         )}
-        <Text style={[styles.brandName, { color: theme.text }]}>{brand}</Text>
+        <Text
+          style={[
+            styles.brandName,
+            {
+              color: theme.text,
+              writingDirection:
+                appConfig.languageDirection === 'rtl' ? 'rtl' : 'ltr',
+            },
+          ]}
+        >
+          {brand}
+        </Text>
         <Text style={[styles.tagline, { color: theme.subtext ?? '#94a3b8' }]}>
           {appConfig.themeSettings.splashTagline}
         </Text>

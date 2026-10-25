@@ -80,6 +80,10 @@ export async function applyCloudBuildConfig({
     resizeMode: "contain",
     backgroundColor: "#f8f5ee",
   };
+  appJson.expo.android = {
+    ...(appJson.expo.android ?? {}),
+    supportsRTL: true,
+  };
 
   if (payload.logoUrl) {
     let logoUrl;
