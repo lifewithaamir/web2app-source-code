@@ -117,6 +117,47 @@ function goTo(path: string) {
   window.history.replaceState({}, '', path);
 }
 
+function stubLogoImagePreparation() {
+  const createObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const revokeObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  let objectUrlCount = 0;
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: vi.fn(() => `blob:logo-preview-${++objectUrlCount}`),
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    value: vi.fn(),
+  });
+  restoreObjectUrlMethods = () => {
+    if (createObjectUrlDescriptor) {
+      Object.defineProperty(URL, 'createObjectURL', createObjectUrlDescriptor);
+    } else {
+      Reflect.deleteProperty(URL, 'createObjectURL');
+    }
+    if (revokeObjectUrlDescriptor) {
+      Object.defineProperty(URL, 'revokeObjectURL', revokeObjectUrlDescriptor);
+    } else {
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
+  };
+  vi.stubGlobal('Image', class {
+    naturalWidth = 640;
+    naturalHeight = 480;
+    onload: (() => void) | null = null;
+    set src(_value: string) {
+      this.onload?.();
+    }
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    clearRect: vi.fn(),
+    drawImage: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+    callback(new Blob(['prepared logo'], { type: 'image/webp' }));
+  });
+}
+
 beforeEach(() => {
   mocks.configError = false;
   mocks.currentStatus = null;
@@ -155,44 +196,7 @@ describe('customer PIN return flow', () => {
 
   it('previews a selected logo immediately and uploads it with the CAPTCHA on submit', async () => {
     const user = userEvent.setup();
-    const createObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
-    const revokeObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
-    let objectUrlCount = 0;
-    Object.defineProperty(URL, 'createObjectURL', {
-      configurable: true,
-      value: vi.fn(() => `blob:logo-preview-${++objectUrlCount}`),
-    });
-    Object.defineProperty(URL, 'revokeObjectURL', {
-      configurable: true,
-      value: vi.fn(),
-    });
-    restoreObjectUrlMethods = () => {
-      if (createObjectUrlDescriptor) {
-        Object.defineProperty(URL, 'createObjectURL', createObjectUrlDescriptor);
-      } else {
-        Reflect.deleteProperty(URL, 'createObjectURL');
-      }
-      if (revokeObjectUrlDescriptor) {
-        Object.defineProperty(URL, 'revokeObjectURL', revokeObjectUrlDescriptor);
-      } else {
-        Reflect.deleteProperty(URL, 'revokeObjectURL');
-      }
-    };
-    vi.stubGlobal('Image', class {
-      naturalWidth = 640;
-      naturalHeight = 480;
-      onload: (() => void) | null = null;
-      set src(_value: string) {
-        this.onload?.();
-      }
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      clearRect: vi.fn(),
-      drawImage: vi.fn(),
-    } as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
-      callback(new Blob(['prepared logo'], { type: 'image/webp' }));
-    });
+    stubLogoImagePreparation();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
     mocks.uploadUrlRequest.mockResolvedValue({
       uploadUrl: 'https://storage.example/upload',
@@ -256,6 +260,57 @@ describe('customer PIN return flow', () => {
     expect(mocks.createRequest).toHaveBeenCalledWith({
       data: expect.objectContaining({ logoObjectKey: '/objects/northside-logo.webp' }),
     });
+  });
+
+  it('shows upload errors and does not submit an unbranded request', async () => {
+    const user = userEvent.setup();
+    stubLogoImagePreparation();
+    mocks.uploadUrlRequest.mockRejectedValueOnce(new Error('Upload URL is unavailable.'));
+
+    render(<App />);
+    await user.upload(
+      screen.getByTestId('input-logo-file'),
+      new File(['source image'], 'northside.png', { type: 'image/png' }),
+    );
+    await screen.findByText('Logo selected · 1:1');
+    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect((await screen.findByTestId('error-logo-upload')).textContent).toContain(
+      'Upload URL is unavailable.',
+    );
+    expect(mocks.createRequest).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('text-created-pin')).toBeNull();
+  });
+
+  it('keeps the request unsubmitted when storage rejects the logo bytes', async () => {
+    const user = userEvent.setup();
+    stubLogoImagePreparation();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+    mocks.uploadUrlRequest.mockResolvedValue({
+      uploadUrl: 'https://storage.example/upload',
+      objectKey: '/objects/northside-logo.webp',
+      publicUrl: 'https://storage.example/northside-logo.webp',
+    });
+
+    render(<App />);
+    await user.upload(
+      screen.getByTestId('input-logo-file'),
+      new File(['source image'], 'northside.png', { type: 'image/png' }),
+    );
+    await screen.findByText('Logo selected · 1:1');
+    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect((await screen.findByTestId('error-logo-upload')).textContent).toContain(
+      'The image could not be uploaded.',
+    );
+    expect(mocks.createRequest).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('text-created-pin')).toBeNull();
   });
 
   it('removes the fee disclosure and lets the request proceed if public configuration is unavailable', () => {

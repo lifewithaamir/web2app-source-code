@@ -93,12 +93,13 @@ async function captcha(ip) {
   return { id: data.id, answer };
 }
 
-async function createAppRequest(ip, appName) {
-  const challenge = await captcha(ip);
+async function createAppRequest(ip, appName, logoObjectKey = null, existingChallenge = null) {
+  const challenge = existingChallenge ?? await captcha(ip);
   const requestBody = {
     appName,
     websiteUrl: "https://example.org",
     themeColor: "#123456",
+    logoObjectKey,
     selectedLanguages: ["en"],
     defaultLanguage: "en",
     captchaId: challenge.id,
@@ -143,6 +144,70 @@ async function createAppRequest(ip, appName) {
   assert.ok(dispatch.client_payload.completeUrl);
   assert.ok(dispatch.client_payload.failedUrl);
   return { ...created.data, payload: dispatch.client_payload };
+}
+
+async function runLogoUploadPath(driver) {
+  process.env.FILE_STORAGE_DRIVER = driver;
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  const challenge = await captcha(ip);
+  const logoBytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/J5cAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const uploadTicket = await requestJson("/api/uploads/request-url", {
+    method: "POST",
+    ip,
+    body: {
+      captchaId: challenge.id,
+      captchaAnswer: challenge.answer,
+      fileName: "integration-logo.png",
+      contentType: "image/png",
+      sizeBytes: logoBytes.length,
+      purpose: "app_logo",
+    },
+  });
+  assert.equal(uploadTicket.response.status, 200, "a valid CAPTCHA should grant a logo upload URL");
+  assert.ok(uploadTicket.data.objectKey);
+
+  const signedUploadUrl = new URL(uploadTicket.data.uploadUrl);
+  let uploadResponse;
+  if (driver === "local") {
+    uploadResponse = await fetch(
+      new URL(`${signedUploadUrl.pathname}${signedUploadUrl.search}`, apiOrigin),
+      {
+        method: "PUT",
+        headers: { "content-type": "image/png", "x-forwarded-for": ip },
+        body: logoBytes,
+      },
+    );
+  } else {
+    uploadResponse = await fetch(signedUploadUrl, {
+      method: "PUT",
+      headers: { "content-type": "image/png" },
+      body: logoBytes,
+    });
+  }
+  assert.equal(uploadResponse.status, 200, `${driver} should store the uploaded logo`);
+
+  const created = await createAppRequest(
+    ip,
+    `Logo integration ${driver}`,
+    uploadTicket.data.objectKey,
+    challenge,
+  );
+  assert.ok(
+    created.payload.logoUrl?.endsWith(`/api/files/${uploadTicket.data.objectKey}`),
+    "the build payload should reference the uploaded logo through the public file route",
+  );
+
+  const servedLogo = await fetch(
+    new URL(`/api/files/${uploadTicket.data.objectKey}`, apiOrigin),
+  );
+  assert.equal(servedLogo.status, 200, "the stored logo should be available to the build worker");
+  assert.equal(servedLogo.headers.get("content-type"), "image/png");
+  assert.deepEqual(Buffer.from(await servedLogo.arrayBuffer()), logoBytes);
 }
 
 function callbackPath(callbackUrl) {
@@ -447,6 +512,8 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
   };
 
   try {
+    await runLogoUploadPath("local");
+    await runLogoUploadPath("s3");
     await runStorageHappyPath("local");
     await runStorageHappyPath("s3");
     await runExpiredRequestPath();

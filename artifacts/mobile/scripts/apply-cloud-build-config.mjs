@@ -62,7 +62,10 @@ export async function applyCloudBuildConfig({
     websiteUrl: websiteUrl.toString(),
     showAppHeader: false,
     enableBackToTop: true,
-    logo: payload.logoUrl ?? null,
+    // The upload is retained only for a limited time. The selected logo is
+    // already bundled into icon.png below, so custom-splash must use that
+    // bundled asset instead of a URL that can expire after the request does.
+    logo: null,
     language: defaultLanguage,
     languageDirection: selectedLanguage.dir,
     selectedLanguages,

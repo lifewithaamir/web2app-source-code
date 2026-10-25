@@ -128,6 +128,8 @@ test("wide logos are contained in the icon and the splash uses contain", async (
     fetchImpl: async () => new Response(wideLogo),
   });
 
+  const configText = await fs.readFile(path.join(projectRoot, "config.js"), "utf8");
+  assert.match(configText, /"logo": null/);
   const iconPath = path.join(projectRoot, "assets/images/icon.png");
   const { data, info } = await sharp(iconPath)
     .raw()
@@ -139,5 +141,7 @@ test("wide logos are contained in the icon and the splash uses contain", async (
   assert.deepEqual(pixel(256, 10), [248, 245, 238]);
 
   const appJson = JSON.parse(await fs.readFile(path.join(projectRoot, "app.json"), "utf8"));
+  assert.equal(appJson.expo.icon, "./assets/images/icon.png");
+  assert.equal(appJson.expo.splash.image, "./assets/images/icon.png");
   assert.equal(appJson.expo.splash.resizeMode, "contain");
 });
