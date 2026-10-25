@@ -91,6 +91,12 @@ The APK is written under `artifacts/mobile/android/app/build/outputs/apk/release
 3. For a customer request, the API dispatches a `web2app_build` event. The workflow applies the request branding, builds the APK, uploads it to the configured storage, and updates the PIN status automatically.
 4. Download manual builds from the workflow’s **Artifacts** section. Customer builds appear on the PIN status page after the admin unlocks the download.
 
+### Calibrate the customer build estimate
+
+The public estimate is approximate, not a completion guarantee. `BUILD_ESTIMATE_MINUTES` controls the value returned by the API and embedded in the web build; set the same value in both runtime/build environments.
+
+Each successful customer-triggered `repository_dispatch` run writes a **Customer build timing** summary. It measures from the PIN request's creation through workflow completion, including time waiting in GitHub's queue. To keep the estimate grounded in customer experience, use the median of the latest 10 successful customer-triggered runs and round up to the next whole minute. Until at least five such runs are available, retain the existing estimate rather than recalibrating from unrelated push or manual builds. Update `BUILD_ESTIMATE_MINUTES` when the recent customer-run median materially changes.
+
 ## Important environment settings
 
 See `.env.example` for the full list. At minimum, production needs:

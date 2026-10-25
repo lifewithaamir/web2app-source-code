@@ -135,6 +135,10 @@ async function createAppRequest(ip, appName) {
   assert.ok(dispatch, "app creation should dispatch a GitHub repository event");
   assert.equal(dispatch.event_type, "web2app_build");
   assert.equal(dispatch.client_payload.pin, created.data.pin);
+  assert.ok(
+    Number.isFinite(Date.parse(dispatch.client_payload.buildRequestedAt)),
+    "customer dispatch should include the request creation time for end-to-end timing",
+  );
   assert.ok(dispatch.client_payload.artifactUploadUrl);
   assert.ok(dispatch.client_payload.completeUrl);
   assert.ok(dispatch.client_payload.failedUrl);
@@ -394,6 +398,10 @@ test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK
   assert.match(workflow, /name: Upload APK to the app request[\s\S]*?--upload-file "\$APK"[\s\S]*?"\$APK_UPLOAD_URL"/);
   assert.match(workflow, /name: Mark app request ready[\s\S]*?BUILD_COMPLETE_URL/);
   assert.match(workflow, /name: Mark app request failed[\s\S]*?BUILD_FAILED_URL/);
+  assert.match(
+    workflow,
+    /name: Record customer build timing[\s\S]*?includes Actions queue[\s\S]*?GITHUB_STEP_SUMMARY/,
+  );
   await startS3Stub();
   process.env.S3_ENDPOINT = s3Origin;
 

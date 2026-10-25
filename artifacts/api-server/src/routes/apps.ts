@@ -220,6 +220,7 @@ router.post("/apps", async (req, res) => {
     });
     await dispatchBuild({
       pin: created.pin,
+      buildRequestedAt: created.createdAt.toISOString(),
       appName: created.appName,
       websiteUrl: created.websiteUrl,
       themeColor: created.themeColor,

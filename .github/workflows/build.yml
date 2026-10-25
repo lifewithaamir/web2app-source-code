@@ -23,6 +23,11 @@ jobs:
       BUILD_FAILED_URL: ${{ github.event.client_payload.failedUrl }}
 
     steps:
+      - name: Capture customer runner start
+        id: customer_timing
+        if: github.event_name == 'repository_dispatch'
+        run: echo "started_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+
       - name: Checkout source
         uses: actions/checkout@v4
 
@@ -105,3 +110,32 @@ jobs:
             --header 'Content-Type: application/json' \
             --data '{"errorMessage":"The Android build failed. Review the GitHub Actions run for details."}' \
             "$BUILD_FAILED_URL"
+
+      - name: Record customer build timing
+        if: success() && github.event_name == 'repository_dispatch'
+        env:
+          BUILD_REQUESTED_AT: ${{ github.event.client_payload.buildRequestedAt }}
+          WORKFLOW_STARTED_AT: ${{ steps.customer_timing.outputs.started_at }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          const requestedAt = Date.parse(process.env.BUILD_REQUESTED_AT || '');
+          const workflowStartedAt = Date.parse(process.env.WORKFLOW_STARTED_AT || '');
+          const completedAt = Date.now();
+          if (!Number.isFinite(requestedAt) || !Number.isFinite(workflowStartedAt)) {
+            console.error('Customer build timing is unavailable: request or workflow start timestamp is missing.');
+            process.exit(1);
+          }
+
+          const minutes = (milliseconds) => (milliseconds / 60_000).toFixed(1);
+          const summary = [
+            '### Customer build timing',
+            '',
+            `- Request submitted to workflow completion (includes Actions queue): **${minutes(completedAt - requestedAt)} minutes**`,
+            `- Request submitted to runner start (queue): **${minutes(workflowStartedAt - requestedAt)} minutes**`,
+            `- Runner start to workflow completion: **${minutes(completedAt - workflowStartedAt)} minutes**`,
+            '',
+          ].join('\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+          NODE

@@ -2,6 +2,7 @@ import { logger } from "./logger";
 
 export type BuildDispatchPayload = {
   pin: string;
+  buildRequestedAt: string;
   appName: string;
   websiteUrl: string;
   themeColor: string;

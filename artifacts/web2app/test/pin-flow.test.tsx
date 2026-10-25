@@ -148,7 +148,10 @@ describe('customer PIN return flow', () => {
       'Typical build time: about 25 minutes',
     );
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'Actual GitHub queue and build times can vary.',
+      'Actual GitHub queue and build times can vary',
+    );
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
+      'this is not a guarantee.',
     );
 
     await user.click(screen.getByTestId('button-copy-pin'));
