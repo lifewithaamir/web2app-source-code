@@ -300,10 +300,29 @@ async function runStorageHappyPath(driver) {
   assert.equal(lockedDownload.status, 403, "ready builds must remain locked until admin unlock");
 
   if (!adminCookie) {
+    const rejectedChallenge = await captcha(ip);
+    const rejectedLogin = await requestJson("/api/admin/login", {
+      method: "POST",
+      ip,
+      body: {
+        username: ADMIN_USERNAME,
+        password: ADMIN_PASSWORD,
+        captchaId: rejectedChallenge.id,
+        captchaAnswer: rejectedChallenge.answer === "0000" ? "0001" : "0000",
+      },
+    });
+    assert.equal(rejectedLogin.response.status, 401, "admin login should require a valid CAPTCHA");
+
+    const loginChallenge = await captcha(ip);
     const login = await requestJson("/api/admin/login", {
       method: "POST",
       ip,
-      body: { username: ADMIN_USERNAME, password: ADMIN_PASSWORD },
+      body: {
+        username: ADMIN_USERNAME,
+        password: ADMIN_PASSWORD,
+        captchaId: loginChallenge.id,
+        captchaAnswer: loginChallenge.answer,
+      },
     });
     assert.equal(login.response.status, 200);
     adminCookie = login.response.headers
@@ -338,13 +357,58 @@ async function runExpiredRequestPath() {
   clientIps.push(ip);
   trackRateLimitKeys(ip);
   const created = await createAppRequest(ip, "Expired integration request");
+  const logoObjectKey = `${randomUUID()}.png`;
+  const logoBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const apkBytes = Buffer.from("expired integration APK");
+  s3Objects.set(logoObjectKey, { bytes: logoBytes, contentType: "image/png" });
+  s3Objects.set(created.apkObjectKey, {
+    bytes: apkBytes,
+    contentType: "application/vnd.android.package-archive",
+  });
+  objectKeys.add(logoObjectKey);
   await pool.query(
-    "UPDATE web2app_app_requests SET expires_at = NOW() - INTERVAL '1 second' WHERE pin = $1",
-    [created.pin],
+    `UPDATE web2app_app_requests
+        SET expires_at = NOW() - INTERVAL '1 second', logo_object_key = $2
+      WHERE pin = $1`,
+    [created.pin, logoObjectKey],
   );
   const expiredAccess = await accessPin(ip, created.pin);
   assert.equal(expiredAccess.response.status, 401);
   assert.equal(expiredAccess.data.message, "The PIN or verification code is invalid.");
+
+  const ticketTokenHash = keyedDigest(randomUUID());
+  await pool.query(
+    `INSERT INTO web2app_upload_tickets
+      (token_hash, object_key, content_type, size_bytes, purpose, expires_at)
+     VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() - INTERVAL '1 second')`,
+    [ticketTokenHash, logoObjectKey, logoBytes.length],
+  );
+  const { cleanupExpiredRequests } = await import(
+    `${pathToFileURL(new URL("../dist/expiry-cleanup.mjs", import.meta.url).pathname)}?test=${randomUUID()}`
+  );
+  const cleanupResult = await cleanupExpiredRequests();
+  assert.equal(cleanupResult.skipped, false);
+  const remaining = await pool.query(
+    "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+    [created.pin],
+  );
+  assert.equal(remaining.rowCount, 0, "expired request removal should release its unique PIN");
+  const remainingTicket = await pool.query(
+    "SELECT 1 FROM web2app_upload_tickets WHERE token_hash = $1",
+    [ticketTokenHash],
+  );
+  assert.equal(remainingTicket.rowCount, 0, "expired upload tickets should be removed");
+  assert.equal(s3Objects.has(logoObjectKey), false, "expired logo files should be removed from storage");
+  assert.equal(s3Objects.has(created.apkObjectKey), false, "expired APK files should be removed from storage");
+
+  await pool.query(
+    `INSERT INTO web2app_app_requests
+      (pin, app_name, website_url, theme_color, selected_languages, default_language, expires_at)
+     VALUES ($1, 'Reused PIN test', 'https://example.org', '#123456', '["en"]'::jsonb, 'en',
+             NOW() + INTERVAL '73 hours')`,
+    [created.pin],
+  );
+  await pool.query("DELETE FROM web2app_app_requests WHERE pin = $1", [created.pin]);
 }
 
 async function runFailedBuildPath() {
@@ -409,6 +473,11 @@ async function startS3Stub() {
         contentType: request.headers["content-type"] ?? "application/octet-stream",
       });
       response.writeHead(200).end();
+      return;
+    }
+    if (request.method === "DELETE") {
+      s3Objects.delete(key);
+      response.writeHead(204).end();
       return;
     }
     const object = s3Objects.get(key);
@@ -496,7 +565,10 @@ test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK
   process.env.S3_ENDPOINT = s3Origin;
 
   await build({
-    entryPoints: [new URL("../src/app.ts", import.meta.url).pathname],
+    entryPoints: [
+      new URL("../src/app.ts", import.meta.url).pathname,
+      new URL("../src/lib/expiry-cleanup.ts", import.meta.url).pathname,
+    ],
     outdir: new URL("../dist", import.meta.url).pathname,
     entryNames: "[name]",
     bundle: true,

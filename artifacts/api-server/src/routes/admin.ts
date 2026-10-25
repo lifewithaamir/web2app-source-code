@@ -44,7 +44,13 @@ import {
   requireAdmin,
   verifyPassword,
 } from "../lib/auth";
-import { allowRequest, clientAddress, sessionCookieOptions, tokenDigest } from "../lib/security";
+import {
+  allowRequest,
+  clientAddress,
+  sessionCookieOptions,
+  tokenDigest,
+  verifyCaptcha,
+} from "../lib/security";
 import { deleteStoredObject, verifyStoredObject } from "../lib/storage";
 import { logger } from "../lib/logger";
 
@@ -61,6 +67,10 @@ router.post("/admin/login", async (req, res) => {
   if (!rate.allowed) {
     res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 900));
     res.status(429).json({ message: "Too many sign-in attempts. Please wait and try again." });
+    return;
+  }
+  if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
+    res.status(401).json({ message: "Username, password, or verification code is invalid." });
     return;
   }
   if (!(await ensureBootstrapAdmin())) {
@@ -81,7 +91,7 @@ router.post("/admin/login", async (req, res) => {
         "scrypt$00000000000000000000000000000000$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       );
   if (!user || !valid) {
-    res.status(401).json({ message: "Username or password is incorrect." });
+    res.status(401).json({ message: "Username, password, or verification code is invalid." });
     return;
   }
   const token = randomBytes(32).toString("hex");

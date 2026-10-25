@@ -1009,7 +1009,14 @@ components:
           type: string
           minLength: 12
           maxLength: 128
-      required: [username, password]
+        captchaId:
+          type: string
+          minLength: 36
+          maxLength: 36
+        captchaAnswer:
+          type: string
+          pattern: "^[0-9]{4}$"
+      required: [username, password, captchaId, captchaAnswer]
     AdminSession:
       type: object
       properties:

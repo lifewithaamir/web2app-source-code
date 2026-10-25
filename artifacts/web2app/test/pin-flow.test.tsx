@@ -40,6 +40,18 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isError: mocks.configError,
       refetch: vi.fn(),
     })),
+    useGetAdminSession: vi.fn(() => ({
+      data: { authenticated: false, username: null },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    })),
+    useAdminLogin: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      mutate: vi.fn(),
+      reset: vi.fn(),
+    })),
     useCreateCaptcha: vi.fn(() => ({
       data: mocks.captcha,
       isPending: false,
@@ -538,5 +550,24 @@ describe('customer PIN return flow', () => {
       data: { pin: '482913', captchaId: 'mock-captcha', captchaAnswer: '1234' },
     });
     expect(mocks.downloadRequest).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(document.title).toBe('Download App #482913 — WebToApp Cloud');
+    });
+  });
+
+  it('keeps admin sign-in at its dedicated route and includes the CAPTCHA check', async () => {
+    goTo('/admin/login');
+    render(<App />);
+
+    expect(await screen.findByTestId('input-admin-username')).toBeTruthy();
+    expect(screen.getByTestId('input-admin-password')).toBeTruthy();
+    expect(screen.getByTestId('input-admin-captcha')).toBeTruthy();
+    expect(screen.getByTestId('button-admin-login').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('keeps the bare /admin path on the branded not-found page', async () => {
+    goTo('/admin');
+    render(<App />);
+    expect(await screen.findByTestId('page-not-found')).toBeTruthy();
   });
 });

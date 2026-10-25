@@ -86,7 +86,13 @@ function normalizePreviewUrl(value: string): string {
 
 function Brand({ small = false }: { small?: boolean }) {
   return <Link href="/" data-testid="link-brand" className="brand-lockup">
-    <span className={`brand-mark ${small ? 'brand-mark-small' : ''}`}><img src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="" decoding="async"/></span>
+    <span className={`brand-mark ${small ? 'brand-mark-small' : ''}`} data-testid="brand-motion-mark">
+      <img src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="" decoding="async"/>
+      <svg className="brand-motion-overlay" viewBox="0 0 64 64" aria-hidden="true">
+        <path className="brand-motion-cloud" d="M15 31c0-6 5-11 11-11 3 0 6 1 8 4 2-2 5-3 8-3 7 0 12 5 12 12 0 6-5 11-12 11H27c-7 0-12-5-12-12Z"/>
+        <path className="brand-motion-route" d="M11 43h16c7 0 7-18 17-18h8"/>
+      </svg>
+    </span>
     <span className="brand-name">WebToApp <i>Cloud</i></span>
   </Link>;
 }
@@ -445,13 +451,20 @@ function CreatePage() {
 }
 
 function StatusPage() {
-  usePageMeta('Build Status — WebToApp Cloud','Securely check the progress of an Android app build with your PIN.',true);
   const cap = useCreateCaptcha(); const access = useAccessAppStatus(); const qc = useQueryClient();
   const config = useGetPublicConfig();
   const trackContact = useRecordContactClick();
   const [pin,setPin] = useState(''); const [answer,setAnswer] = useState(''); const [now,setNow] = useState(Date.now());
   const current = useGetCurrentAppStatus({query:{enabled:false,queryKey:getGetCurrentAppStatusQueryKey()}});
   const download = useDownloadCurrentApp({query:{enabled:false,queryKey:['/api/apps/current/download']}});
+  const status=current.data;
+  usePageMeta(
+    status ? `Download App #${status.pin} — WebToApp Cloud` : 'Build Status — WebToApp Cloud',
+    status
+      ? `Build and download status for app PIN ${status.pin}.`
+      : 'Securely check the progress of an Android app build with your PIN.',
+    true,
+  );
   useEffect(()=>{cap.mutate();},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30_000);return()=>window.clearInterval(timer);},[]);
   const submit = (e:FormEvent) => {e.preventDefault(); if (!cap.data)return; access.mutate({data:{pin,captchaId:cap.data.id,captchaAnswer:answer}},{onSuccess:()=>{qc.invalidateQueries({queryKey:getGetCurrentAppStatusQueryKey()});current.refetch();setAnswer('');}});};
@@ -459,7 +472,6 @@ function StatusPage() {
     const result = await download.refetch();
     if (result.data) {const href=URL.createObjectURL(result.data);const a=document.createElement('a');a.href=href;a.download=`${current.data?.appName||'android-app'}.apk`;a.click();URL.revokeObjectURL(href);}
   };
-  const status=current.data;
   const unlockContacts=config.data?.contacts.filter(contact=>contact.category==='unlock_download')||[];
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
   const estimatedReadyAt=status?new Date(new Date(status.createdAt).getTime()+estimateMinutes*60_000):null;
@@ -494,13 +506,15 @@ function StatusPage() {
 
 function AdminLogin() {
   usePageMeta('Admin Sign In — WebToApp Cloud','Sign in to the WebToApp Cloud operations console.',true);
-  const session=useGetAdminSession(); const login=useAdminLogin(); const [,go]=useLocation();
-  const [username,setUsername]=useState('');const [password,setPassword]=useState('');const [show,setShow]=useState(false);
+  const session=useGetAdminSession(); const login=useAdminLogin(); const cap=useCreateCaptcha(); const [,go]=useLocation();
+  const [username,setUsername]=useState('');const [password,setPassword]=useState('');const [captchaAnswer,setCaptchaAnswer]=useState('');const [show,setShow]=useState(false);
   useEffect(()=>{if(session.data?.authenticated)go('/admin/dashboard');},[session.data]);
-  const submit=(e:FormEvent)=>{e.preventDefault();login.mutate({data:{username,password}},{onSuccess:()=>{session.refetch();go('/admin/dashboard');}});};
+  useEffect(()=>{cap.mutate();},[]);
+  const submit=(e:FormEvent)=>{e.preventDefault();if(!cap.data)return;login.mutate({data:{username,password,captchaId:cap.data.id,captchaAnswer}},{onSuccess:()=>{session.refetch();go('/admin/dashboard');},onError:()=>{setCaptchaAnswer('');cap.mutate();}});};
   return <div className="admin-login-page"><div className="admin-login-brand"><Brand/><span>OPERATIONS CONSOLE</span></div><div className="admin-login-card card-surface page-enter"><div className="admin-lock"><LockKeyhole/></div><div className="eyebrow">AUTHORIZED ACCESS ONLY</div><h1>Welcome back.</h1><p>Sign in to manage app requests and service settings.</p>
-    <form onSubmit={submit} className="login-form"><label><span className="label">Username</span><input className="field" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)} data-testid="input-admin-username"/></label><label><span className="label">Password</span><span className="password-field"><input className="field" type={show?'text':'password'} autoComplete="current-password" required minLength={12} value={password} onChange={e=>setPassword(e.target.value)} data-testid="input-admin-password"/><button type="button" aria-label="Toggle password visibility" onClick={()=>setShow(!show)} data-testid="button-toggle-password">{show?<EyeOff size={16}/>:<Eye size={16}/>}</button></span></label>
-      {login.isError&&<LoadError retry={()=>login.reset()} message={errorMessage(login.error)}/>}<button className="btn-primary submit-wide" disabled={login.isPending} data-testid="button-admin-login">{login.isPending?'Signing in…':'Sign in'} <ArrowRight size={16}/></button></form>
+    <form onSubmit={submit} className="login-form"><label><span className="label">Admin username or login ID</span><input className="field" autoComplete="username" required minLength={3} maxLength={100} value={username} onChange={e=>setUsername(e.target.value)} data-testid="input-admin-username"/></label><label><span className="label">Password</span><span className="password-field"><input className="field" type={show?'text':'password'} autoComplete="current-password" required minLength={12} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} data-testid="input-admin-password"/><button type="button" aria-label="Toggle password visibility" onClick={()=>setShow(!show)} data-testid="button-toggle-password">{show?<EyeOff size={16}/>:<Eye size={16}/>}</button></span></label>
+      <div className="admin-captcha-row"><Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setCaptchaAnswer('');cap.mutate();}} disabled={cap.isPending}/><label><span className="label">Four-digit security check</span><input className="field font-mono" inputMode="numeric" autoComplete="off" required maxLength={4} value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="0000" data-testid="input-admin-captcha"/></label></div>
+      {login.isError&&<LoadError retry={()=>login.reset()} message={errorMessage(login.error)}/>}<button className="btn-primary submit-wide" disabled={login.isPending||!cap.data} data-testid="button-admin-login">{login.isPending?'Signing in…':'Sign in'} <ArrowRight size={16}/></button></form>
     <div className="session-note"><ShieldCheck size={15}/> Admin sessions expire after 15 minutes of inactivity.</div><Link href="/" className="back-link" data-testid="link-admin-home"><ArrowLeft size={15}/> Return to WebToApp Cloud</Link></div></div>;
 }
 
@@ -508,7 +522,7 @@ function AdminGate({children}: {children:ReactNode}) {
   usePageMeta('Administration | WebToApp Cloud','Private WebToApp Cloud administration.',true);
   const session=useGetAdminSession(); const [,go]=useLocation();
   useEffect(()=>{if(!session.isLoading&&!session.data?.authenticated)go('/admin/login');},[session.isLoading,session.data]);
-  if(session.isLoading)return <div className="admin-loading"><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
+  if(session.isLoading)return <div className="admin-loading"><div className="admin-loading-brand"><Brand/></div><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
   if(session.isError)return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
   if(!session.data?.authenticated)return null;
   return <>{children}</>;

@@ -15,6 +15,7 @@ const { validateStorageConfiguration } = await import("./lib/storage");
 validateStorageConfiguration();
 
 const { default: app } = await import("./app");
+const { startExpiryCleanupWorker } = await import("./lib/expiry-cleanup");
 
 const rawPort = process.env["PORT"];
 
@@ -37,4 +38,5 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startExpiryCleanupWorker();
 });

@@ -264,11 +264,17 @@ export const adminLoginBodyUsernameMax = 100;
 export const adminLoginBodyPasswordMin = 12;
 export const adminLoginBodyPasswordMax = 128;
 
+export const adminLoginBodyCaptchaIdMin = 36;
+export const adminLoginBodyCaptchaIdMax = 36;
+
+export const adminLoginBodyCaptchaAnswerRegExp = new RegExp('^[0-9]{4}$');
 
 
 export const AdminLoginBody = zod.object({
   "username": zod.string().min(adminLoginBodyUsernameMin).max(adminLoginBodyUsernameMax),
-  "password": zod.string().min(adminLoginBodyPasswordMin).max(adminLoginBodyPasswordMax)
+  "password": zod.string().min(adminLoginBodyPasswordMin).max(adminLoginBodyPasswordMax),
+  "captchaId": zod.string().min(adminLoginBodyCaptchaIdMin).max(adminLoginBodyCaptchaIdMax),
+  "captchaAnswer": zod.string().regex(adminLoginBodyCaptchaAnswerRegExp)
 })
 
 export const AdminLoginResponse = zod.object({

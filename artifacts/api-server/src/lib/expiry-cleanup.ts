@@ -1,0 +1,233 @@
+import { pool } from "@workspace/db";
+import { deleteStoredObject, isValidObjectKey } from "./storage";
+import { logger } from "./logger";
+
+const CLEANUP_LOCK_NAMESPACE = 73_000;
+const CLEANUP_LOCK_ID = 1;
+const REQUEST_BATCH_SIZE = 500;
+const TICKET_BATCH_SIZE = 1_000;
+const HOURLY_INTERVAL_MS = 60 * 60 * 1_000;
+
+type ExpiredRequest = {
+  id: number;
+  logoObjectKey: string | null;
+  apkObjectKey: string | null;
+  buildUploadObjectKey: string | null;
+};
+
+type ExpiredUploadTicket = {
+  tokenHash: string;
+  objectKey: string;
+};
+
+/**
+ * Removes expired app records and their files. A PostgreSQL advisory lock
+ * keeps multiple API replicas from running the same cleanup simultaneously.
+ * Failed object deletions leave the related request in place for the next run.
+ */
+export async function cleanupExpiredRequests(): Promise<{
+  deletedRequests: number;
+  deletedUploadTickets: number;
+  skipped: boolean;
+}> {
+  const client = await pool.connect();
+  let lockAcquired = false;
+
+  try {
+    const lock = await client.query<{ locked: boolean }>(
+      "SELECT pg_try_advisory_lock($1, $2) AS locked",
+      [CLEANUP_LOCK_NAMESPACE, CLEANUP_LOCK_ID],
+    );
+    lockAcquired = lock.rows[0]?.locked === true;
+    if (!lockAcquired) {
+      return { deletedRequests: 0, deletedUploadTickets: 0, skipped: true };
+    }
+
+    const expiredRequests = await client.query<ExpiredRequest>(
+      `SELECT id,
+              logo_object_key AS "logoObjectKey",
+              apk_object_key AS "apkObjectKey",
+              build_upload_object_key AS "buildUploadObjectKey"
+         FROM web2app_app_requests
+        WHERE expires_at <= CURRENT_TIMESTAMP
+        ORDER BY expires_at
+        LIMIT $1`,
+      [REQUEST_BATCH_SIZE],
+    );
+
+    const objectKeys = [
+      ...new Set(
+        expiredRequests.rows
+          .flatMap((row) => [
+            row.logoObjectKey,
+            row.apkObjectKey,
+            row.buildUploadObjectKey,
+          ])
+          .filter((key): key is string => Boolean(key)),
+      ),
+    ];
+    const liveObjectKeys = new Set<string>();
+    if (objectKeys.length) {
+      const referenced = await client.query<{ objectKey: string }>(
+        `SELECT DISTINCT object_key AS "objectKey"
+           FROM (
+             SELECT logo_object_key AS object_key FROM web2app_app_requests
+             UNION ALL
+             SELECT apk_object_key AS object_key FROM web2app_app_requests
+             UNION ALL
+             SELECT build_upload_object_key AS object_key FROM web2app_app_requests
+           ) AS stored_objects
+          WHERE object_key = ANY($1::text[])
+            AND EXISTS (
+              SELECT 1
+                FROM web2app_app_requests AS live_request
+               WHERE live_request.expires_at > CURRENT_TIMESTAMP
+                 AND (
+                   live_request.logo_object_key = stored_objects.object_key
+                   OR live_request.apk_object_key = stored_objects.object_key
+                   OR live_request.build_upload_object_key = stored_objects.object_key
+                 )
+            )`,
+        [objectKeys],
+      );
+      for (const row of referenced.rows) liveObjectKeys.add(row.objectKey);
+    }
+
+    const failedObjectKeys = new Set<string>();
+    for (const objectKey of objectKeys) {
+      if (liveObjectKeys.has(objectKey)) continue;
+      if (!isValidObjectKey(objectKey)) {
+        failedObjectKeys.add(objectKey);
+        logger.warn({ objectKey }, "Expired app references an invalid stored object key");
+        continue;
+      }
+      try {
+        await deleteStoredObject(objectKey);
+      } catch (error) {
+        failedObjectKeys.add(objectKey);
+        logger.warn({ err: error, objectKey }, "Could not delete an expired app file; cleanup will retry");
+      }
+    }
+
+    const deletableRequestIds = expiredRequests.rows
+      .filter((row) =>
+        [row.logoObjectKey, row.apkObjectKey, row.buildUploadObjectKey]
+          .filter((key): key is string => Boolean(key))
+          .every((key) => liveObjectKeys.has(key) || !failedObjectKeys.has(key)),
+      )
+      .map((row) => row.id);
+
+    let deletedRequests = 0;
+    if (deletableRequestIds.length) {
+      const deleted = await client.query(
+        `DELETE FROM web2app_app_requests
+          WHERE id = ANY($1::integer[])
+            AND expires_at <= CURRENT_TIMESTAMP
+        RETURNING id`,
+        [deletableRequestIds],
+      );
+      deletedRequests = deleted.rowCount ?? 0;
+    }
+
+    const expiredTickets = await client.query<ExpiredUploadTicket>(
+      `SELECT token_hash AS "tokenHash", object_key AS "objectKey"
+         FROM web2app_upload_tickets
+        WHERE expires_at <= CURRENT_TIMESTAMP
+        ORDER BY expires_at
+        LIMIT $1`,
+      [TICKET_BATCH_SIZE],
+    );
+    const ticketObjectKeys = [
+      ...new Set(expiredTickets.rows.map((ticket) => ticket.objectKey)),
+    ];
+    const referencedTicketKeys = new Set<string>();
+    if (ticketObjectKeys.length) {
+      const referenced = await client.query<{ objectKey: string }>(
+        `SELECT object_key AS "objectKey"
+           FROM (
+             SELECT logo_object_key AS object_key FROM web2app_app_requests
+             UNION ALL
+             SELECT apk_object_key AS object_key FROM web2app_app_requests
+             UNION ALL
+             SELECT build_upload_object_key AS object_key FROM web2app_app_requests
+             UNION ALL
+             SELECT qr_object_key AS object_key FROM web2app_payment_methods
+           ) AS stored_objects
+          WHERE object_key = ANY($1::text[])`,
+        [ticketObjectKeys],
+      );
+      for (const row of referenced.rows) referencedTicketKeys.add(row.objectKey);
+    }
+
+    const failedTicketKeys = new Set<string>();
+    for (const objectKey of ticketObjectKeys) {
+      if (referencedTicketKeys.has(objectKey)) continue;
+      if (!isValidObjectKey(objectKey)) {
+        failedTicketKeys.add(objectKey);
+        logger.warn({ objectKey }, "Expired upload ticket references an invalid stored object key");
+        continue;
+      }
+      try {
+        await deleteStoredObject(objectKey);
+      } catch (error) {
+        failedTicketKeys.add(objectKey);
+        logger.warn({ err: error, objectKey }, "Could not delete an expired upload; cleanup will retry");
+      }
+    }
+
+    const deletableTicketHashes = expiredTickets.rows
+      .filter((ticket) =>
+        referencedTicketKeys.has(ticket.objectKey) ||
+        !failedTicketKeys.has(ticket.objectKey),
+      )
+      .map((ticket) => ticket.tokenHash);
+    let deletedUploadTickets = 0;
+    if (deletableTicketHashes.length) {
+      const deleted = await client.query(
+        `DELETE FROM web2app_upload_tickets
+          WHERE token_hash = ANY($1::text[])
+            AND expires_at <= CURRENT_TIMESTAMP
+        RETURNING token_hash`,
+        [deletableTicketHashes],
+      );
+      deletedUploadTickets = deleted.rowCount ?? 0;
+    }
+
+    if (deletedRequests || deletedUploadTickets || failedObjectKeys.size || failedTicketKeys.size) {
+      logger.info(
+        {
+          deletedRequests,
+          deletedUploadTickets,
+          retryingRequestFiles: failedObjectKeys.size,
+          retryingUploadFiles: failedTicketKeys.size,
+        },
+        "Hourly expiry cleanup completed",
+      );
+    }
+
+    return { deletedRequests, deletedUploadTickets, skipped: false };
+  } finally {
+    if (lockAcquired) {
+      await client
+        .query("SELECT pg_advisory_unlock($1, $2)", [
+          CLEANUP_LOCK_NAMESPACE,
+          CLEANUP_LOCK_ID,
+        ])
+        .catch((error) => logger.warn({ err: error }, "Could not release cleanup lock"));
+    }
+    client.release();
+  }
+}
+
+export function startExpiryCleanupWorker(): void {
+  const run = () => {
+    void cleanupExpiredRequests().catch((error) => {
+      logger.error({ err: error }, "Hourly expiry cleanup failed");
+    });
+  };
+
+  run();
+  const timer = setInterval(run, HOURLY_INTERVAL_MS);
+  timer.unref();
+  logger.info({ intervalMs: HOURLY_INTERVAL_MS }, "Hourly expiry cleanup worker started");
+}
