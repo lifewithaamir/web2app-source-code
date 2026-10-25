@@ -20,12 +20,17 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminAdUnit,
+  AdminAdUnitInput,
+  AdminAdUnitList,
   AdminApp,
   AdminAppPage,
   AdminAppUpdate,
   AdminDashboard,
   AdminLoginInput,
   AdminSession,
+  AdminSiteSettings,
+  AdminSiteSettingsInput,
   AppAccessInput,
   AppRequestCreated,
   AppRequestInput,
@@ -1352,6 +1357,445 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
 
 
 
+
+export const getGetAdminSiteSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/site-settings`
+}
+
+/**
+ * @summary Get video and analytics settings
+ */
+export const getAdminSiteSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminSiteSettings> => {
+
+  return customFetch<AdminSiteSettings>(getGetAdminSiteSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSiteSettingsQueryKey = () => {
+    return [
+    `/api/admin/site-settings`
+    ] as const;
+    }
+
+
+export const getGetAdminSiteSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSiteSettings>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSiteSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSiteSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSiteSettings>>> = ({ signal }) => getAdminSiteSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSiteSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminSiteSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSiteSettings>>>
+export type GetAdminSiteSettingsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get video and analytics settings
+ */
+
+export function useGetAdminSiteSettings<TData = Awaited<ReturnType<typeof getAdminSiteSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSiteSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminSiteSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminSiteSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/site-settings`
+}
+
+/**
+ * @summary Update video and analytics settings
+ */
+export const updateAdminSiteSettings = async (adminSiteSettingsInput: AdminSiteSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSiteSettings> => {
+
+  return customFetch<AdminSiteSettings>(getUpdateAdminSiteSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminSiteSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminSiteSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSiteSettings>>, TError,{data: BodyType<AdminSiteSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminSiteSettings>>, TError,{data: BodyType<AdminSiteSettingsInput>}, TContext> => {
+
+const mutationKey = ['updateAdminSiteSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminSiteSettings>>, {data: BodyType<AdminSiteSettingsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminSiteSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminSiteSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminSiteSettings>>>
+    export type UpdateAdminSiteSettingsMutationBody = BodyType<AdminSiteSettingsInput>
+    export type UpdateAdminSiteSettingsMutationError = ErrorType<void>
+
+    /**
+ * @summary Update video and analytics settings
+ */
+export const useUpdateAdminSiteSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSiteSettings>>, TError,{data: BodyType<AdminSiteSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminSiteSettings>>,
+        TError,
+        {data: BodyType<AdminSiteSettingsInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateAdminSiteSettingsMutationOptions(options));
+    }
+
+export const getListAdminAdUnitsUrl = () => {
+
+
+
+
+  return `/api/admin/ad-units`
+}
+
+/**
+ * @summary List configured Google AdSense units
+ */
+export const listAdminAdUnits = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminAdUnitList> => {
+
+  return customFetch<AdminAdUnitList>(getListAdminAdUnitsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminAdUnitsQueryKey = () => {
+    return [
+    `/api/admin/ad-units`
+    ] as const;
+    }
+
+
+export const getListAdminAdUnitsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminAdUnits>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminAdUnits>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminAdUnitsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminAdUnits>>> = ({ signal }) => listAdminAdUnits({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminAdUnits>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminAdUnitsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminAdUnits>>>
+export type ListAdminAdUnitsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List configured Google AdSense units
+ */
+
+export function useListAdminAdUnits<TData = Awaited<ReturnType<typeof listAdminAdUnits>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminAdUnits>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminAdUnitsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminAdUnitUrl = () => {
+
+
+
+
+  return `/api/admin/ad-units`
+}
+
+/**
+ * @summary Add a validated Google AdSense unit
+ */
+export const createAdminAdUnit = async (adminAdUnitInput: AdminAdUnitInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminAdUnit> => {
+
+  return customFetch<AdminAdUnit>(getCreateAdminAdUnitUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminAdUnitInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminAdUnitMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminAdUnit>>, TError,{data: BodyType<AdminAdUnitInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminAdUnit>>, TError,{data: BodyType<AdminAdUnitInput>}, TContext> => {
+
+const mutationKey = ['createAdminAdUnit'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminAdUnit>>, {data: BodyType<AdminAdUnitInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminAdUnit(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminAdUnitMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminAdUnit>>>
+    export type CreateAdminAdUnitMutationBody = BodyType<AdminAdUnitInput>
+    export type CreateAdminAdUnitMutationError = ErrorType<void>
+
+    /**
+ * @summary Add a validated Google AdSense unit
+ */
+export const useCreateAdminAdUnit = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminAdUnit>>, TError,{data: BodyType<AdminAdUnitInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminAdUnit>>,
+        TError,
+        {data: BodyType<AdminAdUnitInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAdminAdUnitMutationOptions(options));
+    }
+
+export const getUpdateAdminAdUnitUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/ad-units/${id}`
+}
+
+/**
+ * @summary Update an ad unit
+ */
+export const updateAdminAdUnit = async (id: number,
+    adminAdUnitInput: AdminAdUnitInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminAdUnit> => {
+
+  return customFetch<AdminAdUnit>(getUpdateAdminAdUnitUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminAdUnitInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminAdUnitMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAdUnit>>, TError,{id: number;data: BodyType<AdminAdUnitInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminAdUnit>>, TError,{id: number;data: BodyType<AdminAdUnitInput>}, TContext> => {
+
+const mutationKey = ['updateAdminAdUnit'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminAdUnit>>, {id: number;data: BodyType<AdminAdUnitInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateAdminAdUnit(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminAdUnitMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminAdUnit>>>
+    export type UpdateAdminAdUnitMutationBody = BodyType<AdminAdUnitInput>
+    export type UpdateAdminAdUnitMutationError = ErrorType<void>
+
+    /**
+ * @summary Update an ad unit
+ */
+export const useUpdateAdminAdUnit = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAdUnit>>, TError,{id: number;data: BodyType<AdminAdUnitInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminAdUnit>>,
+        TError,
+        {id: number;data: BodyType<AdminAdUnitInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateAdminAdUnitMutationOptions(options));
+    }
+
+export const getDeleteAdminAdUnitUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/ad-units/${id}`
+}
+
+/**
+ * @summary Remove an ad unit
+ */
+export const deleteAdminAdUnit = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getDeleteAdminAdUnitUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminAdUnitMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminAdUnit>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminAdUnit>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteAdminAdUnit'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminAdUnit>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAdminAdUnit(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminAdUnitMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminAdUnit>>>
+
+    export type DeleteAdminAdUnitMutationError = ErrorType<void>
+
+    /**
+ * @summary Remove an ad unit
+ */
+export const useDeleteAdminAdUnit = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminAdUnit>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminAdUnit>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteAdminAdUnitMutationOptions(options));
+    }
 
 export const getListAdminAppsUrl = (params?: ListAdminAppsParams,) => {
   const normalizedParams = new URLSearchParams();

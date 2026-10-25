@@ -59,6 +59,26 @@ export interface PublicContact {
   messageTemplate: string;
 }
 
+export type AdPlacement = typeof AdPlacement[keyof typeof AdPlacement];
+
+
+export const AdPlacement = {
+  header: 'header',
+  sidebar: 'sidebar',
+  content: 'content',
+  footer: 'footer',
+} as const;
+
+export interface PublicAdUnit {
+  id: number;
+  name: string;
+  placement: AdPlacement;
+  clientId: string;
+  slotId: string;
+  format: string;
+  responsive: boolean;
+}
+
 export interface PublicPaymentMethod {
   currencyName: string;
   /** @nullable */
@@ -72,9 +92,71 @@ export interface PublicConfig {
   slogan: string;
   downloadFeeUsd: number;
   playStoreOfferUsd: number;
+  siteUrl: string;
+  demoVideoTitle: string;
+  /** @nullable */
+  demoVideoEmbedUrl: string | null;
+  /** @nullable */
+  googleTagId: string | null;
+  activeAds: PublicAdUnit[];
   paymentMethods: PublicPaymentMethod[];
   contacts: PublicContact[];
 }
+
+export interface AdminSiteSettings {
+  demoVideoTitle: string;
+  /** @nullable */
+  demoVideoUrl: string | null;
+  /** @nullable */
+  googleTagId: string | null;
+}
+
+export interface AdminSiteSettingsInput {
+  /**
+     * @minLength 3
+     * @maxLength 120
+     */
+  demoVideoTitle: string;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  demoVideoUrl: string | null;
+  /**
+     * @nullable
+     * @pattern ^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$
+     */
+  googleTagId: string | null;
+}
+
+export interface AdminAdUnit {
+  id: number;
+  name: string;
+  placement: AdPlacement;
+  codeSnippet: string;
+  clientId: string;
+  slotId: string;
+  format: string;
+  responsive: boolean;
+  isActive: boolean;
+}
+
+export interface AdminAdUnitInput {
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  name: string;
+  placement: AdPlacement;
+  /**
+     * @minLength 20
+     * @maxLength 10000
+     */
+  codeSnippet: string;
+  isActive: boolean;
+}
+
+export type AdminAdUnitList = AdminAdUnit[];
 
 export interface CaptchaChallenge {
   id: string;

@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PublicAdUnit } from './publicAdUnit';
 import type { PublicContact } from './publicContact';
 import type { PublicPaymentMethod } from './publicPaymentMethod';
 
@@ -13,6 +14,13 @@ export interface PublicConfig {
   slogan: string;
   downloadFeeUsd: number;
   playStoreOfferUsd: number;
+  siteUrl: string;
+  demoVideoTitle: string;
+  /** @nullable */
+  demoVideoEmbedUrl: string | null;
+  /** @nullable */
+  googleTagId: string | null;
+  activeAds: PublicAdUnit[];
   paymentMethods: PublicPaymentMethod[];
   contacts: PublicContact[];
 }

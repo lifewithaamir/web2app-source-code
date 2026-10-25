@@ -103,6 +103,35 @@ export const contactSettingsTable = pgTable(
   (table) => [index("web2app_contact_settings_category_idx").on(table.category, table.isActive)],
 );
 
+export const siteSettingsTable = pgTable("web2app_site_settings", {
+  id: integer("id").primaryKey().default(1),
+  demoVideoTitle: varchar("demo_video_title", { length: 120 })
+    .notNull()
+    .default("How to Create & Download Your App"),
+  demoVideoUrl: text("demo_video_url"),
+  googleTagId: varchar("google_tag_id", { length: 32 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const adUnitsTable = pgTable(
+  "web2app_ad_units",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 100 }).notNull(),
+    placement: varchar("placement", { length: 24 }).notNull(),
+    clientId: varchar("client_id", { length: 24 }).notNull(),
+    slotId: varchar("slot_id", { length: 20 }).notNull(),
+    format: varchar("format", { length: 20 }).notNull().default("auto"),
+    responsive: boolean("responsive").notNull().default(true),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("web2app_ad_units_active_placement_idx").on(table.isActive, table.placement),
+  ],
+);
+
 export const captchaChallengesTable = pgTable(
   "web2app_captcha_challenges",
   {

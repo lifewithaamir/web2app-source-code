@@ -6,12 +6,18 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminAdUnit';
+export * from './adminAdUnitInput';
+export * from './adminAdUnitList';
 export * from './adminApp';
 export * from './adminAppPage';
 export * from './adminAppUpdate';
 export * from './adminDashboard';
 export * from './adminLoginInput';
 export * from './adminSession';
+export * from './adminSiteSettings';
+export * from './adminSiteSettingsInput';
+export * from './adPlacement';
 export * from './appAccessInput';
 export * from './appRequestCreated';
 export * from './appRequestInput';
@@ -30,6 +36,7 @@ export * from './languageCode';
 export * from './listAdminAppsParams';
 export * from './paymentMethod';
 export * from './paymentMethodInput';
+export * from './publicAdUnit';
 export * from './publicConfig';
 export * from './publicContact';
 export * from './publicPaymentMethod';

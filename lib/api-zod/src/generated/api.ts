@@ -25,6 +25,19 @@ export const GetPublicConfigResponse = zod.object({
   "slogan": zod.string(),
   "downloadFeeUsd": zod.number(),
   "playStoreOfferUsd": zod.number(),
+  "siteUrl": zod.string(),
+  "demoVideoTitle": zod.string(),
+  "demoVideoEmbedUrl": zod.string().nullable(),
+  "googleTagId": zod.string().nullable(),
+  "activeAds": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "placement": zod.enum(['header', 'sidebar', 'content', 'footer']),
+  "clientId": zod.string(),
+  "slotId": zod.string(),
+  "format": zod.string(),
+  "responsive": zod.boolean()
+})),
   "paymentMethods": zod.array(zod.object({
   "currencyName": zod.string(),
   "extraDetails": zod.string().nullish(),
@@ -286,6 +299,141 @@ export const GetAdminDashboardResponse = zod.object({
   "readyApps": zod.number(),
   "unlockedApps": zod.number(),
   "playStoreInquiries": zod.number()
+})
+
+
+/**
+ * @summary Get video and analytics settings
+ */
+export const GetAdminSiteSettingsResponse = zod.object({
+  "demoVideoTitle": zod.string(),
+  "demoVideoUrl": zod.string().nullable(),
+  "googleTagId": zod.string().nullable()
+})
+
+
+/**
+ * @summary Update video and analytics settings
+ */
+export const updateAdminSiteSettingsBodyDemoVideoTitleMin = 3;
+export const updateAdminSiteSettingsBodyDemoVideoTitleMax = 120;
+
+export const updateAdminSiteSettingsBodyDemoVideoUrlMax = 2000;
+
+export const updateAdminSiteSettingsBodyGoogleTagIdRegExp = new RegExp('^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$');
+
+
+export const UpdateAdminSiteSettingsBody = zod.object({
+  "demoVideoTitle": zod.string().min(updateAdminSiteSettingsBodyDemoVideoTitleMin).max(updateAdminSiteSettingsBodyDemoVideoTitleMax),
+  "demoVideoUrl": zod.string().max(updateAdminSiteSettingsBodyDemoVideoUrlMax).nullable(),
+  "googleTagId": zod.string().regex(updateAdminSiteSettingsBodyGoogleTagIdRegExp).nullable()
+})
+
+export const UpdateAdminSiteSettingsResponse = zod.object({
+  "demoVideoTitle": zod.string(),
+  "demoVideoUrl": zod.string().nullable(),
+  "googleTagId": zod.string().nullable()
+})
+
+
+/**
+ * @summary List configured Google AdSense units
+ */
+export const ListAdminAdUnitsResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "placement": zod.enum(['header', 'sidebar', 'content', 'footer']),
+  "codeSnippet": zod.string(),
+  "clientId": zod.string(),
+  "slotId": zod.string(),
+  "format": zod.string(),
+  "responsive": zod.boolean(),
+  "isActive": zod.boolean()
+})
+export const ListAdminAdUnitsResponse = zod.array(ListAdminAdUnitsResponseItem)
+
+
+/**
+ * @summary Add a validated Google AdSense unit
+ */
+export const createAdminAdUnitBodyNameMin = 2;
+export const createAdminAdUnitBodyNameMax = 100;
+
+export const createAdminAdUnitBodyCodeSnippetMin = 20;
+export const createAdminAdUnitBodyCodeSnippetMax = 10000;
+
+
+
+export const CreateAdminAdUnitBody = zod.object({
+  "name": zod.string().min(createAdminAdUnitBodyNameMin).max(createAdminAdUnitBodyNameMax),
+  "placement": zod.enum(['header', 'sidebar', 'content', 'footer']),
+  "codeSnippet": zod.string().min(createAdminAdUnitBodyCodeSnippetMin).max(createAdminAdUnitBodyCodeSnippetMax),
+  "isActive": zod.boolean()
+})
+
+export const CreateAdminAdUnitResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "placement": zod.enum(['header', 'sidebar', 'content', 'footer']),
+  "codeSnippet": zod.string(),
+  "clientId": zod.string(),
+  "slotId": zod.string(),
+  "format": zod.string(),
+  "responsive": zod.boolean(),
+  "isActive": zod.boolean()
+})
+
+
+/**
+ * @summary Update an ad unit
+ */
+
+
+
+export const UpdateAdminAdUnitParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const updateAdminAdUnitBodyNameMin = 2;
+export const updateAdminAdUnitBodyNameMax = 100;
+
+export const updateAdminAdUnitBodyCodeSnippetMin = 20;
+export const updateAdminAdUnitBodyCodeSnippetMax = 10000;
+
+
+
+export const UpdateAdminAdUnitBody = zod.object({
+  "name": zod.string().min(updateAdminAdUnitBodyNameMin).max(updateAdminAdUnitBodyNameMax),
+  "placement": zod.enum(['header', 'sidebar', 'content', 'footer']),
+  "codeSnippet": zod.string().min(updateAdminAdUnitBodyCodeSnippetMin).max(updateAdminAdUnitBodyCodeSnippetMax),
+  "isActive": zod.boolean()
+})
+
+export const UpdateAdminAdUnitResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "placement": zod.enum(['header', 'sidebar', 'content', 'footer']),
+  "codeSnippet": zod.string(),
+  "clientId": zod.string(),
+  "slotId": zod.string(),
+  "format": zod.string(),
+  "responsive": zod.boolean(),
+  "isActive": zod.boolean()
+})
+
+
+/**
+ * @summary Remove an ad unit
+ */
+
+
+
+export const DeleteAdminAdUnitParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const DeleteAdminAdUnitResponse = zod.object({
+  "success": zod.boolean()
 })
 
 

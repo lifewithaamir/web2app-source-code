@@ -34,7 +34,7 @@ paths:
       summary: Get public platform settings
       responses:
         "200":
-          description: Public branding, fee disclosures, and active contacts
+          description: Public branding, fee disclosures, active contacts, video, ads, and tracking
           content:
             application/json:
               schema:
@@ -366,6 +366,119 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminDashboard"
+  /admin/site-settings:
+    get:
+      operationId: getAdminSiteSettings
+      tags: [admin]
+      summary: Get video and analytics settings
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Current public video and analytics settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSiteSettings"
+    put:
+      operationId: updateAdminSiteSettings
+      tags: [admin]
+      summary: Update video and analytics settings
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSiteSettingsInput"
+      responses:
+        "200":
+          description: Updated public video and analytics settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSiteSettings"
+        "400":
+          description: Invalid YouTube URL or Google tag ID
+  /admin/ad-units:
+    get:
+      operationId: listAdminAdUnits
+      tags: [admin]
+      summary: List configured Google AdSense units
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Ad units
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAdUnitList"
+    post:
+      operationId: createAdminAdUnit
+      tags: [admin]
+      summary: Add a validated Google AdSense unit
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAdUnitInput"
+      responses:
+        "201":
+          description: Ad unit created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAdUnit"
+        "400":
+          description: Invalid or unsupported ad code
+  /admin/ad-units/{id}:
+    put:
+      operationId: updateAdminAdUnit
+      tags: [admin]
+      summary: Update an ad unit
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAdUnitInput"
+      responses:
+        "200":
+          description: Ad unit updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAdUnit"
+        "400":
+          description: Invalid or unsupported ad code
+        "404":
+          description: Ad unit not found
+    delete:
+      operationId: deleteAdminAdUnit
+      tags: [admin]
+      summary: Remove an ad unit
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Ad unit removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: Ad unit not found
   /admin/apps:
     get:
       operationId: listAdminApps
@@ -634,6 +747,18 @@ components:
           type: number
         playStoreOfferUsd:
           type: number
+        siteUrl:
+          type: string
+        demoVideoTitle:
+          type: string
+        demoVideoEmbedUrl:
+          type: ["string", "null"]
+        googleTagId:
+          type: ["string", "null"]
+        activeAds:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicAdUnit"
         paymentMethods:
           type: array
           items:
@@ -642,7 +767,94 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicContact"
-      required: [brandName, slogan, downloadFeeUsd, playStoreOfferUsd, paymentMethods, contacts]
+      required: [brandName, slogan, downloadFeeUsd, playStoreOfferUsd, siteUrl, demoVideoTitle, demoVideoEmbedUrl, googleTagId, activeAds, paymentMethods, contacts]
+    AdPlacement:
+      type: string
+      enum: [header, sidebar, content, footer]
+    PublicAdUnit:
+      type: object
+      properties:
+        id:
+          type: number
+        name:
+          type: string
+        placement:
+          $ref: "#/components/schemas/AdPlacement"
+        clientId:
+          type: string
+        slotId:
+          type: string
+        format:
+          type: string
+        responsive:
+          type: boolean
+      required: [id, name, placement, clientId, slotId, format, responsive]
+    AdminSiteSettings:
+      type: object
+      properties:
+        demoVideoTitle:
+          type: string
+        demoVideoUrl:
+          type: ["string", "null"]
+        googleTagId:
+          type: ["string", "null"]
+      required: [demoVideoTitle, demoVideoUrl, googleTagId]
+    AdminSiteSettingsInput:
+      type: object
+      properties:
+        demoVideoTitle:
+          type: string
+          minLength: 3
+          maxLength: 120
+        demoVideoUrl:
+          type: ["string", "null"]
+          maxLength: 2000
+        googleTagId:
+          type: ["string", "null"]
+          pattern: "^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$"
+      required: [demoVideoTitle, demoVideoUrl, googleTagId]
+    AdminAdUnit:
+      type: object
+      properties:
+        id:
+          type: number
+        name:
+          type: string
+        placement:
+          $ref: "#/components/schemas/AdPlacement"
+        codeSnippet:
+          type: string
+        clientId:
+          type: string
+        slotId:
+          type: string
+        format:
+          type: string
+        responsive:
+          type: boolean
+        isActive:
+          type: boolean
+      required: [id, name, placement, codeSnippet, clientId, slotId, format, responsive, isActive]
+    AdminAdUnitInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        placement:
+          $ref: "#/components/schemas/AdPlacement"
+        codeSnippet:
+          type: string
+          minLength: 20
+          maxLength: 10000
+        isActive:
+          type: boolean
+      required: [name, placement, codeSnippet, isActive]
+    AdminAdUnitList:
+      type: array
+      items:
+        $ref: "#/components/schemas/AdminAdUnit"
     PublicPaymentMethod:
       type: object
       properties:
