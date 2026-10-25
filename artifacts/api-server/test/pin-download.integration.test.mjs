@@ -125,18 +125,44 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
   });
   assert.equal(created.response.status, 201, "valid CAPTCHA should create an app request");
   assert.equal(created.data.status, "building");
+  assert.match(created.data.pin, /^\d{6}$/, "each app request should receive a six-digit PIN");
   pins.push(created.data.pin);
   const stored = await pool.query(
-    "SELECT build_upload_object_key FROM web2app_app_requests WHERE pin = $1",
+    `SELECT pin, app_name, website_url, created_at, expires_at, build_upload_object_key
+       FROM web2app_app_requests
+      WHERE pin = $1`,
     [created.data.pin],
   );
-  assert.ok(stored.rows[0]?.build_upload_object_key, "new requests should reserve an APK object key");
-  objectKeys.add(stored.rows[0].build_upload_object_key);
+  assert.equal(stored.rowCount, 1, "the generated PIN should identify one stored database row");
+  const storedRequest = stored.rows[0];
+  assert.equal(storedRequest.pin, created.data.pin);
+  assert.equal(storedRequest.app_name, appName);
+  assert.equal(storedRequest.website_url, requestBody.websiteUrl);
+  assert.ok(storedRequest.build_upload_object_key, "new requests should reserve an APK object key");
+  assert.equal(
+    new Date(storedRequest.expires_at).getTime(),
+    Date.parse(created.data.expiresAt),
+    "the response expiry should match the value stored in PostgreSQL",
+  );
+  assert.ok(
+    Math.abs(
+      new Date(storedRequest.expires_at).getTime() -
+        new Date(storedRequest.created_at).getTime() -
+        73 * 60 * 60 * 1000,
+    ) < 2_000,
+    "the request should remain available for 73 hours",
+  );
+  objectKeys.add(storedRequest.build_upload_object_key);
 
   const dispatch = globalThis.__capturedDispatches?.at(-1);
   assert.ok(dispatch, "app creation should dispatch a GitHub repository event");
   assert.equal(dispatch.event_type, "web2app_build");
   assert.equal(dispatch.client_payload.pin, created.data.pin);
+  assert.equal(dispatch.client_payload.appName, appName);
+  assert.equal(dispatch.client_payload.websiteUrl, requestBody.websiteUrl);
+  assert.equal(dispatch.client_payload.themeColor, requestBody.themeColor);
+  assert.deepEqual(dispatch.client_payload.selectedLanguages, requestBody.selectedLanguages);
+  assert.equal(dispatch.client_payload.defaultLanguage, requestBody.defaultLanguage);
   assert.ok(
     Number.isFinite(Date.parse(dispatch.client_payload.buildRequestedAt)),
     "customer dispatch should include the request creation time for end-to-end timing",

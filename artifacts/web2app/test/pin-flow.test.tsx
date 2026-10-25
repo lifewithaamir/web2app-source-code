@@ -541,6 +541,33 @@ describe('customer PIN return flow', () => {
     });
   });
 
+  it('calculates the in-progress ETA from creation time and the configured estimate', async () => {
+    mocks.config.buildEstimateMinutes = 25;
+    const createdAt = new Date(Date.now() - 10 * 60_000).toISOString();
+    const expectedReadyAt = new Date(Date.parse(createdAt) + 25 * 60_000);
+    const expectedTime = expectedReadyAt.toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    mocks.nextStatus = {
+      ...readyUnlockedBuild,
+      status: 'building',
+      isUnlocked: false,
+      createdAt,
+    };
+    goTo('/status');
+    render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-pin'), { target: { value: '482913' } });
+    fireEvent.change(screen.getByTestId('input-status-captcha'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByTestId('button-access-status'));
+
+    const estimate = await screen.findByTestId('text-build-estimate');
+    expect(estimate.textContent).toContain(`Estimated ready around ${expectedTime}`);
+    expect(estimate.textContent).toContain('recent builds take about 25 minutes');
+    expect(estimate.textContent).toContain('Queue and build times can vary');
+  });
+
   it('accepts the saved PIN and reaches the ready, unlocked APK download state without downloading', async () => {
     mocks.nextStatus = readyUnlockedBuild;
     goTo('/status');
