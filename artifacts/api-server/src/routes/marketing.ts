@@ -30,11 +30,13 @@ function settingsResponse(
 ): {
   demoVideoTitle: string;
   demoVideoUrl: string | null;
+  playStoreOfferUsd: number;
   googleTagId: string | null;
 } {
   return {
     demoVideoTitle: row?.demoVideoTitle ?? DEFAULT_VIDEO_TITLE,
     demoVideoUrl: row?.demoVideoUrl ?? null,
+    playStoreOfferUsd: Number(row?.playStoreOfferUsd ?? 0),
     googleTagId: row?.googleTagId ?? null,
   };
 }
@@ -84,6 +86,7 @@ router.put("/admin/site-settings", requireAdmin, async (req, res) => {
       id: 1,
       demoVideoTitle: input.demoVideoTitle.trim(),
       demoVideoUrl,
+      playStoreOfferUsd: input.playStoreOfferUsd.toFixed(2),
       googleTagId,
     })
     .onConflictDoUpdate({
@@ -91,6 +94,7 @@ router.put("/admin/site-settings", requireAdmin, async (req, res) => {
       set: {
         demoVideoTitle: input.demoVideoTitle.trim(),
         demoVideoUrl,
+        playStoreOfferUsd: input.playStoreOfferUsd.toFixed(2),
         googleTagId,
         updatedAt: new Date(),
       },

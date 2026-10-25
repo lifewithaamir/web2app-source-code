@@ -3,6 +3,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   serial,
   text,
@@ -110,6 +111,9 @@ export const siteSettingsTable = pgTable("web2app_site_settings", {
     .default("How to Create & Download Your App"),
   demoVideoUrl: text("demo_video_url"),
   googleTagId: varchar("google_tag_id", { length: 32 }),
+  playStoreOfferUsd: numeric("play_store_offer_usd", { precision: 10, scale: 2 })
+    .notNull()
+    .default("0.00"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -160,6 +160,8 @@ function stubLogoImagePreparation() {
 
 beforeEach(() => {
   mocks.configError = false;
+  mocks.config.playStoreOfferUsd = 0;
+  mocks.config.activeAds = [];
   mocks.currentStatus = null;
   mocks.nextStatus = null;
   mocks.createRequest.mockClear();
@@ -182,6 +184,39 @@ afterEach(() => {
 });
 
 describe('customer PIN return flow', () => {
+  it('shows the current Play Store offer and renders configured public ad placements', () => {
+    goTo('/');
+    mocks.config.playStoreOfferUsd = 47.5;
+    mocks.config.activeAds = [
+      { id: 1, name: 'Header banner', placement: 'header', clientId: 'ca-pub-1234567890123456', slotId: '1111111111', format: 'auto', responsive: true },
+      { id: 2, name: 'Sidebar unit', placement: 'sidebar', clientId: 'ca-pub-1234567890123456', slotId: '2222222222', format: 'auto', responsive: true },
+      { id: 3, name: 'Content unit', placement: 'content', clientId: 'ca-pub-1234567890123456', slotId: '3333333333', format: 'auto', responsive: true },
+      { id: 4, name: 'Footer unit', placement: 'footer', clientId: 'ca-pub-1234567890123456', slotId: '4444444444', format: 'auto', responsive: true },
+    ] as unknown as typeof mocks.config.activeAds;
+    render(<App />);
+
+    expect(screen.getByTestId('playstore-promo')).toBeTruthy();
+    expect(screen.getByTestId('text-playstore-offer-price').textContent).toBe('$47.50');
+    expect(document.querySelector('.ad-header ins')).toBeTruthy();
+    expect(document.querySelector('.ad-sidebar ins')).toBeTruthy();
+    expect(document.querySelector('.ad-content ins')).toBeTruthy();
+    expect(document.querySelector('.ad-footer ins')).toBeTruthy();
+  });
+
+  it('renders configured ads on the public PIN-entry page', () => {
+    goTo('/status');
+    mocks.config.activeAds = [
+      { id: 1, name: 'Header banner', placement: 'header', clientId: 'ca-pub-1234567890123456', slotId: '1111111111', format: 'auto', responsive: true },
+      { id: 2, name: 'Content unit', placement: 'content', clientId: 'ca-pub-1234567890123456', slotId: '3333333333', format: 'auto', responsive: true },
+      { id: 3, name: 'Footer unit', placement: 'footer', clientId: 'ca-pub-1234567890123456', slotId: '4444444444', format: 'auto', responsive: true },
+    ] as unknown as typeof mocks.config.activeAds;
+    render(<App />);
+
+    expect(document.querySelector('.ad-header ins')).toBeTruthy();
+    expect(document.querySelector('.ad-content ins')).toBeTruthy();
+    expect(document.querySelector('.ad-footer ins')).toBeTruthy();
+  });
+
   it('renders a clear public footer with navigation and no admin link', () => {
     goTo('/');
     render(<App />);

@@ -1367,7 +1367,7 @@ export const getGetAdminSiteSettingsUrl = () => {
 }
 
 /**
- * @summary Get video and analytics settings
+ * @summary Get public site settings, including the Play Store offer
  */
 export const getAdminSiteSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminSiteSettings> => {
 
@@ -1414,7 +1414,7 @@ export type GetAdminSiteSettingsQueryError = ErrorType<unknown>
 
 
 /**
- * @summary Get video and analytics settings
+ * @summary Get public site settings, including the Play Store offer
  */
 
 export function useGetAdminSiteSettings<TData = Awaited<ReturnType<typeof getAdminSiteSettings>>, TError = ErrorType<unknown>>(
@@ -1444,7 +1444,7 @@ export const getUpdateAdminSiteSettingsUrl = () => {
 }
 
 /**
- * @summary Update video and analytics settings
+ * @summary Update public site settings, including the Play Store offer
  */
 export const updateAdminSiteSettings = async (adminSiteSettingsInput: AdminSiteSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSiteSettings> => {
 
@@ -1493,7 +1493,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateAdminSiteSettingsMutationError = ErrorType<void>
 
     /**
- * @summary Update video and analytics settings
+ * @summary Update public site settings, including the Play Store offer
  */
 export const useUpdateAdminSiteSettings = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSiteSettings>>, TError,{data: BodyType<AdminSiteSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}

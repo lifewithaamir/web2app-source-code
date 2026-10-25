@@ -18,6 +18,11 @@ export interface AdminSiteSettingsInput {
      */
   demoVideoUrl: string | null;
   /**
+     * @minimum 0
+     * @maximum 99999999.99
+     */
+  playStoreOfferUsd: number;
+  /**
      * @nullable
      * @pattern ^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$
      */

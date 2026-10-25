@@ -68,7 +68,7 @@ The application does not require Replit-specific services. Host the web app and 
 
 Keep secrets in the hosting provider’s secret manager. Never commit `.env`, database credentials, GitHub tokens, or storage keys. Configure `PUBLIC_BASE_URL` as the public **API origin**. For automatic builds, set `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` that can dispatch workflows in that repository.
 
-The default mandatory app-download and handling fee is `$5`, and the Play Store assistance offer defaults to `$20`. The request form discloses the applicable download fee before submission. Update these values with `DOWNLOAD_FEE_USD` and `PLAYSTORE_OFFER_USD`.
+The app-download and handling fee is configured separately with `DOWNLOAD_FEE_USD`. The optional Play Store publishing offer is managed from **Admin → Public site settings** and is stored in the database, so changing it updates the public homepage without a rebuild or redeploy. Add a Play Store publishing WhatsApp contact under **Admin → Settings** to give customers a direct inquiry link.
 
 ## Build an Android APK locally
 

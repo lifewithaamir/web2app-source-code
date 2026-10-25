@@ -126,7 +126,7 @@ router.get("/public/config", async (req, res) => {
     brandName: process.env.BRAND_NAME ?? "WebToApp Cloud",
     slogan: process.env.BRAND_SLOGAN ?? "Build, convert, launch.",
     downloadFeeUsd: feeFromEnv("DOWNLOAD_FEE_USD", 5),
-    playStoreOfferUsd: feeFromEnv("PLAYSTORE_OFFER_USD", 20),
+    playStoreOfferUsd: Number(settings?.playStoreOfferUsd ?? 0),
     buildEstimateMinutes: buildEstimateMinutesFromEnv(),
     siteUrl: siteUrl(),
     demoVideoTitle: settings?.demoVideoTitle ?? "How to Create & Download Your App",

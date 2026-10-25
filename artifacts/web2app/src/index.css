@@ -163,6 +163,81 @@ body {
 }
 
 /* Managed tutorial, public ad inventory and focused operations editors */
+.playstore-promo {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 18px 20px;
+  border: 1px solid #d3e3e1;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #e5f2f4 0%, #f4f7ed 100%);
+  box-shadow: 0 12px 30px rgba(34, 72, 83, .07);
+}
+.playstore-promo-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff;
+  color: #317dac;
+}
+.playstore-promo-copy h2 {
+  margin: 5px 0 4px;
+  color: #20364a;
+  font: 600 clamp(17px, 2vw, 21px)/1.2 'Space Grotesk', sans-serif;
+  letter-spacing: -.04em;
+}
+.playstore-promo-copy p {
+  max-width: 550px;
+  margin: 0;
+  color: #627987;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.playstore-promo-price {
+  display: grid;
+  gap: 3px;
+  min-width: 138px;
+  padding-left: 17px;
+  border-left: 1px solid #cfddda;
+}
+.playstore-promo-price span,
+.playstore-promo-price small {
+  color: #72878c;
+  font-size: 9px;
+}
+.playstore-promo-price strong {
+  color: #21577b;
+  font: 700 20px 'Space Grotesk', sans-serif;
+  letter-spacing: -.04em;
+}
+.playstore-promo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+.playstore-promo-actions .btn-primary,
+.playstore-promo-actions .btn-quiet {
+  justify-content: center;
+  white-space: nowrap;
+  padding: 10px 13px;
+  font-size: 10px;
+}
+@media (max-width: 760px) {
+  .playstore-promo { grid-template-columns: 42px minmax(0, 1fr); }
+  .playstore-promo-price { grid-column: 2; border-left: 0; padding-left: 0; }
+  .playstore-promo-actions { grid-column: 2; flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 440px) {
+  .playstore-promo { gap: 11px; padding: 15px; }
+  .playstore-promo-actions { flex-direction: column; }
+  .playstore-promo-actions .btn-primary,
+  .playstore-promo-actions .btn-quiet { width: 100%; }
+}
 .public-ad-band {
   max-width: 1160px;
   width: calc(100% - 56px);

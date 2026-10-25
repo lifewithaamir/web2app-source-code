@@ -224,6 +224,7 @@ function Captcha({ image, onRefresh, disabled }: { image?: string; onRefresh: ()
 
 function Home() {
   const cfg = useGetPublicConfig();
+  const trackContact = useRecordContactClick();
   useHealthCheck();
   usePageMeta('WebToApp Cloud — Free Web to App Converter | Build, Convert, Launch', 'Convert your website URL into a fully functional Android APK in minutes.', false, cfg.data?.siteUrl);
   const [showBackToTop,setShowBackToTop] = useState(false);
@@ -235,17 +236,35 @@ function Home() {
   },[]);
   const fee=cfg.data?.downloadFeeUsd;
   const publishing=cfg.data?.playStoreOfferUsd;
+  const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
   const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 25;
   const faq=[
     ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
     ['How do I track my app build?','Save the six-digit PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests and build records are retained for 73 hours.'],
     ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
-    ['Can you publish my app on Google Play?','Play Store publishing support is an optional offer, separate from creating an APK. The current offer is '+(publishing===undefined?'shown on the request page when available.':publishing>0?`$${publishing.toFixed(2)}.`:'shown when available; contact support for details.')],
+    ['Can you publish my app on Google Play?','Play Store publishing support is optional and separate from creating an APK. '+(publishing===undefined?'See the current offer at the top of the homepage.':publishing>0?`The admin-set offer is $${publishing.toFixed(2)}; see the homepage banner for details.`:'Contact support for current pricing.')],
     ['Do I need an account or email?','No. A six-digit PIN is used to return to your request. Keep it private and somewhere safe.'],
   ];
   return <PublicFrame ads>
     <PublicTag tagId={cfg.data?.googleTagId}/>
     <main>
+      <section className="playstore-promo shell" aria-labelledby="playstore-promo-heading" data-testid="playstore-promo">
+        <div className="playstore-promo-icon"><Smartphone size={21}/></div>
+        <div className="playstore-promo-copy">
+          <div className="eyebrow">OPTIONAL GOOGLE PLAY SUPPORT</div>
+          <h2 id="playstore-promo-heading">Take your app to Google Play</h2>
+          <p>APK creation and Google Play publishing are separate. Publishing support is optional; Google controls account requirements and app approval.</p>
+        </div>
+        <div className="playstore-promo-price">
+          <span>Current offer</span>
+          <strong data-testid="text-playstore-offer-price">{publishing!==undefined&&publishing>0?`$${publishing.toFixed(2)}`:'Price on request'}</strong>
+          <small>Managed by the site administrator</small>
+        </div>
+        <div className="playstore-promo-actions">
+          {publishingContact&&<a className="btn-quiet" href={`https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(publishingContact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:publishingContact.category}})} target="_blank" rel="noreferrer noopener" data-testid="link-playstore-inquiry">Ask about publishing <ExternalLink size={14}/></a>}
+          <Link href="/create" className="btn-primary" data-testid="link-promo-create">Create your app <ArrowRight size={15}/></Link>
+        </div>
+      </section>
       <section className="hero shell">
         <div className="hero-copy page-enter">
           <div className="eyebrow"><span className="eyebrow-dot"/> YOUR WEBSITE, READY FOR ANDROID</div>
@@ -276,7 +295,7 @@ function Home() {
           <article className="step-card"><span className="step-index">03 / LAUNCH</span><div className="step-icon"><Smartphone/></div><h3>Install and share</h3><p>When it’s ready, unlock the download and install your Android app on a device.</p></article>
         </div>
       </section>
-      <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.{cfg.data&&cfg.data.playStoreOfferUsd>0?` Optional Play Store publishing support is available for $${cfg.data.playStoreOfferUsd.toFixed(2)}.`:''}</p></div><Link href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></Link></div></section>
+      <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.</p></div><Link href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></Link></div></section>
       <section className="tutorial-section shell" aria-labelledby="tutorial-heading">
         <div className="tutorial-copy"><div className="eyebrow">SEE THE FLOW BEFORE YOU START</div><h2 id="tutorial-heading">{cfg.data?.demoVideoTitle||'A quick look at the build process'}</h2><p>From the first website details to a ready-to-install Android package, here is what to expect at each step.</p><div className="tutorial-facts"><span><Check size={15}/> Keep your PIN private</span><span><Check size={15}/> Build records retained for 73 hours</span></div></div>
         <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>:<div className="video-empty"><span><Play size={23}/></span><b>Tutorial coming soon</b><small>For now, start a request and follow the three steps above.</small><Link href="/create" className="btn-quiet" data-testid="link-tutorial-create">Start a build <ArrowRight size={15}/></Link></div>}</div>
@@ -399,7 +418,7 @@ function CreatePage() {
     const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 25;
     const estimatedReadyAt=new Date(new Date(complete.createdAt).getTime()+estimateMinutes*60_000);
     const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
-     return <PublicFrame ads><PublicTag tagId={cfg.data?.googleTagId}/><AdPlacementBlock placement="content"/><main className="form-wrap shell page-enter"><aside className="request-sidebar-ad"><AdPlacementBlock placement="sidebar"/></aside><div className="success-card card-surface"><div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>Your build has a PIN.</h1><p>Save this six-digit PIN. Use it with the security check to return to your build; you do not need an account.</p><div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div><button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button><div className="success-expiry">Request available until {new Date(complete.expiresAt).toLocaleDateString()}</div><div className="build-guidance" data-testid="notice-build-estimate"><Clock size={17}/><div><b>Typical build time: about {estimateMinutes} minutes</b><p>You can leave this page. Check anytime, or return after about {estimateMinutes} minutes with your PIN. When the APK is ready, follow any download-unlock steps and select Download APK.</p><small>Estimated completion around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}. Actual GitHub queue and build times can vary; this is not a guarantee.</small></div></div><Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link><Link href="/" className="back-link" data-testid="link-home">Back to home</Link></div></main></PublicFrame>;
+      return <PublicFrame><main className="form-wrap shell page-enter"><div className="success-card card-surface"><div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>Your build has a PIN.</h1><p>Save this six-digit PIN. Use it with the security check to return to your build; you do not need an account.</p><div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div><button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button><div className="success-expiry">Request available until {new Date(complete.expiresAt).toLocaleDateString()}</div><div className="build-guidance" data-testid="notice-build-estimate"><Clock size={17}/><div><b>Typical build time: about {estimateMinutes} minutes</b><p>You can leave this page. Check anytime, or return after about {estimateMinutes} minutes with your PIN. When the APK is ready, follow any download-unlock steps and select Download APK.</p><small>Estimated completion around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}. Actual GitHub queue and build times can vary; this is not a guarantee.</small></div></div><Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link><Link href="/" className="back-link" data-testid="link-home">Back to home</Link></div></main></PublicFrame>;
   }
   return <PublicFrame ads><PublicTag tagId={cfg.data?.googleTagId}/><AdPlacementBlock placement="content"/><main className="form-wrap create-form-wrap shell page-enter"><div className="form-intro"><Link href="/" className="back-link page-home-link" data-testid="link-back-home"><ArrowLeft size={16}/> Back to home</Link><div className="eyebrow">NEW ANDROID BUILD</div><h1>Let’s make it <em>yours.</em></h1><p>Start with the website you already have. No account, no email—just the details we need.</p></div><div className="create-layout"><div className="create-form-column">
     <form className="builder-form card-surface" onSubmit={onSubmit} data-testid="form-create-app">
@@ -444,7 +463,8 @@ function StatusPage() {
   const unlockContacts=config.data?.contacts.filter(contact=>contact.category==='unlock_download')||[];
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
   const estimatedReadyAt=status?new Date(new Date(status.createdAt).getTime()+estimateMinutes*60_000):null;
-  return <PublicFrame><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
+   return <PublicFrame ads={!status}><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
+     {!status&&<AdPlacementBlock placement="content"/>}
     {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your six-digit PIN is your access key</small></div></div>
       <label><span className="label">Six-digit PIN</span><input className="field pin-input font-mono" inputMode="numeric" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))} maxLength={6} required placeholder="— — — — — —" data-testid="input-pin"/></label>
       <Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setAnswer('');cap.mutate();}} disabled={cap.isPending}/>
@@ -469,7 +489,7 @@ function StatusPage() {
       <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Created {new Date(status.createdAt).toLocaleDateString()}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span></div>
       <button className="text-button" onClick={()=>{qc.removeQueries({queryKey:getGetCurrentAppStatusQueryKey()});}} data-testid="button-check-another">Check another PIN</button>
     </section>}
-  </main></PublicFrame>;
+   </main></PublicFrame>;
 }
 
 function AdminLogin() {
@@ -508,16 +528,16 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     reset();
     return()=>{clearTimeout(timer);events.forEach(event=>window.removeEventListener(event,reset));};
   },[session.data?.authenticated]);
-   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='settings'?'Admin Settings':active==='video'?'Video Settings':'Google Ads Manager';
+   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
   return <div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
     <Link href="/admin/dashboard" className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
     <Link href="/admin/apps" className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
     <Link href="/admin/settings" className={active==='settings'?'active':''} data-testid="link-admin-settings"><Settings2 size={18}/> Settings</Link>
-    <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Tutorial & tag</Link>
+     <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
   </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:()=>{session.refetch();go('/admin/login');}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button><small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
-     <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='settings'?'Settings':active==='video'?'Tutorial & measurement':'Google Ads'}</span></div><span className="admin-live"><i/> SYSTEM READY</span></header><main className="admin-content">{children}</main></div></div>;
+      <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><span className="admin-live"><i/> SYSTEM READY</span></header><main className="admin-content">{children}</main></div></div>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -587,11 +607,14 @@ function AdminVideoSettings() {
   const [title,setTitle]=useState('');
   const [videoUrl,setVideoUrl]=useState('');
   const [tagId,setTagId]=useState('');
+  const [playStoreOfferUsd,setPlayStoreOfferUsd]=useState('');
   const [saved,setSaved]=useState(false);
-  useEffect(()=>{if(query.data){setTitle(query.data.demoVideoTitle);setVideoUrl(query.data.demoVideoUrl||'');setTagId(query.data.googleTagId||'');}},[query.data]);
-  const submit=(e:FormEvent)=>{e.preventDefault();setSaved(false);const data:AdminSiteSettingsInput={demoVideoTitle:title.trim(),demoVideoUrl:videoUrl.trim()||null,googleTagId:tagId.trim()||null};update.mutate({data},{onSuccess:()=>{setSaved(true);qc.invalidateQueries({queryKey:getGetAdminSiteSettingsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
-  return <AdminGate><AdminShell active="video"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC HOMEPAGE</div><h1>Tutorial & measurement</h1><p>Manage the homepage video and the public GA4 or GTM measurement ID.</p></div></div>
+  useEffect(()=>{if(query.data){setTitle(query.data.demoVideoTitle);setVideoUrl(query.data.demoVideoUrl||'');setTagId(query.data.googleTagId||'');setPlayStoreOfferUsd(query.data.playStoreOfferUsd.toFixed(2));}},[query.data]);
+  const submit=(e:FormEvent)=>{e.preventDefault();setSaved(false);const data:AdminSiteSettingsInput={demoVideoTitle:title.trim(),demoVideoUrl:videoUrl.trim()||null,playStoreOfferUsd:Number(playStoreOfferUsd),googleTagId:tagId.trim()||null};update.mutate({data},{onSuccess:()=>{setSaved(true);qc.invalidateQueries({queryKey:getGetAdminSiteSettingsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
+  return <AdminGate><AdminShell active="video"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC HOMEPAGE</div><h1>Site settings & offers</h1><p>Set the live Play Store publishing offer, homepage tutorial and public GA4 or GTM tag.</p></div></div>
     {query.isLoading?<div className="settings-skeleton"><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()} message="Homepage settings could not be loaded."/>:<form className="editor-panel card-surface settings-form" onSubmit={submit}>
+      <div className="editor-section-title"><span className="quick-icon"><Smartphone size={18}/></span><div><b>Google Play publishing offer</b><small>This optional service is separate from the APK build. The amount is public and updates without a redeploy.</small></div></div>
+      <label><span className="label">Current offer price (USD)</span><input className="field" type="number" min="0" max="99999999.99" step="0.01" required value={playStoreOfferUsd} onChange={e=>setPlayStoreOfferUsd(e.target.value)} data-testid="input-playstore-offer-price"/><small className="field-help">Customers see this price in the homepage banner and FAQ. Set 0.00 to show “Price on request”. Google controls Play Store account requirements and app approval.</small></label>
       <div className="editor-section-title"><span className="quick-icon"><Play size={18}/></span><div><b>Managed tutorial</b><small>The video title is visible on the homepage.</small></div></div>
       <label><span className="label">Video title</span><input className="field" required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} data-testid="input-demo-video-title"/></label>
       <label><span className="label">YouTube embed code or video URL <span className="optional">Optional</span></span><input className="field" type="text" maxLength={2000} value={videoUrl} onChange={e=>setVideoUrl(e.target.value)} placeholder="https://youtu.be/… or a YouTube iframe embed" data-testid="input-demo-video-url"/><small className="field-help">Only YouTube video links and standard iframe embeds are accepted. Visitors receive the normalized embed URL.</small></label>
@@ -599,7 +622,7 @@ function AdminVideoSettings() {
       <label><span className="label">GA4 measurement ID or GTM container ID</span><input className="field font-mono" value={tagId} onChange={e=>setTagId(e.target.value.toUpperCase())} pattern="(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})?" placeholder="G-ABC1234567 or GTM-ABC1234" data-testid="input-google-tag-id"/><small className="field-help">Accepted formats: G- followed by 6–16 letters or digits, or GTM- followed by 4–16 letters or digits. This tag is never loaded on status or admin pages.</small></label>
       {update.isError&&<LoadError retry={()=>update.reset()} message={errorMessage(update.error)}/>}
       {saved&&<div className="success-message" role="status" data-testid="state-video-settings-saved"><Check size={15}/> Changes saved. The public homepage now uses the updated settings.</div>}
-      <div className="editor-actions"><button className="btn-primary" disabled={update.isPending} data-testid="button-save-video-settings">{update.isPending?'Saving…':'Save homepage settings'} <Check size={15}/></button></div>
+      <div className="editor-actions"><button className="btn-primary" disabled={update.isPending} data-testid="button-save-video-settings">{update.isPending?'Saving…':'Save site settings'} <Check size={15}/></button></div>
     </form>}
   </AdminShell></AdminGate>;
 }

@@ -309,22 +309,33 @@ export const GetAdminDashboardResponse = zod.object({
 
 
 /**
- * @summary Get video and analytics settings
+ * @summary Get public site settings, including the Play Store offer
  */
+export const getAdminSiteSettingsResponsePlayStoreOfferUsdMin = 0;
+export const getAdminSiteSettingsResponsePlayStoreOfferUsdMax = 99999999.99;
+export const getAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf = 0.01;
+
+
+
 export const GetAdminSiteSettingsResponse = zod.object({
   "demoVideoTitle": zod.string(),
   "demoVideoUrl": zod.string().nullable(),
+  "playStoreOfferUsd": zod.number().min(getAdminSiteSettingsResponsePlayStoreOfferUsdMin).max(getAdminSiteSettingsResponsePlayStoreOfferUsdMax).multipleOf(getAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf),
   "googleTagId": zod.string().nullable()
 })
 
 
 /**
- * @summary Update video and analytics settings
+ * @summary Update public site settings, including the Play Store offer
  */
 export const updateAdminSiteSettingsBodyDemoVideoTitleMin = 3;
 export const updateAdminSiteSettingsBodyDemoVideoTitleMax = 120;
 
 export const updateAdminSiteSettingsBodyDemoVideoUrlMax = 2000;
+
+export const updateAdminSiteSettingsBodyPlayStoreOfferUsdMin = 0;
+export const updateAdminSiteSettingsBodyPlayStoreOfferUsdMax = 99999999.99;
+export const updateAdminSiteSettingsBodyPlayStoreOfferUsdMultipleOf = 0.01;
 
 export const updateAdminSiteSettingsBodyGoogleTagIdRegExp = new RegExp('^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$');
 
@@ -332,12 +343,20 @@ export const updateAdminSiteSettingsBodyGoogleTagIdRegExp = new RegExp('^(G-[A-Z
 export const UpdateAdminSiteSettingsBody = zod.object({
   "demoVideoTitle": zod.string().min(updateAdminSiteSettingsBodyDemoVideoTitleMin).max(updateAdminSiteSettingsBodyDemoVideoTitleMax),
   "demoVideoUrl": zod.string().max(updateAdminSiteSettingsBodyDemoVideoUrlMax).nullable(),
+  "playStoreOfferUsd": zod.number().min(updateAdminSiteSettingsBodyPlayStoreOfferUsdMin).max(updateAdminSiteSettingsBodyPlayStoreOfferUsdMax).multipleOf(updateAdminSiteSettingsBodyPlayStoreOfferUsdMultipleOf),
   "googleTagId": zod.string().regex(updateAdminSiteSettingsBodyGoogleTagIdRegExp).nullable()
 })
+
+export const updateAdminSiteSettingsResponsePlayStoreOfferUsdMin = 0;
+export const updateAdminSiteSettingsResponsePlayStoreOfferUsdMax = 99999999.99;
+export const updateAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf = 0.01;
+
+
 
 export const UpdateAdminSiteSettingsResponse = zod.object({
   "demoVideoTitle": zod.string(),
   "demoVideoUrl": zod.string().nullable(),
+  "playStoreOfferUsd": zod.number().min(updateAdminSiteSettingsResponsePlayStoreOfferUsdMin).max(updateAdminSiteSettingsResponsePlayStoreOfferUsdMax).multipleOf(updateAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf),
   "googleTagId": zod.string().nullable()
 })
 

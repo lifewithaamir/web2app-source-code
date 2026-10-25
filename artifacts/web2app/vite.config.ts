@@ -54,7 +54,6 @@ function priceFromEnv(key: string, fallback: number): number {
 }
 
 const downloadFeeUsd = priceFromEnv("DOWNLOAD_FEE_USD", 5);
-const playStoreOfferUsd = priceFromEnv("PLAYSTORE_OFFER_USD", 20);
 const buildEstimateMinutes = (() => {
   const raw = process.env.BUILD_ESTIMATE_MINUTES;
   const value = raw === undefined ? 25 : Number(raw);
@@ -83,12 +82,6 @@ const homepageStructuredData = {
             ? "Current public download and handling fee; charged when the app is ready."
             : "No mandatory download and handling fee.",
         },
-        ...(playStoreOfferUsd > 0 ? [{
-          "@type": "Offer",
-          price: playStoreOfferUsd.toFixed(2),
-          priceCurrency: "USD",
-          description: "Optional Play Store publishing support.",
-        }] : []),
       ],
     },
     {
@@ -150,7 +143,7 @@ const homepageStructuredData = {
           name: "Can you publish my app on Google Play?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: `Play Store publishing support is an optional offer, separate from creating an APK. The current offer is ${playStoreOfferUsd > 0 ? `$${playStoreOfferUsd.toFixed(2)}.` : "shown when available; contact support for details."}`,
+            text: "Optional Google Play publishing support is separate from creating an APK. See the homepage for the current offer and pricing.",
           },
         },
         {

@@ -370,12 +370,12 @@ paths:
     get:
       operationId: getAdminSiteSettings
       tags: [admin]
-      summary: Get video and analytics settings
+      summary: Get public site settings, including the Play Store offer
       security:
         - adminSession: []
       responses:
         "200":
-          description: Current public video and analytics settings
+          description: Current public site settings
           content:
             application/json:
               schema:
@@ -383,7 +383,7 @@ paths:
     put:
       operationId: updateAdminSiteSettings
       tags: [admin]
-      summary: Update video and analytics settings
+      summary: Update public site settings, including the Play Store offer
       security:
         - adminSession: []
       requestBody:
@@ -394,7 +394,7 @@ paths:
               $ref: "#/components/schemas/AdminSiteSettingsInput"
       responses:
         "200":
-          description: Updated public video and analytics settings
+          description: Updated public site settings
           content:
             application/json:
               schema:
@@ -801,9 +801,14 @@ components:
           type: string
         demoVideoUrl:
           type: ["string", "null"]
+        playStoreOfferUsd:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
         googleTagId:
           type: ["string", "null"]
-      required: [demoVideoTitle, demoVideoUrl, googleTagId]
+      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, googleTagId]
     AdminSiteSettingsInput:
       type: object
       properties:
@@ -814,10 +819,15 @@ components:
         demoVideoUrl:
           type: ["string", "null"]
           maxLength: 2000
+        playStoreOfferUsd:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
         googleTagId:
           type: ["string", "null"]
           pattern: "^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$"
-      required: [demoVideoTitle, demoVideoUrl, googleTagId]
+      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, googleTagId]
     AdminAdUnit:
       type: object
       properties:
