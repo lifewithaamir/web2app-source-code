@@ -7,3 +7,5 @@
 - [Preview and callback URLs](preview-callback-urls.md) — browser uploads should work on same-origin routes; GitHub build callbacks still need a reachable public API URL.
 - [APK download fee policy](apk-download-fee-policy.md) — retain the separate $5 ready-download fee and the existing payment, admin-unlock, and PIN-download flow.
 - [Admin access ID](admin-login-access-id.md) — keep admin sign-in to one private access ID plus a separate four-digit CAPTCHA; never restore a password field.
+- [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.
+- [Database portability](database-portability.md) — use DATABASE_URL across hosts, safely prepare external schemas, and keep Replit-managed database changes on its publish flow.
