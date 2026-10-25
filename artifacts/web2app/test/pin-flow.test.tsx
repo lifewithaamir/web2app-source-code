@@ -77,6 +77,8 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
           pin: '482913',
           status: 'building',
           expiresAt: '2026-10-28T12:00:00.000Z',
+          queueNumber: 2,
+          estimatedWaitMinutes: 50,
         });
       },
     })),
@@ -458,7 +460,7 @@ describe('customer PIN return flow', () => {
     });
   });
 
-  it('shows a new PIN, copies it, and explains the typical build estimate', async () => {
+  it('shows the PIN, queue number, and a queue-based estimated wait', async () => {
     const user = userEvent.setup();
     stubClipboardWriteText();
 
@@ -471,13 +473,13 @@ describe('customer PIN return flow', () => {
 
     expect((await screen.findByTestId('text-created-pin')).textContent).toContain('482913');
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'Typical build time: about 25 minutes',
+      'You’re number 2 in line.',
     );
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'Actual GitHub queue and build times can vary',
+      'ready in about 50 minutes',
     );
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'this is not a guarantee.',
+      'not a guaranteed finish time.',
     );
 
     await user.click(screen.getByTestId('button-copy-pin'));
@@ -637,5 +639,52 @@ describe('customer PIN return flow', () => {
         pin: '314206',
       });
     });
+  });
+
+  it('loads the paginated build queue oldest-first and displays queue numbers', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminAppsResult = {
+      items: [
+        {
+          pin: '111111',
+          appName: 'First request',
+          websiteUrl: 'https://first.example',
+          status: 'building',
+          isUnlocked: false,
+          createdAt: '2026-10-25T09:00:00.000Z',
+          expiresAt: '2026-10-28T10:00:00.000Z',
+          queueNumber: 1,
+        },
+        {
+          pin: '222222',
+          appName: 'Second request',
+          websiteUrl: 'https://second.example',
+          status: 'queued',
+          isUnlocked: false,
+          createdAt: '2026-10-25T09:01:00.000Z',
+          expiresAt: '2026-10-28T10:01:00.000Z',
+          queueNumber: 2,
+        },
+      ],
+      page: 1,
+      pageSize: 10,
+      total: 12,
+    };
+    goTo('/admin/apps');
+    render(<App />);
+
+    fireEvent.change(await screen.findByTestId('select-app-status'), {
+      target: { value: 'queue' },
+    });
+
+    await waitFor(() => {
+      expect(mocks.adminAppsQueryArgs.at(-1)).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        queueOnly: true,
+      });
+    });
+    expect(screen.getByTestId('text-queue-number-111111').textContent).toBe('#1');
+    expect(screen.getByTestId('text-queue-number-222222').textContent).toBe('#2');
   });
 });

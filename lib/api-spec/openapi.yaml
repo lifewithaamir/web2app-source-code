@@ -492,6 +492,11 @@ paths:
           schema:
             $ref: "#/components/schemas/BuildStatus"
         - in: query
+          name: queueOnly
+          description: Return active builds in first-in, first-out order.
+          schema:
+            type: boolean
+        - in: query
           name: pin
           description: Find the exact six-digit app request PIN across all pages.
           schema:
@@ -971,7 +976,15 @@ components:
         expiresAt:
           type: string
           format: date-time
-      required: [pin, status, expiresAt]
+        queueNumber:
+          type: ["number", "null"]
+          minimum: 1
+          multipleOf: 1
+        estimatedWaitMinutes:
+          type: ["number", "null"]
+          minimum: 1
+          multipleOf: 1
+      required: [pin, status, expiresAt, queueNumber, estimatedWaitMinutes]
     AppAccessInput:
       type: object
       properties:
@@ -1065,6 +1078,10 @@ components:
         expiresAt:
           type: string
           format: date-time
+        queueNumber:
+          type: ["number", "null"]
+          minimum: 1
+          multipleOf: 1
       required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, expiresAt]
     AdminAppPage:
       type: object

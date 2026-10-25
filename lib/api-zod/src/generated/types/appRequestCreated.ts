@@ -12,4 +12,14 @@ export interface AppRequestCreated {
   pin: string;
   status: BuildStatus;
   expiresAt: Date;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  queueNumber: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  estimatedWaitMinutes: number | null;
 }

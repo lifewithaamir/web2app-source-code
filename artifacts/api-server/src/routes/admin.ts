@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Router, type IRouter } from "express";
 import {
   AdminLoginBody,
@@ -53,6 +54,7 @@ import { deleteStoredObject, verifyStoredObject } from "../lib/storage";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
+const queueRequests = alias(appRequestsTable, "queue_requests");
 
 router.post("/admin/login", async (req, res) => {
   const input = AdminLoginBody.parse(req.body);
@@ -170,9 +172,32 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
   const page = Math.max(1, Math.floor(params.page ?? 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize ?? 20)));
   const filters = and(
+    params.queueOnly
+      ? inArray(appRequestsTable.status, ["queued", "building"])
+      : undefined,
     params.status ? eq(appRequestsTable.status, params.status) : undefined,
     params.pin ? eq(appRequestsTable.pin, params.pin) : undefined,
   );
+  const queueNumber = sql<number | null>`
+    CASE
+      WHEN ${appRequestsTable.status} IN ('queued', 'building') THEN (
+        SELECT COUNT(*)::int
+        FROM ${queueRequests}
+        WHERE ${queueRequests.status} IN ('queued', 'building')
+          AND (
+            ${queueRequests.createdAt} < ${appRequestsTable.createdAt}
+            OR (
+              ${queueRequests.createdAt} = ${appRequestsTable.createdAt}
+              AND ${queueRequests.id} <= ${appRequestsTable.id}
+            )
+          )
+      )
+      ELSE NULL
+    END
+  `;
+  const ordering = params.queueOnly
+    ? [asc(appRequestsTable.createdAt), asc(appRequestsTable.id)]
+    : [desc(appRequestsTable.createdAt), desc(appRequestsTable.id)];
   const [rows, totalRows] = await Promise.all([
     db
       .select({
@@ -183,10 +208,11 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         isUnlocked: appRequestsTable.isUnlocked,
         createdAt: appRequestsTable.createdAt,
         expiresAt: appRequestsTable.expiresAt,
+        queueNumber,
       })
       .from(appRequestsTable)
       .where(filters)
-      .orderBy(desc(appRequestsTable.createdAt), desc(appRequestsTable.id))
+      .orderBy(...ordering)
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db.select({ value: count() }).from(appRequestsTable).where(filters),

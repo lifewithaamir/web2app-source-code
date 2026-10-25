@@ -200,12 +200,18 @@ export const CreateAppRequestBody = zod.object({
 })
 
 export const createAppRequestResponsePinRegExp = new RegExp('^[0-9]{6}$');
+export const createAppRequestResponseQueueNumberMultipleOf = 1;
+
+export const createAppRequestResponseEstimatedWaitMinutesMultipleOf = 1;
+
 
 
 export const CreateAppRequestResponse = zod.object({
   "pin": zod.string().regex(createAppRequestResponsePinRegExp),
   "status": zod.enum(['queued', 'building', 'ready', 'failed']),
-  "expiresAt": zod.coerce.date()
+  "expiresAt": zod.coerce.date(),
+  "queueNumber": zod.number().min(1).multipleOf(createAppRequestResponseQueueNumberMultipleOf).nullable(),
+  "estimatedWaitMinutes": zod.number().min(1).multipleOf(createAppRequestResponseEstimatedWaitMinutesMultipleOf).nullable()
 })
 
 
@@ -479,10 +485,15 @@ export const listAdminAppsQueryPageSizeMax = 100;
 
 export const ListAdminAppsQueryParams = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed']).optional(),
+  "queueOnly": zod.coerce.boolean().optional().describe('Return active builds in first-in, first-out order.'),
   "pin": zod.coerce.string().min(listAdminAppsQueryPinMin).max(listAdminAppsQueryPinMax).regex(listAdminAppsQueryPinRegExp).optional().describe('Find the exact six-digit app request PIN across all pages.'),
   "page": zod.coerce.number().min(1).default(listAdminAppsQueryPageDefault),
   "pageSize": zod.coerce.number().min(1).max(listAdminAppsQueryPageSizeMax).default(listAdminAppsQueryPageSizeDefault)
 })
+
+export const listAdminAppsResponseItemsItemQueueNumberMultipleOf = 1;
+
+
 
 export const ListAdminAppsResponse = zod.object({
   "items": zod.array(zod.object({
@@ -492,7 +503,8 @@ export const ListAdminAppsResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
-  "expiresAt": zod.coerce.date()
+  "expiresAt": zod.coerce.date(),
+  "queueNumber": zod.number().min(1).multipleOf(listAdminAppsResponseItemsItemQueueNumberMultipleOf).nullish()
 })),
   "page": zod.number(),
   "pageSize": zod.number(),
@@ -514,6 +526,10 @@ export const UpdateAdminAppBody = zod.object({
   "isUnlocked": zod.boolean()
 })
 
+export const updateAdminAppResponseQueueNumberMultipleOf = 1;
+
+
+
 export const UpdateAdminAppResponse = zod.object({
   "pin": zod.string(),
   "appName": zod.string(),
@@ -521,7 +537,8 @@ export const UpdateAdminAppResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
-  "expiresAt": zod.coerce.date()
+  "expiresAt": zod.coerce.date(),
+  "queueNumber": zod.number().min(1).multipleOf(updateAdminAppResponseQueueNumberMultipleOf).nullish()
 })
 
 

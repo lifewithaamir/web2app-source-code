@@ -10,6 +10,10 @@ import type { BuildStatus } from './buildStatus';
 export type ListAdminAppsParams = {
 status?: BuildStatus;
 /**
+ * Return active builds in first-in, first-out order.
+ */
+queueOnly?: boolean;
+/**
  * Find the exact six-digit app request PIN across all pages.
  * @minLength 6
  * @maxLength 6

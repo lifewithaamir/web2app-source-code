@@ -126,6 +126,17 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
   assert.equal(created.response.status, 201, "valid CAPTCHA should create an app request");
   assert.equal(created.data.status, "building");
   assert.match(created.data.pin, /^\d{6}$/, "each app request should receive a six-digit PIN");
+  assert.ok(Number.isInteger(created.data.queueNumber) && created.data.queueNumber >= 1);
+  assert.ok(
+    Number.isInteger(created.data.estimatedWaitMinutes) &&
+      created.data.estimatedWaitMinutes >= created.data.queueNumber,
+    "the response should include a queue-based estimated wait",
+  );
+  assert.equal(
+    created.data.estimatedWaitMinutes % created.data.queueNumber,
+    0,
+    "the estimated wait should scale by the configured per-build estimate",
+  );
   pins.push(created.data.pin);
   const stored = await pool.query(
     `SELECT pin, app_name, website_url, created_at, expires_at, build_upload_object_key
@@ -506,6 +517,46 @@ async function runAdminAppsSearchPath(ip) {
     searched.data.items.map((app) => app.pin),
     [pinOnNextPage],
     "PIN search should find the request even when it is beyond the unfiltered first page",
+  );
+
+  const queuePageOne = await requestJson(
+    "/api/admin/apps?page=1&pageSize=10&queueOnly=true",
+    { ip, cookie: adminCookie },
+  );
+  const queuePageTwo = await requestJson(
+    "/api/admin/apps?page=2&pageSize=10&queueOnly=true",
+    { ip, cookie: adminCookie },
+  );
+  assert.equal(queuePageOne.response.status, 200);
+  assert.equal(queuePageOne.data.items.length, 10);
+  assert.ok(queuePageOne.data.total >= 11);
+  assert.ok(
+    queuePageOne.data.items.every(
+      (app, index, items) =>
+        app.queueNumber >= 1 &&
+        (index === 0 || items[index - 1].queueNumber < app.queueNumber),
+    ),
+    "the queue should be paginated in ascending FIFO order",
+  );
+  assert.ok(queuePageTwo.data.items.length > 0);
+  assert.ok(
+    queuePageOne.data.items.at(-1).queueNumber <
+      queuePageTwo.data.items[0].queueNumber,
+    "the queue number should continue across pages",
+  );
+  const allQueueItems = await requestJson(
+    "/api/admin/apps?page=1&pageSize=100&queueOnly=true",
+    { ip, cookie: adminCookie },
+  );
+  const pinSearchedInQueue = await requestJson(
+    `/api/admin/apps?page=1&pageSize=10&queueOnly=true&pin=${pinOnNextPage}`,
+    { ip, cookie: adminCookie },
+  );
+  assert.equal(pinSearchedInQueue.data.total, 1);
+  assert.equal(
+    pinSearchedInQueue.data.items[0].queueNumber,
+    allQueueItems.data.items.find((app) => app.pin === pinOnNextPage)?.queueNumber,
+    "PIN search should retain the request's global queue number",
   );
 }
 

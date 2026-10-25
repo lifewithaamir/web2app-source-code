@@ -244,6 +244,16 @@ export interface AppRequestCreated {
   pin: string;
   status: BuildStatus;
   expiresAt: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  queueNumber: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  estimatedWaitMinutes: number | null;
 }
 
 export interface AppAccessInput {
@@ -302,6 +312,11 @@ export interface AdminApp {
   isUnlocked: boolean;
   createdAt: string;
   expiresAt: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  queueNumber?: number | null;
 }
 
 export interface AdminAppPage {
@@ -393,6 +408,10 @@ export type FailBuildBody = {
 
 export type ListAdminAppsParams = {
 status?: BuildStatus;
+/**
+ * Return active builds in first-in, first-out order.
+ */
+queueOnly?: boolean;
 /**
  * Find the exact six-digit app request PIN across all pages.
  * @minLength 6

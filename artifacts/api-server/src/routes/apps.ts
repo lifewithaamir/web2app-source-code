@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, count, eq, gt, inArray, lt, lte, or } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   AccessAppStatusBody,
@@ -19,6 +19,7 @@ import {
   APP_SESSION_MS,
   getAppForRequest,
 } from "../lib/auth";
+import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import { dispatchBuild, publicUrl } from "../lib/builds";
 import { logger } from "../lib/logger";
 import {
@@ -107,6 +108,25 @@ async function attachUploadedLogo(objectKey: string | null | undefined): Promise
 
 function newPin(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, "0");
+}
+
+async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promise<number> {
+  const [result] = await db
+    .select({ value: count() })
+    .from(appRequestsTable)
+    .where(
+      and(
+        inArray(appRequestsTable.status, ["queued", "building"]),
+        or(
+          lt(appRequestsTable.createdAt, app.createdAt),
+          and(
+            eq(appRequestsTable.createdAt, app.createdAt),
+            lte(appRequestsTable.id, app.id),
+          ),
+        ),
+      ),
+    );
+  return Math.max(1, Number(result?.value ?? 0));
 }
 
 function appStatus(app: typeof appRequestsTable.$inferSelect) {
@@ -246,11 +266,17 @@ router.post("/apps", async (req, res) => {
       .where(eq(appRequestsTable.id, created.id));
   }
 
+  const queueNumber = status === "failed" ? null : await getQueueNumber(created);
+  const estimatedWaitMinutes =
+    queueNumber === null ? null : estimateQueueWaitMinutes(queueNumber);
+
   res.status(201).json(
     CreateAppRequestResponse.parse({
       pin: created.pin,
       status,
       expiresAt: expiresAt.toISOString(),
+      queueNumber,
+      estimatedWaitMinutes,
     }),
   );
 });

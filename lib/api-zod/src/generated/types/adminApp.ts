@@ -15,4 +15,9 @@ export interface AdminApp {
   isUnlocked: boolean;
   createdAt: Date;
   expiresAt: Date;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  queueNumber?: number | null;
 }

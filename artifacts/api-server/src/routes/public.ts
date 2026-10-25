@@ -20,6 +20,7 @@ import {
   visitorAnalyticsTable,
 } from "@workspace/db/schema";
 import { requireAdmin } from "../lib/auth";
+import { buildEstimateMinutesFromEnv } from "../lib/build-estimate";
 import { publicUrlOrRelative } from "../lib/builds";
 import { siteUrl } from "../lib/marketing";
 import {
@@ -49,15 +50,6 @@ function feeFromEnv(key: string, fallback: number): number {
   const value = raw === undefined ? fallback : Number(raw);
   if (!Number.isFinite(value) || value < 0) {
     throw new Error(`${key} must be a non-negative number.`);
-  }
-  return value;
-}
-
-function buildEstimateMinutesFromEnv(): number {
-  const raw = process.env.BUILD_ESTIMATE_MINUTES;
-  const value = raw === undefined ? 25 : Number(raw);
-  if (!Number.isInteger(value) || value < 1 || value > 180) {
-    throw new Error("BUILD_ESTIMATE_MINUTES must be a whole number between 1 and 180.");
   }
   return value;
 }
