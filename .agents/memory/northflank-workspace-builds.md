@@ -3,10 +3,10 @@ name: Northflank workspace builds
 description: Type and build environment quirks when the complete pnpm workspace is built outside Replit.
 ---
 
-Keep React peer type versions aligned with each runtime where possible, but do not downgrade the shared workspace catalog to fix one cross-package `Ref` conflict: this can break React Native and chart typings elsewhere. Prefer a narrowly scoped compatibility fix at the component boundary after confirming the rest of the workspace's versions.
+Keep production host builds scoped to the deployable API and website; run full-workspace checks separately. Vite configs must tolerate missing `PORT` and `BASE_PATH` during builds while allowing platform-provided values at runtime.
 
-Vite configs for artifacts that participate in the root build must tolerate missing `PORT` and `BASE_PATH` during build; platform-provided values should still take precedence at runtime. The root build also runs Expo, so a local Vite preview occupying Metro's default port can cause a false build failure; stop conflicting preview workflows during full-build verification and restart them afterward.
+Do not downgrade shared React types to fix a peer `Ref` conflict. A clean external install can resolve `react-day-picker` against a different React type version than a warm local dependency tree, so bridge that incompatibility at the affected component boundary in each shipped UI copy.
 
-**Why:** Northflank's clean build surfaced a React 19.1/19.2 peer type conflict and no `PORT`/`BASE_PATH`; a global type downgrade introduced unrelated mobile and UI type errors. A local root build also collided with the mockup preview on Metro's port.
+**Why:** Northflank's clean build exposed a React ref type split in the actual website even though local typechecking passed; a global type downgrade had previously caused unrelated mobile and UI type errors. The production deployment should not build preview-only or Expo services.
 
-**How to apply:** Fix reported React peer type mismatches narrowly, keep Vite build defaults for host-independent builds, and run the root build without an active dev server occupying Expo's Metro port.
+**How to apply:** Verify the same production build command with a clean lockfile install, keep host-independent Vite defaults, scope it to deployed web/API packages, and use narrow ref compatibility assertions rather than changing workspace-wide React type versions.
