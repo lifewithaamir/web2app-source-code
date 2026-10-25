@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import CreateAppPhonePreview from '../src/components/create-app-phone-preview';
 import { themes } from '../src/lib/themes';
 
@@ -67,7 +67,10 @@ describe('CreateAppPhonePreview', () => {
     const { rerender } = render(<CreateAppPhonePreview {...previewProps} />);
 
     expect(screen.getByTestId('preview-panel-screen')).toBeTruthy();
-    expect(screen.getByTestId('text-preview-embed-note').textContent).toContain('not a built APK');
+    expect(screen.getByTestId('preview-website-iframe').getAttribute('src')).toBe('https://example.com/');
+    expect(screen.getByTestId('preview-website-iframe').getAttribute('sandbox')).toContain('allow-scripts');
+    expect(screen.getByTestId('text-preview-embed-note').textContent).toContain('not a compiled APK');
+    expect(screen.getByTestId('link-preview-open-website').getAttribute('href')).toBe('https://example.com/');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Launcher icon' }));
     expect(screen.getByTestId('preview-panel-launcher')).toBeTruthy();
@@ -93,6 +96,34 @@ describe('CreateAppPhonePreview', () => {
     expect(screen.getByTestId('text-preview-splash-app-name').textContent).toBe('Northside Bakery');
     expect(screen.getByTestId('preview-splash-logo').getAttribute('data-logo-ratio')).toBe('16:9');
     expect(screen.getByTestId('img-preview-splash-logo').getAttribute('src')).toBe('data:image/png;base64,AA==');
+  });
+
+  it('always offers a clear fallback link when an embedded site is blocked or blank', () => {
+    render(<CreateAppPhonePreview {...previewProps} />);
+
+    expect(screen.getByTestId('preview-website-iframe')).toBeTruthy();
+    expect(screen.getByTestId('text-preview-embed-note').textContent).toContain(
+      'the site may block previews',
+    );
+    expect(screen.getByTestId('link-preview-open-website').getAttribute('href')).toBe(
+      'https://example.com/',
+    );
+  });
+
+  it('shows a fallback if the embedded site takes too long to load', () => {
+    vi.useFakeTimers();
+    render(<CreateAppPhonePreview {...previewProps} />);
+
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+
+    expect(screen.getByTestId('preview-website-fallback').textContent).toContain(
+      'taking too long to load',
+    );
+    expect(screen.getByTestId('link-preview-fallback-open-website').getAttribute('href')).toBe(
+      'https://example.com/',
+    );
   });
 
   it('shows the uploaded logo in a separate branding preview at the selected ratio', () => {

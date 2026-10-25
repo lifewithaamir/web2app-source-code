@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Globe2 } from 'lucide-react';
 import { themes, type ThemeId } from '../lib/themes';
 
 const previewViews = [
@@ -73,6 +74,7 @@ export default function CreateAppPhonePreview({
   defaultLanguageName,
 }: CreateAppPhonePreviewProps) {
   const [activeView, setActiveView] = useState<PreviewView>('screen');
+  const [embedState, setEmbedState] = useState<'idle' | 'loading' | 'loaded' | 'slow' | 'error'>('idle');
   const theme = themes.find((item) => item.id === themeId) ?? themes[0];
   const safeUrl = getSafeWebUrl(websiteUrl);
   const displayName = appName.trim() || 'Your app name';
@@ -83,6 +85,21 @@ export default function CreateAppPhonePreview({
   const logoRatioValue = Number(logoAspectRatio);
   const logoWidth = Math.min(48, 42 * logoRatioValue);
   const logoHeight = logoWidth / logoRatioValue;
+
+  useEffect(() => {
+    if (!safeUrl) {
+      setEmbedState('idle');
+      return;
+    }
+
+    setEmbedState('loading');
+    const timer = window.setTimeout(() => {
+      setEmbedState((current) => current === 'loading' ? 'slow' : current);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [safeUrl]);
+
+  const showEmbedFallback = !safeUrl || embedState === 'slow' || embedState === 'error';
 
   return (
     <section
@@ -308,97 +325,85 @@ export default function CreateAppPhonePreview({
             </span>
           </div>
 
-          <div style={{ position: 'relative', flex: 1, minHeight: 0, background: theme.colors.bg }}>
-            <div
-              data-testid="preview-website-mockup"
-              style={{
-                height: '100%',
-                minHeight: 245,
-                padding: '25px 17px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'stretch',
-                gap: 15,
-                color: '#243b4c',
-                background: 'linear-gradient(155deg, #f1f4f2 0%, #e5eeec 100%)',
-              }}
-            >
-                <div
-                  style={{
-                    minHeight: 126,
-                    padding: 15,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    borderRadius: 15,
-                    color: theme.colors.text,
-                    background: `linear-gradient(135deg, ${theme.colors.bg}, ${theme.colors.bg}e8)`,
-                    boxShadow: '0 9px 18px rgba(30,52,68,.12)',
-                  }}
-                >
-                  <span style={{ fontSize: 8, fontWeight: 800, letterSpacing: '.14em', opacity: 0.72 }}>
-                    YOUR WEBSITE
-                  </span>
-                  <span
-                    data-testid="text-preview-website-domain"
-                    style={{ fontSize: 9, fontWeight: 700, opacity: 0.7, overflowWrap: 'anywhere' }}
-                  >
-                    {domain || 'Website content preview'}
-                  </span>
-                  <strong
+          <div
+            data-testid="preview-website-viewport"
+            style={{
+              position: 'relative',
+              flex: 1,
+              minHeight: 0,
+              overflow: 'hidden',
+              background: '#fff',
+            }}
+          >
+            {safeUrl && !showEmbedFallback ? (
+              <iframe
+                key={safeUrl}
+                src={safeUrl}
+                title={`Website preview${domain ? ` for ${domain}` : ''}`}
+                data-testid="preview-website-iframe"
+                loading="eager"
+                referrerPolicy="strict-origin-when-cross-origin"
+                sandbox="allow-scripts allow-forms"
+                onLoad={() => setEmbedState('loaded')}
+                onError={() => setEmbedState('error')}
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  height: '100%',
+                  minHeight: 0,
+                  border: 0,
+                  background: '#fff',
+                }}
+              />
+            ) : (
+              <div
+                role={safeUrl ? 'alert' : 'status'}
+                data-testid="preview-website-fallback"
+                style={{
+                  height: '100%',
+                  minHeight: 245,
+                  padding: '24px 18px',
+                  display: 'grid',
+                  alignContent: 'center',
+                  justifyItems: 'center',
+                  gap: 10,
+                  color: '#526b7b',
+                  background: '#f7faf8',
+                  textAlign: 'center',
+                }}
+              >
+                <Globe2 size={25} aria-hidden="true" />
+                <strong style={{ color: '#29465a', fontSize: 13 }}>
+                  {!safeUrl
+                    ? 'Add a website address to preview it'
+                    : embedState === 'slow'
+                      ? 'This website is taking too long to load'
+                      : 'This website could not be shown here'}
+                </strong>
+                <span style={{ maxWidth: 210, fontSize: 10, lineHeight: 1.5 }}>
+                  {!safeUrl
+                    ? 'Enter a valid website URL and its preview will appear here.'
+                    : 'The site may block embedded previews. Open it separately to view the full website.'}
+                </span>
+                {safeUrl && (
+                  <a
+                    href={safeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-preview-fallback-open-website"
                     style={{
-                      font: '600 20px/1.1 "Space Grotesk", sans-serif',
-                      letterSpacing: '-.045em',
-                      overflowWrap: 'anywhere',
+                      marginTop: 3,
+                      color: theme.colors.accent,
+                      fontSize: 10,
+                      fontWeight: 800,
+                      textDecoration: 'none',
                     }}
                   >
-                    {displayName}
-                  </strong>
-                  <span style={{ width: 39, height: 3, borderRadius: 3, background: theme.colors.accent }} />
-                </div>
-                <div style={{ display: 'grid', gap: 8, padding: '1px 1px 0' }} aria-hidden="true">
-                  <span style={{ width: '58%', height: 8, borderRadius: 5, background: '#8fa1a5' }} />
-                  <span style={{ width: '92%', height: 5, borderRadius: 5, background: '#c4cfcc' }} />
-                  <span style={{ width: '77%', height: 5, borderRadius: 5, background: '#c4cfcc' }} />
-                </div>
-                <div
-                  style={{
-                    minHeight: 57,
-                    padding: '10px 11px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 9,
-                    borderRadius: 11,
-                    background: '#fff',
-                    boxShadow: '0 4px 12px rgba(30,52,68,.06)',
-                  }}
-                >
-                  <span style={{ width: 27, height: 27, flex: 'none', borderRadius: 8, background: `${theme.colors.accent}22`, position: 'relative' }}>
-                    <i style={{ position: 'absolute', width: 9, height: 9, borderRadius: '50%', top: 6, left: 9, background: theme.colors.accent }} />
-                    <i style={{ position: 'absolute', width: 15, height: 6, borderRadius: '8px 8px 4px 4px', bottom: 4, left: 6, background: theme.colors.accent }} />
-                  </span>
-                  <span style={{ display: 'grid', gap: 5, flex: 1 }}>
-                    <i style={{ width: '68%', height: 5, borderRadius: 4, background: '#91a5a7' }} />
-                    <i style={{ width: '90%', height: 4, borderRadius: 4, background: '#d0d9d6' }} />
-                  </span>
-                </div>
-                <span
-                  style={{
-                    marginTop: 'auto',
-                    minHeight: 33,
-                    display: 'grid',
-                    placeItems: 'center',
-                    borderRadius: 9,
-                    color: isLightTheme ? '#fff' : theme.colors.bg,
-                    background: theme.colors.accent,
-                    fontSize: 9,
-                    fontWeight: 800,
-                    letterSpacing: '.04em',
-                  }}
-                >
-                  EXPLORE
-                </span>
-            </div>
+                    Open website ↗
+                  </a>
+                )}
+              </div>
+            )}
           </div>
 
           <div
@@ -617,7 +622,7 @@ export default function CreateAppPhonePreview({
             lineHeight: 1.55,
           }}
         >
-          Stable visual mockup, not a built APK. It shows your selected branding and languages; “Open website” opens your real site separately.
+          The app screen shows your website when embedding is allowed. If it stays blank or takes too long, the site may block previews—use “Open website” to view it separately. This is a website preview, not a compiled APK.
         </p>
         <p
           data-testid="text-preview-wrapper-difference"

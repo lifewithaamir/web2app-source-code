@@ -358,7 +358,7 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('button-submit-app').hasAttribute('disabled')).toBe(false);
   });
 
-  it('keeps a stable app mockup for any website and reflects the selected theme', async () => {
+  it('previews the entered website and keeps the selected app theme separate', async () => {
     vi.useFakeTimers();
     render(<App />);
 
@@ -369,11 +369,14 @@ describe('customer PIN return flow', () => {
       await vi.advanceTimersByTimeAsync(500);
     });
 
-    expect(screen.queryByTestId('iframe-website-preview')).toBeNull();
-    expect(screen.getByTestId('preview-website-mockup')).toBeTruthy();
-    expect(screen.getByTestId('text-preview-website-domain').textContent).toBe('demo.example');
+    expect(screen.getByTestId('preview-website-iframe').getAttribute('src')).toBe(
+      'https://demo.example/',
+    );
     expect(screen.getByTestId('link-preview-open-website').getAttribute('href')).toBe(
       'https://demo.example/',
+    );
+    expect(screen.getByTestId('text-preview-explainer').textContent).toContain(
+      'your site’s design and direction stay unchanged',
     );
 
     fireEvent.click(
