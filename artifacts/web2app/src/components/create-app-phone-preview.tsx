@@ -203,6 +203,7 @@ export default function CreateAppPhonePreview({
         />
 
         <div
+          data-testid="preview-phone-screen-shell"
           style={{
             overflow: 'hidden',
             aspectRatio: '9 / 19.2',
@@ -571,6 +572,18 @@ export default function CreateAppPhonePreview({
           }}
         >
           Stable visual mockup, not a built APK. It shows your selected branding and languages; “Open website” opens your real site separately.
+        </p>
+        <p
+          data-testid="text-preview-wrapper-difference"
+          style={{
+            maxWidth: 295,
+            margin: '0',
+            color: '#788893',
+            fontSize: 10,
+            lineHeight: 1.55,
+          }}
+        >
+          The selected theme styles the APK wrapper and splash, not your webpage. Urdu and Arabic set the native wrapper to RTL; your website keeps its own layout direction. Screen, launcher, and splash views are illustrations, not exact APK captures.
         </p>
       </div>
         </div>
