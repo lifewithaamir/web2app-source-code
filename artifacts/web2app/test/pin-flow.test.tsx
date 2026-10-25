@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -93,6 +93,23 @@ const readyUnlockedBuild = {
   expiresAt: '2026-10-28T09:00:00.000Z',
 };
 
+let restoreClipboard: (() => void) | undefined;
+
+function stubClipboardWriteText() {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: mocks.clipboardWrite },
+  });
+  restoreClipboard = () => {
+    if (originalDescriptor) {
+      Object.defineProperty(navigator, 'clipboard', originalDescriptor);
+    } else {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  };
+}
+
 function goTo(path: string) {
   window.history.replaceState({}, '', path);
 }
@@ -107,15 +124,17 @@ beforeEach(() => {
   goTo('/create');
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  restoreClipboard?.();
+  restoreClipboard = undefined;
+  vi.restoreAllMocks();
+});
 
 describe('customer PIN return flow', () => {
   it('shows a new PIN, copies it, and explains the typical build estimate', async () => {
     const user = userEvent.setup();
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: mocks.clipboardWrite },
-    });
+    stubClipboardWriteText();
 
     render(<App />);
 
@@ -136,6 +155,33 @@ describe('customer PIN return flow', () => {
     expect(mocks.clipboardWrite).toHaveBeenCalledWith('482913');
     expect((await screen.findByTestId('button-copy-pin')).textContent).toContain('PIN copied');
     expect(mocks.createRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a manual-save alert and keeps the PIN visible when clipboard access is denied', async () => {
+    const user = userEvent.setup();
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    mocks.clipboardWrite.mockRejectedValueOnce(new Error('Clipboard permission denied'));
+    stubClipboardWriteText();
+
+    render(<App />);
+
+    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    const visiblePin = await screen.findByTestId('text-created-pin');
+    expect(visiblePin.textContent).toBe('482913');
+
+    await user.click(screen.getByTestId('button-copy-pin'));
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith(
+        'Could not copy the PIN. Select and save it manually.',
+      );
+    });
+    expect(mocks.clipboardWrite).toHaveBeenCalledWith('482913');
+    expect(screen.getByTestId('text-created-pin').textContent).toBe('482913');
+    expect(screen.getByTestId('button-copy-pin').textContent).toContain('Copy PIN');
   });
 
   it('shows the overdue message when a building request is past its estimate', async () => {
