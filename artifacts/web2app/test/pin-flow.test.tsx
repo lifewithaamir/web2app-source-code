@@ -141,13 +141,26 @@ afterEach(() => {
 });
 
 describe('customer PIN return flow', () => {
+  it('renders a clear public footer with navigation and no admin link', () => {
+    goTo('/');
+    render(<App />);
+
+    expect(screen.getByTestId('sticky-public-header').classList.contains('public-header-sticky')).toBe(true);
+    expect(screen.getByTestId('footer-public')).toBeTruthy();
+    expect(screen.getByTestId('link-footer-how').getAttribute('href')).toBe('/#how');
+    expect(screen.getByTestId('link-footer-start').getAttribute('href')).toBe('/create');
+    expect(screen.getByTestId('link-footer-status').getAttribute('href')).toBe('/status');
+    expect(screen.queryByTestId('link-footer-admin')).toBeNull();
+  });
+
   it('previews a selected logo immediately and uploads it with the CAPTCHA on submit', async () => {
     const user = userEvent.setup();
     const createObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
     const revokeObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    let objectUrlCount = 0;
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
-      value: vi.fn(() => 'blob:logo-preview'),
+      value: vi.fn(() => `blob:logo-preview-${++objectUrlCount}`),
     });
     Object.defineProperty(URL, 'revokeObjectURL', {
       configurable: true,
@@ -194,6 +207,35 @@ describe('customer PIN return flow', () => {
     );
     await screen.findByText('Logo selected · 1:1');
     expect(mocks.uploadUrlRequest).not.toHaveBeenCalled();
+    const initialPreviewUrl=screen.getByTestId('img-preview-app-logo').getAttribute('src');
+    expect(screen.getByTestId('preview-logo-shape').getAttribute('data-logo-ratio')).toBe('1:1');
+
+    const logoInput=screen.getByTestId('input-logo-file') as HTMLInputElement;
+    const inputClick=vi.spyOn(logoInput,'click');
+    await user.click(screen.getByTestId('button-change-logo'));
+    expect(inputClick).toHaveBeenCalled();
+    await user.upload(
+      logoInput,
+      new File(['replacement image'], 'replacement.png', { type: 'image/png' }),
+    );
+    await screen.findByText('Logo selected · 1:1');
+    await user.click(screen.getByTestId('button-remove-logo'));
+    expect(screen.queryByTestId('img-preview-app-logo')).toBeNull();
+    expect(screen.queryByTestId('button-remove-logo')).toBeNull();
+
+    await user.upload(
+      logoInput,
+      new File(['final source image'], 'northside.png', { type: 'image/png' }),
+    );
+    await screen.findByText('Logo selected · 1:1');
+    const squarePreviewUrl=screen.getByTestId('img-preview-app-logo').getAttribute('src');
+    await user.selectOptions(screen.getByTestId('select-logo-ratio'),'16:9');
+    await waitFor(() => {
+      expect(screen.getByTestId('img-preview-app-logo').getAttribute('src')).not.toBe(squarePreviewUrl);
+      expect(screen.getByTestId('text-preview-logo-ratio').textContent).toContain('16:9');
+      expect(screen.getByTestId('preview-logo-shape').getAttribute('data-logo-ratio')).toBe('16:9');
+    });
+    expect(screen.getByTestId('img-preview-app-logo').getAttribute('src')).not.toBe(initialPreviewUrl);
 
     await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
@@ -205,6 +247,7 @@ describe('customer PIN return flow', () => {
         data: expect.objectContaining({
           captchaId: 'mock-captcha',
           captchaAnswer: '1234',
+          fileName: 'northside-16x9.webp',
           contentType: 'image/webp',
           purpose: 'app_logo',
         }),
@@ -225,7 +268,7 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('button-submit-app').hasAttribute('disabled')).toBe(false);
   });
 
-  it('updates the live website preview from the typed URL and reflects the selected theme', async () => {
+  it('keeps a stable app mockup for any website and reflects the selected theme', async () => {
     vi.useFakeTimers();
     render(<App />);
 
@@ -236,9 +279,12 @@ describe('customer PIN return flow', () => {
       await vi.advanceTimersByTimeAsync(500);
     });
 
-    const iframe = screen.getByTestId('iframe-website-preview');
-    expect(iframe.getAttribute('src')).toBe('https://demo.example/');
-    expect(iframe.getAttribute('sandbox')).toContain('allow-same-origin');
+    expect(screen.queryByTestId('iframe-website-preview')).toBeNull();
+    expect(screen.getByTestId('preview-website-mockup')).toBeTruthy();
+    expect(screen.getByTestId('text-preview-website-domain').textContent).toBe('demo.example');
+    expect(screen.getByTestId('link-preview-open-website').getAttribute('href')).toBe(
+      'https://demo.example/',
+    );
 
     fireEvent.click(
       screen.getByTestId('option-theme-vibrant-purple').querySelector('input')!,
@@ -254,20 +300,19 @@ describe('customer PIN return flow', () => {
     );
   });
 
-  it('keeps same-origin website previews sandboxed', async () => {
-    vi.useFakeTimers();
+  it('reflects selected default and supported languages in the app preview', async () => {
+    const user = userEvent.setup();
     render(<App />);
 
-    fireEvent.change(screen.getByTestId('input-website-url'), {
-      target: { value: `${window.location.origin}/same-origin-demo` },
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
+    expect(screen.getByTestId('text-preview-language-direction').textContent).toBe('LTR');
+    expect(screen.getByTestId('text-preview-default-language').textContent).toContain('English');
 
-    expect(screen.getByTestId('iframe-website-preview').getAttribute('sandbox')).not.toContain(
-      'allow-same-origin',
-    );
+    await user.click(screen.getByTestId('language-option-ar').querySelector('input')!);
+    await user.selectOptions(screen.getByTestId('select-default-language'), 'ar');
+    expect(screen.getByTestId('text-preview-language-direction').textContent).toBe('RTL');
+    expect(screen.getByTestId('text-preview-default-language').getAttribute('dir')).toBe('rtl');
+    expect(screen.getByTestId('text-preview-default-language').textContent).toContain('العربية');
+    expect(screen.getByTestId('text-preview-selected-languages').textContent).toContain('العربية');
   });
 
   it('submits the selected theme and RTL language settings from the form', async () => {
@@ -282,6 +327,7 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('text-preview-theme-selection').textContent).toContain(
       'Emerald Pro theme',
     );
+    expect(screen.getByTestId('text-preview-language-direction').textContent).toBe('RTL');
     await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');

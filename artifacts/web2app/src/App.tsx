@@ -92,7 +92,7 @@ function Brand({ small = false }: { small?: boolean }) {
 }
 function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
-  return <><header className="public-header shell">
+  return <><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
     <Brand/>
     <button className="icon-button mobile-menu" aria-label="Toggle navigation" data-testid="button-menu" onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
     <nav className={`public-nav ${open ? 'nav-open' : ''}`}>
@@ -100,13 +100,14 @@ function PublicHeader({ ads = false }: { ads?: boolean }) {
       <Link href="/status" data-testid="link-status">Check a build</Link>
       <Link href="/create" className="nav-cta" data-testid="link-start">Start a build <ArrowRight size={15}/></Link>
     </nav>
-  </header>{ads&&<AdPlacementBlock placement="header"/>}</>;
+  </header></div>{ads&&<AdPlacementBlock placement="header"/>}</>;
 }
 function Footer({ ads = false }: { ads?: boolean }) {
   const cfg=useGetPublicConfig();
   const trackContact=useRecordContactClick();
   const contacts=cfg.data?.contacts||[];
-  return <>{ads&&<AdPlacementBlock placement="footer"/>}<footer className="footer shell"><Brand small/><span>Practical apps for the businesses behind the web.</span><div className="footer-contacts">{contacts.map((contact,index)=><a key={`${contact.category}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer" data-testid={`link-support-contact-${index}`}>{contact.labelName}<ExternalLink size={11}/></a>)}</div><span className="footer-right">Built for a good first launch.</span></footer></>;
+  const year=new Date().getFullYear();
+  return <>{ads&&<AdPlacementBlock placement="footer"/>}<footer className="site-footer" data-testid="footer-public"><div className="footer shell"><div className={`footer-main ${contacts.length?'':'footer-main-no-support'}`}><div className="footer-brand"><Brand small/><p>Practical apps for the businesses behind the web.</p></div><nav className="footer-nav" aria-label="Footer navigation"><span className="footer-label">Explore</span><Link href="/#how" data-testid="link-footer-how">How it works</Link><Link href="/create" data-testid="link-footer-start">Start a build</Link><Link href="/status" data-testid="link-footer-status">Check a build</Link></nav>{contacts.length>0&&<div className="footer-support"><span className="footer-label">Support</span><div className="footer-contacts">{contacts.map((contact,index)=><a key={`${contact.category}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-support-contact-${index}`}>{contact.labelName}<ExternalLink size={12}/></a>)}</div></div>}</div><div className="footer-bottom"><span>© {year} WebToApp Cloud</span><span className="footer-right">Built for a good first launch.</span></div></div></footer></>;
 }
 function PublicFrame({ children, ads = false }: { children: ReactNode; ads?: boolean }) {
   return <div className="public-page"><PublicHeader ads={ads}/>{children}<Footer ads={ads}/></div>;
@@ -295,11 +296,13 @@ function CreatePage() {
   const [name,setName] = useState(''); const [url,setUrl] = useState('');
   const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
   const [selected,setSelected] = useState<string[]>([buildContract.defaultLanguage]); const [previewUrl,setPreviewUrl] = useState('');
-  const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
+  const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
   const logoInputRef=useRef<HTMLInputElement>(null);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string}|null>(null); const [pinCopied,setPinCopied] = useState(false);
   const selectedTheme=themes.find((theme)=>theme.id===themeId)||themes[0];
+  const selectedLanguageNames=selected.map((code)=>languages.find(([languageCode])=>languageCode===code)?.[1]??code);
+  const defaultLanguageName=languages.find(([code])=>code===defaultLang)?.[1]??defaultLang;
   useEffect(() => { cap.mutate(); }, []);
   useEffect(() => () => { if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl); }, [logoPreviewUrl]);
   useEffect(() => {
@@ -317,6 +320,13 @@ function CreatePage() {
     const next = selected.includes(code) ? selected.filter(x => x !== code) : [...selected,code];
     if (next.length) {setSelected(next); if (!next.includes(defaultLang)) setDefaultLang(next[0]);}
   };
+  const prepareLogoPreview = async (file: File, ratio: LogoRatio) => {
+    const prepared=await prepareLogoForRatio(file,ratio);
+    if (prepared.size > 5 * 1024 * 1024) throw new Error('The prepared logo is too large. Choose a smaller image.');
+    setLogo('');
+    setPendingLogo(prepared);
+    setLogoPreviewUrl(URL.createObjectURL(prepared));
+  };
   const selectLogo = async (file?: File) => {
     if (!file) return;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) {
@@ -326,24 +336,38 @@ function CreatePage() {
     setLogoProcessing(true);
     setLogoUploadError('');
     try {
-      const prepared=await prepareLogoForRatio(file,logoRatio);
-      if (prepared.size > 5 * 1024 * 1024) throw new Error('The prepared logo is too large. Choose a smaller image.');
-      setLogo('');
-      setPendingLogo(prepared);
-      setLogoPreviewUrl(URL.createObjectURL(prepared));
+      await prepareLogoPreview(file,logoRatio);
+      setSourceLogoFile(file);
     } catch (err) {
       setLogoUploadError(errorMessage(err));
     } finally {
       setLogoProcessing(false);
     }
   };
-  const changeLogoRatio=(ratio:LogoRatio)=>{
+  const changeLogoRatio=async (ratio:LogoRatio)=>{
+    if (ratio===logoRatio) return;
+    const sourceFile=sourceLogoFile;
+    const previousRatio=logoRatio;
     setLogoRatio(ratio);
+    setLogoUploadError('');
+    if (!sourceFile) return;
+    setLogoProcessing(true);
+    try {
+      await prepareLogoPreview(sourceFile,ratio);
+    } catch (err) {
+      setLogoRatio(previousRatio);
+      setLogoUploadError(errorMessage(err));
+    } finally {
+      setLogoProcessing(false);
+    }
+  };
+  const removeLogo=()=>{
     setLogo('');
+    setSourceLogoFile(null);
     setPendingLogo(null);
     setLogoPreviewUrl('');
     setLogoUploadError('');
-    if(logoInputRef.current)logoInputRef.current.value='';
+    if (logoInputRef.current) logoInputRef.current.value='';
   };
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -386,8 +410,8 @@ function CreatePage() {
       </div>
       <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div></fieldset>
       <div className="field-grid mobile-stack">
-        <label><span className="label">Logo image ratio</span><select className="field" value={logoRatio} onChange={e=>changeLogoRatio(e.target.value as LogoRatio)} disabled={logoProcessing||logoUploadPending} data-testid="select-logo-ratio">{logoRatioOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="field-help">The image is fitted without cropping. Changing the ratio clears the current upload.</small></label>
-        <label><span className="label">App logo <span className="optional">Optional</span></span><span className="upload-wrap"><UploadCloud size={18}/><span>{logo ? `Logo ready · ${logoRatio}` : logoPreviewUrl ? `Logo selected · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span><input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" disabled={logoProcessing||logoUploadPending} onChange={e=>selectLogo(e.target.files?.[0])} data-testid="input-logo-file" aria-label="Upload app logo"/></span>{logoProcessing&&<small className="field-help">Preparing logo preview…</small>}{pendingLogo&&<small className="field-help">Logo uploads securely when you submit your request.</small>}{logoUploadError&&<small className="logo-upload-error" role="alert" data-testid="error-logo-upload">{logoUploadError}</small>}</label>
+        <label><span className="label">Logo image ratio</span><select className="field" value={logoRatio} onChange={e=>void changeLogoRatio(e.target.value as LogoRatio)} disabled={logoProcessing||logoUploadPending} data-testid="select-logo-ratio">{logoRatioOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="field-help">The selected image will be fitted to this ratio; you do not need to select it again.</small></label>
+        <div className="logo-field"><span className="label">App logo <span className="optional">Optional</span></span><span className={`upload-wrap ${logoPreviewUrl?'upload-wrap-selected':''}`}><UploadCloud size={18}/><span>{logo ? `Logo ready · ${logoRatio}` : logoPreviewUrl ? `Logo selected · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span><input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" disabled={logoProcessing||logoUploadPending} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void selectLogo(file);}} data-testid="input-logo-file" aria-label="Upload app logo"/></span>{logoPreviewUrl&&<div className="logo-actions"><button className="btn-quiet logo-action-button" type="button" onClick={()=>logoInputRef.current?.click()} disabled={logoProcessing||logoUploadPending} data-testid="button-change-logo">Change logo</button><button className="btn-quiet logo-action-button logo-action-remove" type="button" onClick={removeLogo} disabled={logoProcessing||logoUploadPending} data-testid="button-remove-logo">Remove</button></div>}{logoProcessing&&<small className="field-help">Preparing logo preview…</small>}{pendingLogo&&<small className="field-help">Logo uploads securely when you submit your request.</small>}{logoUploadError&&<small className="logo-upload-error" role="alert" data-testid="error-logo-upload">{logoUploadError}</small>}</div>
       </div>
       <div className="form-step-title form-step-languages"><span>02</span><div><b>Languages</b><small>Choose what your app should support</small></div></div>
       <div className="language-list">{languages.map(([code,label])=><label className={`language-choice ${selected.includes(code)?'selected':''}`} key={code} data-testid={`language-option-${code}`}><input type="checkbox" checked={selected.includes(code)} onChange={()=>toggleLanguage(code)}/><span className="check-square">{selected.includes(code)&&<Check size={12}/>}</span>{label}</label>)}</div>
@@ -397,7 +421,7 @@ function CreatePage() {
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
       <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||logoProcessing||logoUploadPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':'Request my app'} <ArrowRight size={17}/></button>
        <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. Queue and build times vary, and you can return with the PIN anytime.</p>
-      </form></div><aside className="create-preview-panel card-surface"><div className="create-preview-heading"><div className="eyebrow">LIVE WEBSITE PREVIEW</div><h2>Your site, in the app</h2><p data-testid="text-preview-theme-selection">{selectedTheme.name} theme · your website keeps its own design</p><p className="preview-explainer" data-testid="text-preview-explainer">The phone is a visual demo, not a built APK. If a site blocks embedding, use Open website below.</p></div><CreateAppPhonePreview appName={name} websiteUrl={previewUrl} themeId={themeId} logoPreviewUrl={logoPreviewUrl||null} logoRatio={logoRatio}/><AdPlacementBlock placement="sidebar"/></aside></div>
+      </form></div><aside className="create-preview-panel card-surface"><div className="create-preview-heading"><div className="eyebrow">LIVE APP PREVIEW</div><h2>Your app, in context</h2><p data-testid="text-preview-theme-selection">{selectedTheme.name} theme · your website keeps its own design</p><p className="preview-explainer" data-testid="text-preview-explainer">This stable mockup reflects your app name, theme, logo and language. It is not a built APK; Open website opens the real site separately.</p></div><CreateAppPhonePreview appName={name} websiteUrl={previewUrl} themeId={themeId} logoPreviewUrl={logoPreviewUrl||null} logoRatio={logoRatio} selectedLanguages={selectedLanguageNames} defaultLanguage={defaultLang} defaultLanguageName={defaultLanguageName}/><AdPlacementBlock placement="sidebar"/></aside></div>
   </main></PublicFrame>;
 }
 

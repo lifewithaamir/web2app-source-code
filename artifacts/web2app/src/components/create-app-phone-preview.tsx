@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import { themes, type ThemeId } from '../lib/themes';
 
 export interface CreateAppPhonePreviewProps {
@@ -7,6 +6,9 @@ export interface CreateAppPhonePreviewProps {
   themeId: ThemeId;
   logoPreviewUrl?: string | null;
   logoRatio?: number | string | null;
+  selectedLanguages: string[];
+  defaultLanguage: string;
+  defaultLanguageName: string;
 }
 
 function getSafeWebUrl(value: string): string | null {
@@ -57,31 +59,24 @@ export default function CreateAppPhonePreview({
   themeId,
   logoPreviewUrl,
   logoRatio,
+  selectedLanguages,
+  defaultLanguage,
+  defaultLanguageName,
 }: CreateAppPhonePreviewProps) {
   const theme = themes.find((item) => item.id === themeId) ?? themes[0];
   const safeUrl = getSafeWebUrl(websiteUrl);
-  const sameOrigin = safeUrl
-    ? new URL(safeUrl).origin === window.location.origin
-    : false;
   const displayName = appName.trim() || 'Your app name';
   const domain = getDomain(safeUrl);
   const isLightTheme = theme.id === 'minimal-clean';
-  const mutedText = isLightTheme ? '#6b7280' : 'rgba(255,255,255,.68)';
+  const isRtl = ['ar', 'ur'].includes(defaultLanguage.toLowerCase());
   const logoAspectRatio = getLogoAspectRatio(logoRatio);
   const logoRatioValue = Number(logoAspectRatio);
   const logoWidth = Math.min(48, 42 * logoRatioValue);
   const logoHeight = logoWidth / logoRatioValue;
 
-  const frameStyle: CSSProperties = {
-    width: '100%',
-    height: '100%',
-    border: 0,
-    background: theme.colors.bg,
-  };
-
   return (
     <section
-      aria-label="Illustrative website preview inside an Android phone"
+      aria-label="Interactive visual app preview inside an Android phone"
       data-testid="preview-android-phone"
       style={{
         display: 'grid',
@@ -193,33 +188,20 @@ export default function CreateAppPhonePreview({
           </div>
 
           <div style={{ position: 'relative', flex: 1, minHeight: 0, background: theme.colors.bg }}>
-            {safeUrl ? (
-              <iframe
-                src={safeUrl}
-                title={`${displayName} website preview`}
-                data-testid="iframe-website-preview"
-                sandbox={sameOrigin
-                  ? 'allow-scripts allow-forms'
-                  : 'allow-scripts allow-forms allow-same-origin'}
-                referrerPolicy="no-referrer"
-                loading="eager"
-                style={frameStyle}
-              />
-            ) : (
-              <div
-                data-testid="placeholder-website-preview"
-                style={{
-                  height: '100%',
-                  minHeight: 245,
-                  padding: '25px 17px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'stretch',
-                  gap: 15,
-                  color: '#243b4c',
-                  background: 'linear-gradient(155deg, #f1f4f2 0%, #e5eeec 100%)',
-                }}
-              >
+            <div
+              data-testid="preview-website-mockup"
+              style={{
+                height: '100%',
+                minHeight: 245,
+                padding: '25px 17px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'stretch',
+                gap: 15,
+                color: '#243b4c',
+                background: 'linear-gradient(155deg, #f1f4f2 0%, #e5eeec 100%)',
+              }}
+            >
                 <div
                   style={{
                     minHeight: 126,
@@ -235,6 +217,12 @@ export default function CreateAppPhonePreview({
                 >
                   <span style={{ fontSize: 8, fontWeight: 800, letterSpacing: '.14em', opacity: 0.72 }}>
                     YOUR WEBSITE
+                  </span>
+                  <span
+                    data-testid="text-preview-website-domain"
+                    style={{ fontSize: 9, fontWeight: 700, opacity: 0.7, overflowWrap: 'anywhere' }}
+                  >
+                    {domain || 'Website content preview'}
                   </span>
                   <strong
                     style={{
@@ -289,8 +277,7 @@ export default function CreateAppPhonePreview({
                 >
                   EXPLORE
                 </span>
-              </div>
-            )}
+            </div>
           </div>
 
           <div
@@ -326,6 +313,7 @@ export default function CreateAppPhonePreview({
           style={{
             width: logoWidth,
             height: logoHeight,
+            aspectRatio: logoAspectRatio,
             flex: 'none',
             display: 'grid',
             placeItems: 'center',
@@ -335,6 +323,8 @@ export default function CreateAppPhonePreview({
             color: theme.colors.accent,
             boxShadow: `inset 0 0 0 1px ${theme.colors.accent}26`,
           }}
+          data-testid="preview-logo-shape"
+          data-logo-ratio={logoRatio ?? '1:1'}
         >
           {logoPreviewUrl ? (
             <img
@@ -371,8 +361,11 @@ export default function CreateAppPhonePreview({
           >
             {displayName}
           </div>
-          <div style={{ marginTop: 3, color: '#7a8c93', fontSize: 9 }}>
-            Launcher & splash branding
+          <div
+            data-testid="text-preview-logo-ratio"
+            style={{ marginTop: 3, color: '#7a8c93', fontSize: 9 }}
+          >
+            {logoPreviewUrl ? `Logo preview · ${logoRatio ?? '1:1'}` : 'Launcher & splash branding'}
           </div>
         </div>
         <span
@@ -394,6 +387,63 @@ export default function CreateAppPhonePreview({
           <i style={{ width: 7, height: 7, borderRadius: '50%', background: theme.colors.accent }} />
           {theme.name}
         </span>
+      </div>
+
+      <div
+        data-testid="preview-language-settings"
+        style={{
+          width: 'min(100%, 310px)',
+          display: 'grid',
+          gap: 8,
+          padding: '11px 13px',
+          border: '1px solid #dce5e2',
+          borderRadius: 13,
+          background: '#fbfcf9',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span style={{ color: '#71838d', fontSize: 8, fontWeight: 800, letterSpacing: '.1em' }}>
+            APP LANGUAGES
+          </span>
+          <span
+            data-testid="text-preview-language-direction"
+            style={{
+              padding: '4px 7px',
+              borderRadius: 999,
+              color: theme.colors.accent,
+              background: `${theme.colors.accent}15`,
+              fontSize: 8,
+              fontWeight: 800,
+            }}
+          >
+            {isRtl ? 'RTL' : 'LTR'}
+          </span>
+        </div>
+        <div
+          data-testid="text-preview-default-language"
+          dir={isRtl ? 'rtl' : 'ltr'}
+          style={{ color: '#29465a', fontSize: 11, fontWeight: 800 }}
+        >
+          Default: {defaultLanguageName}
+        </div>
+        <div data-testid="text-preview-selected-languages" style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          {selectedLanguages.map((language) => (
+            <span
+              key={language}
+              style={{
+                padding: '4px 7px',
+                border: '1px solid #e0e8e5',
+                borderRadius: 7,
+                color: '#607785',
+                background: '#fff',
+                fontSize: 8,
+                fontWeight: 700,
+              }}
+            >
+              {language}
+            </span>
+          ))}
+        </div>
       </div>
 
       <div
@@ -446,7 +496,7 @@ export default function CreateAppPhonePreview({
             lineHeight: 1.55,
           }}
         >
-          Visual demo only—not a built APK. Your selected theme styles the app shell, not your website. Some sites block embedded previews; use “Open website” to view them.
+          Stable visual mockup, not a built APK. It shows your selected branding and languages; “Open website” opens your real site separately.
         </p>
       </div>
     </section>
