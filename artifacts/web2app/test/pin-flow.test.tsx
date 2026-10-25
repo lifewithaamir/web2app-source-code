@@ -18,12 +18,14 @@ const mocks = vi.hoisted(() => ({
     paymentMethods: [],
     contacts: [],
   },
+  configError: false,
   captcha: { id: 'mock-captcha', imageDataUrl: 'data:image/png;base64,AA==' },
   currentStatus: null as unknown,
   nextStatus: null as unknown,
   createRequest: vi.fn(),
   accessRequest: vi.fn(),
   downloadRequest: vi.fn(),
+  uploadUrlRequest: vi.fn(),
   clipboardWrite: vi.fn(),
 }));
 
@@ -33,9 +35,9 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
   return {
     ...actual,
     useGetPublicConfig: vi.fn(() => ({
-      data: mocks.config,
+      data: mocks.configError ? undefined : mocks.config,
       isLoading: false,
-      isError: false,
+      isError: mocks.configError,
       refetch: vi.fn(),
     })),
     useCreateCaptcha: vi.fn(() => ({
@@ -43,7 +45,7 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isPending: false,
       mutate: vi.fn(),
     })),
-    useRequestUploadUrl: vi.fn(() => ({ mutateAsync: vi.fn() })),
+    useRequestUploadUrl: vi.fn(() => ({ mutateAsync: mocks.uploadUrlRequest })),
     useRecordContactClick: vi.fn(() => ({ mutate: vi.fn() })),
     useCreateAppRequest: vi.fn(() => ({
       isPending: false,
@@ -94,6 +96,7 @@ const readyUnlockedBuild = {
 };
 
 let restoreClipboard: (() => void) | undefined;
+let restoreObjectUrlMethods: (() => void) | undefined;
 
 function stubClipboardWriteText() {
   const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -115,11 +118,13 @@ function goTo(path: string) {
 }
 
 beforeEach(() => {
+  mocks.configError = false;
   mocks.currentStatus = null;
   mocks.nextStatus = null;
   mocks.createRequest.mockClear();
   mocks.accessRequest.mockClear();
   mocks.downloadRequest.mockClear();
+  mocks.uploadUrlRequest.mockReset();
   mocks.clipboardWrite.mockResolvedValue(undefined);
   goTo('/create');
 });
@@ -129,10 +134,97 @@ afterEach(() => {
   vi.useRealTimers();
   restoreClipboard?.();
   restoreClipboard = undefined;
+  restoreObjectUrlMethods?.();
+  restoreObjectUrlMethods = undefined;
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('customer PIN return flow', () => {
+  it('previews a selected logo immediately and uploads it with the CAPTCHA on submit', async () => {
+    const user = userEvent.setup();
+    const createObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const revokeObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:logo-preview'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    restoreObjectUrlMethods = () => {
+      if (createObjectUrlDescriptor) {
+        Object.defineProperty(URL, 'createObjectURL', createObjectUrlDescriptor);
+      } else {
+        Reflect.deleteProperty(URL, 'createObjectURL');
+      }
+      if (revokeObjectUrlDescriptor) {
+        Object.defineProperty(URL, 'revokeObjectURL', revokeObjectUrlDescriptor);
+      } else {
+        Reflect.deleteProperty(URL, 'revokeObjectURL');
+      }
+    };
+    vi.stubGlobal('Image', class {
+      naturalWidth = 640;
+      naturalHeight = 480;
+      onload: (() => void) | null = null;
+      set src(_value: string) {
+        this.onload?.();
+      }
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(new Blob(['prepared logo'], { type: 'image/webp' }));
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+    mocks.uploadUrlRequest.mockResolvedValue({
+      uploadUrl: 'https://storage.example/upload',
+      objectKey: '/objects/northside-logo.webp',
+      publicUrl: 'https://storage.example/northside-logo.webp',
+    });
+
+    render(<App />);
+    await user.upload(
+      screen.getByTestId('input-logo-file'),
+      new File(['source image'], 'northside.png', { type: 'image/png' }),
+    );
+    await screen.findByText('Logo selected · 1:1');
+    expect(mocks.uploadUrlRequest).not.toHaveBeenCalled();
+
+    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    await waitFor(() => {
+      expect(mocks.uploadUrlRequest).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          captchaId: 'mock-captcha',
+          captchaAnswer: '1234',
+          contentType: 'image/webp',
+          purpose: 'app_logo',
+        }),
+      });
+    });
+    expect(mocks.createRequest).toHaveBeenCalledWith({
+      data: expect.objectContaining({ logoObjectKey: '/objects/northside-logo.webp' }),
+    });
+  });
+
+  it('removes the fee disclosure and lets the request proceed if public configuration is unavailable', () => {
+    mocks.configError = true;
+    render(<App />);
+
+    expect(screen.queryByTestId('notice-fee-disclosure')).toBeNull();
+    expect(screen.queryByText(/Loading current fee details/)).toBeNull();
+    expect(screen.queryByText(/Could not load current pricing/)).toBeNull();
+    expect(screen.getByTestId('button-submit-app').hasAttribute('disabled')).toBe(false);
+  });
+
   it('updates the live website preview from the typed URL and reflects the selected theme', async () => {
     vi.useFakeTimers();
     render(<App />);

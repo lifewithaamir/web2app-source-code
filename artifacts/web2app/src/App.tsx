@@ -295,7 +295,8 @@ function CreatePage() {
   const [name,setName] = useState(''); const [url,setUrl] = useState('');
   const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
   const [selected,setSelected] = useState<string[]>([buildContract.defaultLanguage]); const [previewUrl,setPreviewUrl] = useState('');
-  const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
+  const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
+  const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
   const logoInputRef=useRef<HTMLInputElement>(null);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string}|null>(null); const [pinCopied,setPinCopied] = useState(false);
   const selectedTheme=themes.find((theme)=>theme.id===themeId)||themes[0];
@@ -316,32 +317,58 @@ function CreatePage() {
     const next = selected.includes(code) ? selected.filter(x => x !== code) : [...selected,code];
     if (next.length) {setSelected(next); if (!next.includes(defaultLang)) setDefaultLang(next[0]);}
   };
-  const uploadLogo = async (file?: File) => {
-    if (!file || !challenge) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) { alert('Choose a PNG, JPG or WebP image under 5 MB.'); return; }
+  const selectLogo = async (file?: File) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) {
+      setLogoUploadError('Choose a PNG, JPG or WebP image under 5 MB.');
+      return;
+    }
+    setLogoProcessing(true);
+    setLogoUploadError('');
     try {
-      setLogo(''); setLogoPreviewUrl('');
       const prepared=await prepareLogoForRatio(file,logoRatio);
       if (prepared.size > 5 * 1024 * 1024) throw new Error('The prepared logo is too large. Choose a smaller image.');
-      const contentType=prepared.type==='image/webp'?'image/webp':'image/png';
-      const signed = await upload.mutateAsync({data:{captchaId:challenge.id,captchaAnswer,fileName:prepared.name,contentType,sizeBytes:prepared.size,purpose:'app_logo'}});
-      const result = await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':contentType},body:prepared});
-      if (!result.ok) throw new Error('The image could not be uploaded. Please try again.');
-      setLogo(signed.objectKey);
+      setLogo('');
+      setPendingLogo(prepared);
       setLogoPreviewUrl(URL.createObjectURL(prepared));
-    } catch (err) { alert(errorMessage(err)); }
+    } catch (err) {
+      setLogoUploadError(errorMessage(err));
+    } finally {
+      setLogoProcessing(false);
+    }
   };
   const changeLogoRatio=(ratio:LogoRatio)=>{
     setLogoRatio(ratio);
     setLogo('');
+    setPendingLogo(null);
     setLogoPreviewUrl('');
+    setLogoUploadError('');
     if(logoInputRef.current)logoInputRef.current.value='';
   };
-  const onSubmit = (event: FormEvent) => {
+  const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!challenge) return;
+    if (!challenge || logoProcessing || logoUploadPending) return;
+    let logoObjectKey=logo||null;
+    if (pendingLogo && !logoObjectKey) {
+      setLogoUploadPending(true);
+      setLogoUploadError('');
+      try {
+        const contentType=pendingLogo.type==='image/webp'?'image/webp':'image/png';
+        const signed = await upload.mutateAsync({data:{captchaId:challenge.id,captchaAnswer,fileName:pendingLogo.name,contentType,sizeBytes:pendingLogo.size,purpose:'app_logo'}});
+        const result = await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':contentType},body:pendingLogo});
+        if (!result.ok) throw new Error('The image could not be uploaded. Please try again.');
+        logoObjectKey=signed.objectKey;
+        setLogo(signed.objectKey);
+        setPendingLogo(null);
+      } catch (err) {
+        setLogoUploadError(errorMessage(err));
+        return;
+      } finally {
+        setLogoUploadPending(false);
+      }
+    }
     const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey:logo||null,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
+    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
     submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt,createdAt:new Date().toISOString()})});
   };
   if (complete) {
@@ -359,18 +386,16 @@ function CreatePage() {
       </div>
       <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div></fieldset>
       <div className="field-grid mobile-stack">
-        <label><span className="label">Logo image ratio</span><select className="field" value={logoRatio} onChange={e=>changeLogoRatio(e.target.value as LogoRatio)} data-testid="select-logo-ratio">{logoRatioOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="field-help">The image is fitted without cropping. Changing the ratio clears the current upload.</small></label>
-        <label><span className="label">App logo <span className="optional">Optional</span></span><span className="upload-wrap"><UploadCloud size={18}/><span>{logo ? `Logo ready · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span><input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadLogo(e.target.files?.[0])} data-testid="input-logo-file" aria-label="Upload app logo"/></span></label>
+        <label><span className="label">Logo image ratio</span><select className="field" value={logoRatio} onChange={e=>changeLogoRatio(e.target.value as LogoRatio)} disabled={logoProcessing||logoUploadPending} data-testid="select-logo-ratio">{logoRatioOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="field-help">The image is fitted without cropping. Changing the ratio clears the current upload.</small></label>
+        <label><span className="label">App logo <span className="optional">Optional</span></span><span className="upload-wrap"><UploadCloud size={18}/><span>{logo ? `Logo ready · ${logoRatio}` : logoPreviewUrl ? `Logo selected · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span><input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" disabled={logoProcessing||logoUploadPending} onChange={e=>selectLogo(e.target.files?.[0])} data-testid="input-logo-file" aria-label="Upload app logo"/></span>{logoProcessing&&<small className="field-help">Preparing logo preview…</small>}{pendingLogo&&<small className="field-help">Logo uploads securely when you submit your request.</small>}{logoUploadError&&<small className="logo-upload-error" role="alert" data-testid="error-logo-upload">{logoUploadError}</small>}</label>
       </div>
       <div className="form-step-title form-step-languages"><span>02</span><div><b>Languages</b><small>Choose what your app should support</small></div></div>
       <div className="language-list">{languages.map(([code,label])=><label className={`language-choice ${selected.includes(code)?'selected':''}`} key={code} data-testid={`language-option-${code}`}><input type="checkbox" checked={selected.includes(code)} onChange={()=>toggleLanguage(code)}/><span className="check-square">{selected.includes(code)&&<Check size={12}/>}</span>{label}</label>)}</div>
       <label className="default-language"><span className="label">Choose your app default language</span><select className="field" value={defaultLang} onChange={e=>setDefaultLang(e.target.value)} data-testid="select-default-language">{languages.filter(([code])=>selected.includes(code)).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select></label>
       <div className="form-step-title form-step-languages"><span>03</span><div><b>One last check</b><small>Help us keep automated requests out</small></div></div>
-      <div className="captcha-area"><Captcha image={challenge?.imageDataUrl} onRefresh={refresh} disabled={cap.isPending}/><label className="captcha-input"><span className="label">Enter the 4 characters shown</span><input className="field font-mono" value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" maxLength={4} required data-testid="input-captcha-answer" placeholder="0000"/></label></div>
+      <div className="captcha-area"><Captcha image={challenge?.imageDataUrl} onRefresh={refresh} disabled={cap.isPending}/><label className="captcha-input"><span className="label">Enter the 4 characters shown</span><input className="field font-mono" value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" minLength={4} maxLength={4} pattern="[0-9]{4}" title="Enter the four digits shown" required data-testid="input-captcha-answer" placeholder="0000"/></label></div>
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
-      <div className="fee-disclosure" data-testid="notice-fee-disclosure"><ShieldCheck size={18}/><div><b>Clear pricing, before you submit.</b><p>{cfg.isLoading ? 'Loading current fee details…' : cfg.isError ? 'Current pricing must load before you can submit your request.' : cfg.data!.downloadFeeUsd > 0 ? `A mandatory one-time $${cfg.data!.downloadFeeUsd.toFixed(2)} download and handling fee applies when the app is ready. You are not charged by submitting this request.` : 'There is no mandatory download or handling fee for this request.'}</p></div></div>
-      {cfg.isError&&<LoadError retry={()=>cfg.refetch()} message="Could not load current pricing. Please retry before submitting."/>}
-      <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||!challenge||!cfg.data} data-testid="button-submit-app">{submit.isPending?'Sending your request…':'Request my app'} <ArrowRight size={17}/></button>
+      <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||logoProcessing||logoUploadPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':'Request my app'} <ArrowRight size={17}/></button>
        <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. Queue and build times vary, and you can return with the PIN anytime.</p>
       </form></div><aside className="create-preview-panel card-surface"><div className="create-preview-heading"><div className="eyebrow">LIVE WEBSITE PREVIEW</div><h2>Your site, in the app</h2><p data-testid="text-preview-theme-selection">{selectedTheme.name} theme · your website keeps its own design</p><p className="preview-explainer" data-testid="text-preview-explainer">The phone is a visual demo, not a built APK. If a site blocks embedding, use Open website below.</p></div><CreateAppPhonePreview appName={name} websiteUrl={previewUrl} themeId={themeId} logoPreviewUrl={logoPreviewUrl||null} logoRatio={logoRatio}/><AdPlacementBlock placement="sidebar"/></aside></div>
   </main></PublicFrame>;

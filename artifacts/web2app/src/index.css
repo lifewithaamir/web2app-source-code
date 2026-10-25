@@ -440,10 +440,7 @@ body {
 .captcha-refresh { width:38px;height:38px;display:grid;place-items:center;background:#ecf4f5;border:1px solid #d5e4e5;border-radius:10px;color:#4181a5; }
 .captcha-refresh:disabled { opacity:.5; }
 .captcha-input { display:block; }
-.fee-disclosure { background:#fff7e8;border:1px solid #f1d49b;border-radius:12px;padding:14px;display:flex;gap:12px;color:#8a641e; }
-.fee-disclosure>svg { flex:none;margin-top:1px; }
-.fee-disclosure b { font-size:12px; }
-.fee-disclosure p { margin:4px 0 0;font-size:11px;line-height:1.6; }
+.logo-upload-error { display:block;margin-top:6px;color:#a44236;font-size:12px;line-height:1.45; }
 .submit-wide { width:100%;min-height:48px; }
 .form-footnote { margin:-10px 0 0;text-align:center;color:#85929d;font-size:10px;display:flex;justify-content:center;align-items:center;gap:6px; }
 .inline-retry { color:#245f86;text-decoration:underline;font-weight:800;display:inline-flex;align-items:center;gap:4px;margin-left:7px; }
