@@ -2,3 +2,4 @@
 - [Pino test bundles](pino-test-bundles.md) — esbuild's Pino plugin adds worker entrypoints; keep generated output names distinct in test bundles.
 - [Build ETA calibration](build-eta-calibration.md) — keep the customer-facing GitHub Actions duration approximate and configurable; calibrate against customer-triggered runs when available.
 - [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.
+- [Product and APK preview scope](product-preview-scope.md) — the customer-facing product is one website; its phone mockup is illustrative, while Expo source builds the actual APK.
