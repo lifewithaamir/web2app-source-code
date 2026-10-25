@@ -492,6 +492,14 @@ paths:
           schema:
             $ref: "#/components/schemas/BuildStatus"
         - in: query
+          name: pin
+          description: Find the exact six-digit app request PIN across all pages.
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 6
+            pattern: "^[0-9]{6}$"
+        - in: query
           name: page
           schema:
             type: number

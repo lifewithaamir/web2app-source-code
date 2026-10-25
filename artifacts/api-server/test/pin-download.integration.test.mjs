@@ -424,6 +424,65 @@ async function runExpiredRequestPath() {
   await pool.query("DELETE FROM web2app_app_requests WHERE pin = $1", [created.pin]);
 }
 
+async function runAdminAppsSearchPath(ip) {
+  async function insertFixture(secondsAgo) {
+    let pin;
+    while (!pin) {
+      const candidate = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
+      const existing = await pool.query(
+        "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+        [candidate],
+      );
+      if (!existing.rowCount) pin = candidate;
+    }
+    await pool.query(
+      `INSERT INTO web2app_app_requests
+        (pin, app_name, website_url, theme_color, selected_languages, default_language, created_at, expires_at)
+       VALUES ($1, $2, 'https://example.org', '#123456', '["en"]'::jsonb, 'en',
+               NOW() - ($3::int * INTERVAL '1 second'), NOW() + INTERVAL '73 hours')`,
+      [pin, `Admin search fixture ${pin}`, secondsAgo],
+    );
+    pins.push(pin);
+    return pin;
+  }
+
+  const pinOnNextPage = await insertFixture(60);
+  for (let secondsAgo = 10; secondsAgo >= 1; secondsAgo -= 1) {
+    await insertFixture(secondsAgo);
+  }
+
+  const pageOne = await requestJson("/api/admin/apps?page=1&pageSize=10", {
+    ip,
+    cookie: adminCookie,
+  });
+  assert.equal(pageOne.response.status, 200);
+  assert.equal(pageOne.data.items.length, 10);
+  assert.ok(
+    !pageOne.data.items.some((app) => app.pin === pinOnNextPage),
+    "the older fixture should fall beyond the first page",
+  );
+  assert.ok(
+    pageOne.data.items.every(
+      (app, index, items) =>
+        index === 0 ||
+        Date.parse(items[index - 1].createdAt) >= Date.parse(app.createdAt),
+    ),
+    "admin app requests should be sorted newest first",
+  );
+
+  const searched = await requestJson(
+    `/api/admin/apps?page=1&pageSize=10&pin=${pinOnNextPage}`,
+    { ip, cookie: adminCookie },
+  );
+  assert.equal(searched.response.status, 200);
+  assert.equal(searched.data.total, 1);
+  assert.deepEqual(
+    searched.data.items.map((app) => app.pin),
+    [pinOnNextPage],
+    "PIN search should find the request even when it is beyond the unfiltered first page",
+  );
+}
+
 async function runFailedBuildPath() {
   const ip = `198.51.100.${nextIp++}`;
   clientIps.push(ip);
@@ -623,7 +682,8 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
   try {
     await runLogoUploadPath("local");
     const s3LogoObjectKey = await runLogoUploadPath("s3");
-    await runStorageHappyPath("local");
+    const localBuild = await runStorageHappyPath("local");
+    await runAdminAppsSearchPath(localBuild.ip);
     const s3Build = await runStorageHappyPath("s3");
     await runExpiredRequestPath();
     await runFailedBuildPath();

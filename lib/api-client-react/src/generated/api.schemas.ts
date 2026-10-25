@@ -394,6 +394,13 @@ export type FailBuildBody = {
 export type ListAdminAppsParams = {
 status?: BuildStatus;
 /**
+ * Find the exact six-digit app request PIN across all pages.
+ * @minLength 6
+ * @maxLength 6
+ * @pattern ^[0-9]{6}$
+ */
+pin?: string;
+/**
  * @minimum 1
  */
 page?: number;

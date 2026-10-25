@@ -664,8 +664,16 @@ body {
 .dashboard-skeleton { display:grid;grid-template-columns:repeat(4,1fr);gap:12px; }
 .dashboard-skeleton i,.table-skeleton i,.settings-skeleton i,.skeleton-bar,.skeleton-grid i { display:block;border-radius:14px;background:linear-gradient(100deg,#e9ece7 30%,#f6f5f0 50%,#e9ece7 70%);background-size:220%;animation:sheen 1.2s infinite; }
 .dashboard-skeleton i { height:125px; }
-.table-toolbar { display:flex;align-items:center;justify-content:space-between;margin-bottom:12px; }
+.table-toolbar { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px; }
 .table-count { color:#667b86;font-size:11px;font-weight:800; }
+.table-toolbar-controls { display:flex;align-items:center;gap:9px;margin-left:auto; }
+.pin-search-form { display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 6px 4px 10px;background:#fff;border:1px solid #dce4e1;border-radius:9px;color:#7190a1; }
+.pin-search-form>svg { flex:none; }
+.pin-search-form input { width:150px;min-width:0;border:0;outline:0;background:transparent;color:#354c60;font-size:10px; }
+.pin-search-form input::placeholder { color:#9aa7aa; }
+.pin-search-form button { padding:7px 9px;border-radius:7px;background:#e8f1f4;color:#397a9e;font-size:10px;font-weight:800; }
+.pin-search-form button:disabled { opacity:.45;cursor:not-allowed; }
+.pin-search-form .pin-search-clear { background:transparent;color:#84949a; }
 .filter-select { display:flex;align-items:center;gap:8px;color:#7190a1;background:#fff;border:1px solid #dce4e1;border-radius:9px;padding:8px 10px; }
 .filter-select select { border:0;outline:0;background:transparent;color:#536e80;font-size:10px;font-weight:700; }
 .table-card { overflow:hidden; }
@@ -747,6 +755,11 @@ td>small { display:block;margin-top:4px; }
 .not-found-card>p { max-width:320px;margin:0 auto 22px;color:#728392;font-size:12px;line-height:1.7; }
 .not-found-card .btn-primary { margin:0 auto; }
 @media (max-width: 700px) {
+  .table-toolbar { align-items:stretch;flex-direction:column; }
+  .table-toolbar-controls { width:100%;margin-left:0; }
+  .pin-search-form { flex:1; }
+  .pin-search-form input { flex:1;width:auto; }
+  .filter-select { flex:none; }
   .shell { padding-left:18px; padding-right:18px; }
   .mobile-stack { grid-template-columns:1fr !important; }
   .mobile-hide { display:none !important; }

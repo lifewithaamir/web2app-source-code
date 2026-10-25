@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   captcha: { id: 'mock-captcha', imageDataUrl: 'data:image/png;base64,AA==' },
   currentStatus: null as unknown,
   nextStatus: null as unknown,
+  adminAuthenticated: false,
+  adminAppsQueryArgs: [] as unknown[],
+  adminAppsResult: { items: [], page: 1, pageSize: 10, total: 11 } as unknown,
   createRequest: vi.fn(),
   accessRequest: vi.fn(),
   adminLogin: vi.fn(),
@@ -42,11 +45,15 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       refetch: vi.fn(),
     })),
     useGetAdminSession: vi.fn(() => ({
-      data: { authenticated: false, username: null },
+      data: { authenticated: mocks.adminAuthenticated, username: mocks.adminAuthenticated ? 'admin' : null },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
     })),
+    useListAdminApps: vi.fn((params: unknown) => {
+      mocks.adminAppsQueryArgs.push(params);
+      return { data: mocks.adminAppsResult, isLoading: false, isError: false, refetch: vi.fn() };
+    }),
     useAdminLogin: vi.fn(() => ({
       isPending: false,
       isError: false,
@@ -177,6 +184,8 @@ beforeEach(() => {
   mocks.config.activeAds = [];
   mocks.currentStatus = null;
   mocks.nextStatus = null;
+  mocks.adminAuthenticated = false;
+  mocks.adminAppsQueryArgs.length = 0;
   mocks.createRequest.mockClear();
   mocks.accessRequest.mockClear();
   mocks.adminLogin.mockReset();
@@ -579,5 +588,27 @@ describe('customer PIN return flow', () => {
     goTo('/admin');
     render(<App />);
     expect(await screen.findByTestId('page-not-found')).toBeTruthy();
+  });
+
+  it('searches app requests by PIN and resets pagination before querying', async () => {
+    mocks.adminAuthenticated = true;
+    goTo('/admin/apps');
+    render(<App />);
+
+    const search = await screen.findByTestId('input-search-app-pin');
+    fireEvent.click(screen.getByTestId('button-page-next'));
+    await waitFor(() => {
+      expect(mocks.adminAppsQueryArgs.at(-1)).toMatchObject({ page: 2, pageSize: 10 });
+    });
+
+    fireEvent.change(search, { target: { value: '314206' } });
+    fireEvent.click(screen.getByTestId('button-search-app-pin'));
+    await waitFor(() => {
+      expect(mocks.adminAppsQueryArgs.at(-1)).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        pin: '314206',
+      });
+    });
   });
 });

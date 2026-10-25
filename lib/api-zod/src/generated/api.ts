@@ -465,6 +465,11 @@ export const DeleteAdminAdUnitResponse = zod.object({
 /**
  * @summary List app build requests
  */
+export const listAdminAppsQueryPinMin = 6;
+export const listAdminAppsQueryPinMax = 6;
+
+
+export const listAdminAppsQueryPinRegExp = new RegExp('^[0-9]{6}$');
 export const listAdminAppsQueryPageDefault = 1;
 
 export const listAdminAppsQueryPageSizeDefault = 20;
@@ -474,6 +479,7 @@ export const listAdminAppsQueryPageSizeMax = 100;
 
 export const ListAdminAppsQueryParams = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed']).optional(),
+  "pin": zod.coerce.string().min(listAdminAppsQueryPinMin).max(listAdminAppsQueryPinMax).regex(listAdminAppsQueryPinRegExp).optional().describe('Find the exact six-digit app request PIN across all pages.'),
   "page": zod.coerce.number().min(1).default(listAdminAppsQueryPageDefault),
   "pageSize": zod.coerce.number().min(1).max(listAdminAppsQueryPageSizeMax).default(listAdminAppsQueryPageSizeDefault)
 })

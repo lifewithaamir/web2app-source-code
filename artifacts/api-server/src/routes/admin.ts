@@ -169,9 +169,10 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
   const params = ListAdminAppsQueryParams.parse(req.query);
   const page = Math.max(1, Math.floor(params.page ?? 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize ?? 20)));
-  const filters = params.status
-    ? eq(appRequestsTable.status, params.status)
-    : undefined;
+  const filters = and(
+    params.status ? eq(appRequestsTable.status, params.status) : undefined,
+    params.pin ? eq(appRequestsTable.pin, params.pin) : undefined,
+  );
   const [rows, totalRows] = await Promise.all([
     db
       .select({
@@ -185,7 +186,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
       })
       .from(appRequestsTable)
       .where(filters)
-      .orderBy(desc(appRequestsTable.createdAt))
+      .orderBy(desc(appRequestsTable.createdAt), desc(appRequestsTable.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db.select({ value: count() }).from(appRequestsTable).where(filters),
