@@ -1,0 +1,451 @@
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { createServer as createHttpServer } from "node:http";
+import { createRequire } from "node:module";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { after, test } from "node:test";
+import { build } from "esbuild";
+import esbuildPluginPino from "esbuild-plugin-pino";
+
+globalThis.require = createRequire(import.meta.url);
+
+const requireDbDependency = createRequire(
+  new URL("../../../lib/db/package.json", import.meta.url),
+);
+const { Pool } = requireDbDependency("pg");
+const APK_MIME = "application/vnd.android.package-archive";
+const APK_BYTES = Buffer.from([
+  0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00,
+]);
+const TEST_SECRET = "integration-test-session-secret-long-enough";
+const ADMIN_USERNAME = `integration-${randomUUID()}`;
+const ADMIN_PASSWORD = "integration-test-password-only";
+const tempDirectory = await mkdtemp(path.join(os.tmpdir(), "web2app-pin-test-"));
+const s3Objects = new Map();
+const pins = [];
+const captchaIds = [];
+const objectKeys = new Set();
+const rateLimitKeys = new Set();
+const clientIps = [];
+let adminUsername;
+let server;
+let s3Server;
+let pool;
+let apiOrigin;
+let s3Origin;
+let adminCookie;
+let nextIp = 10;
+let originalFetch;
+
+process.env.SESSION_SECRET = TEST_SECRET;
+process.env.PUBLIC_BASE_URL = "http://127.0.0.1";
+process.env.GITHUB_TOKEN = "integration-test-token";
+process.env.GITHUB_REPOSITORY = "test-owner/test-repository";
+process.env.ADMIN_USERNAME = ADMIN_USERNAME;
+process.env.ADMIN_PASSWORD = ADMIN_PASSWORD;
+process.env.TRUST_PROXY = "true";
+process.env.COOKIE_SECURE = "false";
+process.env.FILE_STORAGE_LOCAL_DIR = tempDirectory;
+
+function keyedDigest(value) {
+  return createHmac("sha256", TEST_SECRET).update(value).digest("hex");
+}
+
+function trackRateLimitKeys(ip) {
+  for (const prefix of ["captcha", "app-create", "app-access", "admin-login"]) {
+    rateLimitKeys.add(keyedDigest(`${prefix}:${ip}`));
+  }
+}
+
+function makeHeaders(ip, cookie) {
+  const headers = { "x-forwarded-for": ip };
+  if (cookie) headers.cookie = cookie;
+  return headers;
+}
+
+async function requestJson(pathname, { method = "GET", body, ip, cookie } = {}) {
+  const response = await fetch(new URL(pathname, apiOrigin), {
+    method,
+    headers: {
+      ...makeHeaders(ip, cookie),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = await response.json();
+  return { response, data };
+}
+
+async function captcha(ip) {
+  const { response, data } = await requestJson("/api/security/captcha", {
+    method: "POST",
+    body: {},
+    ip,
+  });
+  assert.equal(response.status, 201, "CAPTCHA endpoint should create a challenge");
+  captchaIds.push(data.id);
+  const svg = Buffer.from(data.imageDataUrl.split(",")[1], "base64").toString();
+  const answer = svg.match(/<text[^>]*>(\d{4})<\/text>/)?.[1];
+  assert.ok(answer, "test should recover the challenge answer from its SVG");
+  return { id: data.id, answer };
+}
+
+async function createAppRequest(ip, appName) {
+  const challenge = await captcha(ip);
+  const requestBody = {
+    appName,
+    websiteUrl: "https://example.org",
+    themeColor: "#123456",
+    selectedLanguages: ["en"],
+    defaultLanguage: "en",
+    captchaId: challenge.id,
+    captchaAnswer: challenge.answer,
+  };
+
+  const rejected = await requestJson("/api/apps", {
+    method: "POST",
+    body: {
+      ...requestBody,
+      captchaAnswer: challenge.answer === "0000" ? "0001" : "0000",
+    },
+    ip,
+  });
+  assert.equal(rejected.response.status, 400);
+  assert.match(rejected.data.message, /verification code/i);
+
+  const created = await requestJson("/api/apps", {
+    method: "POST",
+    body: requestBody,
+    ip,
+  });
+  assert.equal(created.response.status, 201, "valid CAPTCHA should create an app request");
+  assert.equal(created.data.status, "building");
+  pins.push(created.data.pin);
+  const stored = await pool.query(
+    "SELECT build_upload_object_key FROM web2app_app_requests WHERE pin = $1",
+    [created.data.pin],
+  );
+  assert.ok(stored.rows[0]?.build_upload_object_key, "new requests should reserve an APK object key");
+  objectKeys.add(stored.rows[0].build_upload_object_key);
+
+  const dispatch = globalThis.__capturedDispatches?.at(-1);
+  assert.ok(dispatch, "app creation should dispatch a GitHub repository event");
+  assert.equal(dispatch.event_type, "web2app_build");
+  assert.equal(dispatch.client_payload.pin, created.data.pin);
+  assert.ok(dispatch.client_payload.artifactUploadUrl);
+  assert.ok(dispatch.client_payload.completeUrl);
+  assert.ok(dispatch.client_payload.failedUrl);
+  return { ...created.data, payload: dispatch.client_payload };
+}
+
+function callbackPath(callbackUrl) {
+  const url = new URL(callbackUrl);
+  return `${url.pathname}${url.search}`;
+}
+
+async function accessPin(ip, pin) {
+  const challenge = await captcha(ip);
+  return requestJson("/api/apps/access", {
+    method: "POST",
+    body: { pin, captchaId: challenge.id, captchaAnswer: challenge.answer },
+    ip,
+  });
+}
+
+async function runStorageHappyPath(driver) {
+  process.env.FILE_STORAGE_DRIVER = driver;
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  const created = await createAppRequest(ip, `Integration ${driver}`);
+
+  const wrongPin = created.pin === "000000" ? "000001" : "000000";
+  const invalidAccess = await accessPin(ip, wrongPin);
+  assert.equal(invalidAccess.response.status, 401);
+  assert.equal(invalidAccess.data.message, "The PIN or verification code is invalid.");
+
+  const uploadUrl = new URL(created.payload.artifactUploadUrl);
+  let uploadResponse;
+  if (driver === "local") {
+    uploadResponse = await fetch(new URL(`${uploadUrl.pathname}${uploadUrl.search}`, apiOrigin), {
+      method: "PUT",
+      headers: { "content-type": APK_MIME, "x-forwarded-for": ip },
+      body: APK_BYTES,
+    });
+  } else {
+    assert.ok(uploadUrl.searchParams.has("X-Amz-Signature"), "S3 upload should use a signed URL");
+    uploadResponse = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": APK_MIME },
+      body: APK_BYTES,
+    });
+  }
+  assert.equal(uploadResponse.status, 200, `${driver} APK upload should succeed`);
+
+  const completed = await requestJson(callbackPath(created.payload.completeUrl), {
+    method: "POST",
+    ip,
+  });
+  assert.equal(completed.response.status, 200);
+  assert.deepEqual(completed.data, { success: true });
+
+  const pinAccess = await accessPin(ip, created.pin);
+  assert.equal(pinAccess.response.status, 200);
+  assert.equal(pinAccess.data.status, "ready");
+  assert.equal(pinAccess.data.isUnlocked, false);
+  const appCookie = pinAccess.response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("web2app_app_session="))
+    ?.split(";")[0];
+  assert.ok(appCookie, "PIN access should create an app session cookie");
+
+  const lockedDownload = await fetch(new URL("/api/apps/current/download", apiOrigin), {
+    headers: { cookie: appCookie, "x-forwarded-for": ip },
+  });
+  assert.equal(lockedDownload.status, 403, "ready builds must remain locked until admin unlock");
+
+  if (!adminCookie) {
+    const login = await requestJson("/api/admin/login", {
+      method: "POST",
+      ip,
+      body: { username: ADMIN_USERNAME, password: ADMIN_PASSWORD },
+    });
+    assert.equal(login.response.status, 200);
+    adminCookie = login.response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("web2app_admin_session="))
+      ?.split(";")[0];
+    assert.ok(adminCookie, "admin login should create an admin session");
+  }
+
+  const unlocked = await requestJson(`/api/admin/apps/${created.pin}`, {
+    method: "PATCH",
+    ip,
+    cookie: adminCookie,
+    body: { isUnlocked: true },
+  });
+  assert.equal(unlocked.response.status, 200);
+  assert.equal(unlocked.data.isUnlocked, true);
+
+  const download = await fetch(new URL("/api/apps/current/download", apiOrigin), {
+    headers: { cookie: appCookie, "x-forwarded-for": ip },
+  });
+  assert.equal(download.status, 200, "PIN holder should download an unlocked APK");
+  assert.equal(download.headers.get("content-type"), APK_MIME);
+  assert.equal(download.headers.get("x-content-type-options"), "nosniff");
+  assert.match(download.headers.get("content-disposition"), /\.apk"/);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), APK_BYTES);
+}
+
+async function runExpiredRequestPath() {
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  const created = await createAppRequest(ip, "Expired integration request");
+  await pool.query(
+    "UPDATE web2app_app_requests SET expires_at = NOW() - INTERVAL '1 second' WHERE pin = $1",
+    [created.pin],
+  );
+  const expiredAccess = await accessPin(ip, created.pin);
+  assert.equal(expiredAccess.response.status, 401);
+  assert.equal(expiredAccess.data.message, "The PIN or verification code is invalid.");
+}
+
+async function runFailedBuildPath() {
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  const created = await createAppRequest(ip, "Failed integration build");
+  const failed = await requestJson(callbackPath(created.payload.failedUrl), {
+    method: "POST",
+    ip,
+    body: { errorMessage: "The Android build failed. Review the GitHub Actions run for details." },
+  });
+  assert.equal(failed.response.status, 200);
+
+  const access = await accessPin(ip, created.pin);
+  assert.equal(access.response.status, 200);
+  assert.equal(access.data.status, "failed");
+  assert.match(access.data.errorMessage, /Android build failed/i);
+}
+
+async function runRejectedUploadPath(driver) {
+  process.env.FILE_STORAGE_DRIVER = driver;
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  const created = await createAppRequest(ip, `Rejected ${driver} APK`);
+  const invalidBytes = Buffer.from("not an APK");
+  const uploadUrl = new URL(created.payload.artifactUploadUrl);
+  let uploadResponse;
+  if (driver === "local") {
+    uploadResponse = await fetch(new URL(`${uploadUrl.pathname}${uploadUrl.search}`, apiOrigin), {
+      method: "PUT",
+      headers: { "content-type": APK_MIME, "content-length": String(invalidBytes.length) },
+      body: invalidBytes,
+    });
+    assert.equal(uploadResponse.status, 400);
+    assert.match((await uploadResponse.json()).message, /invalid|could not be stored/i);
+  } else {
+    uploadResponse = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": APK_MIME },
+      body: invalidBytes,
+    });
+    assert.equal(uploadResponse.status, 200, "S3 accepts the signed upload before callback verification");
+    const rejected = await requestJson(callbackPath(created.payload.completeUrl), {
+      method: "POST",
+      ip,
+    });
+    assert.equal(rejected.response.status, 409);
+    assert.equal(rejected.data.message, "The uploaded APK could not be verified.");
+  }
+}
+
+async function startS3Stub() {
+  s3Server = createHttpServer(async (request, response) => {
+    const key = decodeURIComponent(new URL(request.url, s3Origin).pathname.split("/").at(-1));
+    if (request.method === "PUT") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      s3Objects.set(key, {
+        bytes: Buffer.concat(chunks),
+        contentType: request.headers["content-type"] ?? "application/octet-stream",
+      });
+      response.writeHead(200).end();
+      return;
+    }
+    const object = s3Objects.get(key);
+    if (!object) {
+      response.writeHead(404).end();
+      return;
+    }
+    if (request.method === "HEAD") {
+      response.writeHead(200, {
+        "content-length": object.bytes.length,
+        "content-type": object.contentType,
+      }).end();
+      return;
+    }
+    if (request.method === "GET") {
+      const range = request.headers.range;
+      const bytes = range ? object.bytes.subarray(0, 16) : object.bytes;
+      response.writeHead(200, {
+        "content-length": bytes.length,
+        "content-type": object.contentType,
+      }).end(bytes);
+      return;
+    }
+    response.writeHead(405).end();
+  });
+  await new Promise((resolve) => s3Server.listen(0, "127.0.0.1", resolve));
+  const address = s3Server.address();
+  s3Origin = `http://127.0.0.1:${address.port}`;
+}
+
+async function cleanup() {
+  originalFetch && (globalThis.fetch = originalFetch);
+  if (server) await new Promise((resolve) => server.close(resolve));
+  if (s3Server) await new Promise((resolve) => s3Server.close(resolve));
+  if (pool) {
+    try {
+      await pool.query("DELETE FROM web2app_upload_tickets WHERE object_key = ANY($1::text[])", [
+        [...objectKeys],
+      ]);
+      await pool.query("DELETE FROM web2app_captcha_challenges WHERE id = ANY($1::text[])", [
+        captchaIds,
+      ]);
+      await pool.query("DELETE FROM web2app_rate_limits WHERE key_hash = ANY($1::text[])", [
+        [...rateLimitKeys],
+      ]);
+      await pool.query("DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])", [pins]);
+      if (adminUsername) {
+        await pool.query("DELETE FROM web2app_admin_users WHERE username = $1", [adminUsername]);
+      }
+    } finally {
+      await pool.end();
+    }
+  }
+  await rm(tempDirectory, { recursive: true, force: true });
+}
+
+after(cleanup);
+
+test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK download", async () => {
+  process.env.FILE_STORAGE_DRIVER = "local";
+  process.env.S3_BUCKET = "web2app-integration-test";
+  process.env.S3_ACCESS_KEY_ID = "integration-test-access-key";
+  process.env.S3_SECRET_ACCESS_KEY = "integration-test-secret-key";
+  process.env.S3_REGION = "us-east-1";
+  process.env.S3_ENDPOINT = "http://127.0.0.1";
+  process.env.S3_FORCE_PATH_STYLE = "true";
+  process.env.LOG_LEVEL = "silent";
+
+  pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  await pool.query("SELECT 1");
+  const workflow = await readFile(
+    new URL("../../../.github/workflows/build.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(workflow, /repository_dispatch:[\s\S]*?types:[\s\S]*?- web2app_build/);
+  assert.match(workflow, /name: Upload APK to the app request[\s\S]*?--upload-file "\$APK"[\s\S]*?"\$APK_UPLOAD_URL"/);
+  assert.match(workflow, /name: Mark app request ready[\s\S]*?BUILD_COMPLETE_URL/);
+  assert.match(workflow, /name: Mark app request failed[\s\S]*?BUILD_FAILED_URL/);
+  await startS3Stub();
+  process.env.S3_ENDPOINT = s3Origin;
+
+  await build({
+    entryPoints: [new URL("../src/app.ts", import.meta.url).pathname],
+    outdir: new URL("../dist", import.meta.url).pathname,
+    entryNames: "[name]",
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    outExtension: { ".js": ".mjs" },
+    external: ["*.node", "@aws-sdk/*"],
+    banner: {
+      js: `import { createRequire as __bannerCrReq } from 'node:module';
+import __bannerPath from 'node:path';
+import __bannerUrl from 'node:url';
+globalThis.require = __bannerCrReq(import.meta.url);
+globalThis.__filename = __bannerUrl.fileURLToPath(import.meta.url);
+globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
+    },
+    plugins: [esbuildPluginPino({ transports: ["pino-pretty"] })],
+  });
+  const { default: app } = await import(
+    `${pathToFileURL(new URL("../dist/app.mjs", import.meta.url).pathname)}?test=${randomUUID()}`
+  );
+  server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  apiOrigin = `http://127.0.0.1:${server.address().port}`;
+  adminUsername = ADMIN_USERNAME;
+
+  originalFetch = globalThis.fetch;
+  globalThis.__capturedDispatches = [];
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === "string" || input instanceof URL ? String(input) : input.url;
+    if (url.startsWith("https://api.github.com/repos/")) {
+      globalThis.__capturedDispatches.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    }
+    return originalFetch(input, init);
+  };
+
+  try {
+    await runStorageHappyPath("local");
+    await runStorageHappyPath("s3");
+    await runExpiredRequestPath();
+    await runFailedBuildPath();
+    await runRejectedUploadPath("local");
+    await runRejectedUploadPath("s3");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -35,6 +35,7 @@ import {
   isValidObjectKey,
   readStoredObject,
   verifyStoredObject,
+  verifyStoredObjectSignature,
   type UploadMime,
 } from "../lib/storage";
 
@@ -376,7 +377,8 @@ router.post("/internal/builds/:pin/complete", async (req, res) => {
   if (
     !actualSize ||
     actualSize > BUILD_UPLOAD_LIMIT ||
-    !(await verifyStoredObject(build.ticket.objectKey, BUILD_UPLOAD_LIMIT, true))
+    !(await verifyStoredObject(build.ticket.objectKey, BUILD_UPLOAD_LIMIT, true)) ||
+    !(await verifyStoredObjectSignature(build.ticket.objectKey, APK_MIME))
   ) {
     res.status(409).json({ message: "The uploaded APK could not be verified." });
     return;

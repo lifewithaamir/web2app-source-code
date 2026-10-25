@@ -7,7 +7,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -179,6 +179,40 @@ export async function verifyStoredObject(
     return allowSmaller
       ? Boolean(result.ContentLength && result.ContentLength <= expectedSize)
       : result.ContentLength === expectedSize;
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyStoredObjectSignature(
+  objectKey: string,
+  contentType: UploadMime,
+): Promise<boolean> {
+  if (!isValidObjectKey(objectKey)) return false;
+  try {
+    let bytes: Buffer;
+    if (storageDriver() === "local") {
+      const file = await open(localPath(objectKey), "r");
+      try {
+        const prefix = Buffer.alloc(16);
+        const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
+        bytes = prefix.subarray(0, bytesRead);
+      } finally {
+        await file.close();
+      }
+    } else {
+      const { bucket, client } = getS3Settings();
+      const result = await client.send(
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: objectKey,
+          Range: "bytes=0-15",
+        }),
+      );
+      if (!result.Body) return false;
+      bytes = Buffer.from(await result.Body.transformToByteArray());
+    }
+    return matchesFileSignature(contentType, bytes);
   } catch {
     return false;
   }

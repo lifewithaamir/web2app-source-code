@@ -1,1 +1,2 @@
 - [Orval Zod exports](orval-zod-exports.md) — after codegen, keep the Zod barrel from star-exporting duplicate generated params.
+- [Pino test bundles](pino-test-bundles.md) — esbuild's Pino plugin adds worker entrypoints; keep generated output names distinct in test bundles.
