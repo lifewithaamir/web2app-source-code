@@ -10,4 +10,5 @@
 - [Admin access ID](admin-login-access-id.md) — keep admin sign-in to one private access ID plus a separate four-digit CAPTCHA; never restore a password field.
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
+- [Northflank workspace builds](northflank-workspace-builds.md) — keep Vite build configs independent of host-only variables and avoid global React type downgrades for isolated peer-type conflicts.
 - [Database portability](database-portability.md) — use DATABASE_URL across hosts, safely prepare external schemas, and keep Replit-managed database changes on its publish flow.
