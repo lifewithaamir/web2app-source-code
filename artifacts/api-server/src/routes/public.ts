@@ -11,14 +11,17 @@ import {
 import { db } from "@workspace/db";
 import {
   appRequestsTable,
+  adUnitsTable,
   contactSettingsTable,
   contactClicksTable,
   paymentMethodsTable,
+  siteSettingsTable,
   uploadTicketsTable,
   visitorAnalyticsTable,
 } from "@workspace/db/schema";
 import { requireAdmin } from "../lib/auth";
 import { publicUrl } from "../lib/builds";
+import { siteUrl } from "../lib/marketing";
 import {
   allowRequest,
   clientAddress,
@@ -50,6 +53,15 @@ function feeFromEnv(key: string, fallback: number): number {
   return value;
 }
 
+function buildEstimateMinutesFromEnv(): number {
+  const raw = process.env.BUILD_ESTIMATE_MINUTES;
+  const value = raw === undefined ? 25 : Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 180) {
+    throw new Error("BUILD_ESTIMATE_MINUTES must be a whole number between 1 and 180.");
+  }
+  return value;
+}
+
 async function recordVisitor(req: Request): Promise<void> {
   const ipHash = keyedDigest(`visitor:${clientAddress(req)}`);
   const recent = await db
@@ -74,7 +86,8 @@ async function recordVisitor(req: Request): Promise<void> {
 
 router.get("/public/config", async (req, res) => {
   await recordVisitor(req);
-  const contacts = await db
+  const [contacts, paymentMethods, siteSettings, activeAds] = await Promise.all([
+    db
     .select({
       category: contactSettingsTable.category,
       labelName: contactSettingsTable.labelName,
@@ -83,8 +96,8 @@ router.get("/public/config", async (req, res) => {
     })
     .from(contactSettingsTable)
     .where(eq(contactSettingsTable.isActive, true))
-    .orderBy(desc(contactSettingsTable.id));
-  const paymentMethods = await db
+    .orderBy(desc(contactSettingsTable.id)),
+    db
     .select({
       currencyName: paymentMethodsTable.currencyName,
       extraDetails: paymentMethodsTable.extraDetails,
@@ -92,12 +105,34 @@ router.get("/public/config", async (req, res) => {
     })
     .from(paymentMethodsTable)
     .where(eq(paymentMethodsTable.isActive, true))
-    .orderBy(desc(paymentMethodsTable.id));
+    .orderBy(desc(paymentMethodsTable.id)),
+    db.select().from(siteSettingsTable).where(eq(siteSettingsTable.id, 1)).limit(1),
+    db
+      .select({
+        id: adUnitsTable.id,
+        name: adUnitsTable.name,
+        placement: adUnitsTable.placement,
+        clientId: adUnitsTable.clientId,
+        slotId: adUnitsTable.slotId,
+        format: adUnitsTable.format,
+        responsive: adUnitsTable.responsive,
+      })
+      .from(adUnitsTable)
+      .where(eq(adUnitsTable.isActive, true))
+      .orderBy(desc(adUnitsTable.id)),
+  ]);
+  const settings = siteSettings[0];
   const data = GetPublicConfigResponse.parse({
     brandName: process.env.BRAND_NAME ?? "WebToApp Cloud",
     slogan: process.env.BRAND_SLOGAN ?? "Build, convert, launch.",
     downloadFeeUsd: feeFromEnv("DOWNLOAD_FEE_USD", 5),
     playStoreOfferUsd: feeFromEnv("PLAYSTORE_OFFER_USD", 20),
+    buildEstimateMinutes: buildEstimateMinutesFromEnv(),
+    siteUrl: siteUrl(),
+    demoVideoTitle: settings?.demoVideoTitle ?? "How to Create & Download Your App",
+    demoVideoEmbedUrl: settings?.demoVideoUrl ?? null,
+    googleTagId: settings?.googleTagId ?? null,
+    activeAds,
     paymentMethods: paymentMethods.map((method) => ({
       currencyName: method.currencyName,
       extraDetails: method.extraDetails,

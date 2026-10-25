@@ -10,51 +10,210 @@ import {
   useUpdateAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
   getGetCurrentAppStatusQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
+  useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
+  useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
 } from '@workspace/api-client-react';
-import type { AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput } from '@workspace/api-client-react';
+import type { AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput } from '@workspace/api-client-react';
 import {
-  ArrowDownToLine, ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, Cloud,
+  ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cloud, Copy,
   ExternalLink, Globe2, LockKeyhole, Menu, RefreshCw, ShieldCheck, Smartphone, UploadCloud,
-  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff,
+  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone,
 } from 'lucide-react';
+import CreateAppPhonePreview from '@/components/create-app-phone-preview';
+import { themes, type ThemeId } from '@/lib/themes';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
 
 const client = new QueryClient();
 setBaseUrl(import.meta.env.VITE_API_BASE_URL?.trim() || null);
+let activePublicAdSurfaces = 0;
 const languages = [
-  ['en','English'],['es','Spanish'],['fr','French'],['de','German'],['it','Italian'],
-  ['nl','Dutch'],['pt','Portuguese'],['pl','Polish'],['tr','Turkish'],['ar','Arabic'],
-  ['ur','Urdu'],['ru','Russian'],['zh','Chinese'],['ja','Japanese'],['ko','Korean'],
+  ['en','English'],['de','Deutsch'],['fr','Français'],['es','Español'],['it','Italiano'],
+  ['nl','Nederlands'],['pt','Português'],['pl','Polski'],['tr','Türkçe'],['ar','العربية'],
+  ['ur','اردو'],['ru','Русский'],['zh','中文'],['ja','日本語'],['ko','한국어'],
 ] as const;
+
+type LogoRatio = '1:1' | '4:3' | '16:9' | '9:16';
+const logoRatioOptions: { value: LogoRatio; label: string; width: number; height: number }[] = [
+  { value: '1:1', label: 'Square · 1:1', width: 768, height: 768 },
+  { value: '4:3', label: 'Classic · 4:3', width: 768, height: 576 },
+  { value: '16:9', label: 'Wide · 16:9', width: 768, height: 432 },
+  { value: '9:16', label: 'Portrait · 9:16', width: 432, height: 768 },
+];
+const themeBuildColors: Record<ThemeId, string> = {
+  'dark-luxury': '#d4af37',
+  'modern-ocean': '#00d4ff',
+  'minimal-clean': '#374151',
+  'emerald-pro': '#14532d',
+  'vibrant-purple': '#d946ef',
+  'sunset-crimson': '#dc2626',
+};
+
+async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> {
+  const preset = logoRatioOptions.find((option) => option.value === ratio) ?? logoRatioOptions[0];
+  const sourceUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('The logo image could not be read.'));
+      image.src = sourceUrl;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = preset.width;
+    canvas.height = preset.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('The logo image could not be processed in this browser.');
+    const scale = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => result ? resolve(result) : reject(new Error('The logo image could not be processed.')), 'image/webp', 0.92);
+    });
+    const contentType = blob.type === 'image/webp' ? 'image/webp' : 'image/png';
+    const extension = contentType === 'image/webp' ? 'webp' : 'png';
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'app-logo';
+    return new File([blob], `${baseName}-${ratio.replace(':', 'x')}.${extension}`, { type: contentType });
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
+
+function normalizePreviewUrl(value: string): string {
+  try {
+    const candidate = /^https?:\/\//i.test(value.trim()) ? value.trim() : `https://${value.trim()}`;
+    const url = new URL(candidate);
+    return ['http:', 'https:'].includes(url.protocol) && url.hostname.includes('.') ? url.href : '';
+  } catch {
+    return '';
+  }
+}
 
 function Brand({ small = false }: { small?: boolean }) {
   return <Link href="/" data-testid="link-brand" className="brand-lockup">
-    <span className="brand-mark"><Cloud size={small ? 20 : 22} strokeWidth={2.5}/><Smartphone size={12} strokeWidth={2.5} className="brand-phone"/></span>
+    <span className={`brand-mark ${small ? 'brand-mark-small' : ''}`}><img src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="" decoding="async"/></span>
     <span className="brand-name">WebToApp <i>Cloud</i></span>
   </Link>;
 }
-function PublicHeader() {
+function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
-  return <header className="public-header shell">
+  return <><header className="public-header shell">
     <Brand/>
     <button className="icon-button mobile-menu" aria-label="Toggle navigation" data-testid="button-menu" onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
     <nav className={`public-nav ${open ? 'nav-open' : ''}`}>
       <Link href="/#how" data-testid="link-how">How it works</Link>
       <Link href="/status" data-testid="link-status">Check a build</Link>
-      <Link href="/admin/login" data-testid="link-admin">Admin</Link>
       <Link href="/create" className="nav-cta" data-testid="link-start">Start a build <ArrowRight size={15}/></Link>
     </nav>
-  </header>;
+  </header>{ads&&<AdPlacementBlock placement="header"/>}</>;
 }
-function Footer() {
+function Footer({ ads = false }: { ads?: boolean }) {
   const cfg=useGetPublicConfig();
   const trackContact=useRecordContactClick();
   const contacts=cfg.data?.contacts||[];
-  return <footer className="footer shell"><Brand small/><span>Practical apps for the businesses behind the web.</span><div className="footer-contacts">{contacts.map((contact,index)=><a key={`${contact.category}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer" data-testid={`link-support-contact-${index}`}>{contact.labelName}<ExternalLink size={11}/></a>)}</div><span className="footer-right">Built for a good first launch.</span></footer>;
+  return <>{ads&&<AdPlacementBlock placement="footer"/>}<footer className="footer shell"><Brand small/><span>Practical apps for the businesses behind the web.</span><div className="footer-contacts">{contacts.map((contact,index)=><a key={`${contact.category}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer" data-testid={`link-support-contact-${index}`}>{contact.labelName}<ExternalLink size={11}/></a>)}</div><span className="footer-right">Built for a good first launch.</span></footer></>;
 }
-function PublicFrame({ children }: { children: ReactNode }) {
-  return <div className="public-page"><PublicHeader/>{children}<Footer/></div>;
+function PublicFrame({ children, ads = false }: { children: ReactNode; ads?: boolean }) {
+  return <div className="public-page"><PublicHeader ads={ads}/>{children}<Footer ads={ads}/></div>;
+}
+function usePageMeta(title: string, description: string, noindex = false, siteUrl?: string) {
+  const [location] = useLocation();
+  useEffect(() => {
+    document.title = title;
+    const set = (name: string, content: string, property = false) => {
+      const selector = property ? `meta[property="${name}"]` : `meta[name="${name}"]`;
+      let node = document.head.querySelector<HTMLMetaElement>(selector);
+      if (!node) { node = document.createElement('meta'); property ? node.setAttribute('property', name) : node.setAttribute('name', name); document.head.appendChild(node); }
+      node.content = content;
+    };
+    const setLink = (rel: string, href: string, hreflang?: string) => {
+      const selector = hreflang
+        ? `link[rel="${rel}"][hreflang="${hreflang}"]`
+        : `link[rel="${rel}"]`;
+      let node = document.head.querySelector<HTMLLinkElement>(selector);
+      if (!node) {
+        node = document.createElement('link');
+        node.rel = rel;
+        if (hreflang) node.hreflang = hreflang;
+        document.head.appendChild(node);
+      }
+      node.href = href;
+    };
+    const base = (siteUrl || window.location.origin).replace(/\/+$/, '');
+    const pathname = location.split(/[?#]/, 1)[0] || '/';
+    const canonical = new URL(pathname, `${base}/`).toString();
+    const socialTitle = pathname === '/'
+      ? 'WebToApp Cloud — Turn Any Website into a Native Android App'
+      : title;
+    set('description', description);
+    set('robots', noindex ? 'noindex, nofollow, noarchive' : 'index, follow');
+    set('keywords', 'web to app, website to Android app, Android app builder, WebToApp Cloud');
+    set('og:title', socialTitle, true);
+    set('og:description', description, true);
+    set('og:type', 'website', true);
+    set('og:url', canonical, true);
+    set('og:image', `${base}/og-image.png`, true);
+    set('twitter:card', 'summary_large_image');
+    set('twitter:title', socialTitle);
+    set('twitter:description', description);
+    set('twitter:image', `${base}/og-image.png`);
+    if (noindex) {
+      document.head.querySelector('link[rel="canonical"]')?.remove();
+      document.head.querySelectorAll('link[rel="alternate"][hreflang]').forEach((node) => node.remove());
+      return;
+    }
+    setLink('canonical', canonical);
+    setLink('alternate', canonical, 'en');
+    setLink('alternate', canonical, 'x-default');
+  }, [title, description, noindex, siteUrl, location]);
+}
+function AdPlacementBlock({ placement }: { placement: 'header'|'sidebar'|'content'|'footer' }) {
+  const { data } = useGetPublicConfig();
+  const ads = data?.activeAds?.filter(unit => unit.placement === placement) || [];
+  const adKey = ads.map(unit => `${unit.id}:${unit.clientId}:${unit.slotId}:${unit.format}:${unit.responsive}`).join('|');
+  useEffect(() => {
+    if (!ads.length) return;
+    const w = window as Window & { adsbygoogle?: unknown[] };
+    for (const clientId of new Set(ads.map(unit => unit.clientId))) {
+      const scriptId = 'webtoapp-adsense-loader-' + clientId;
+      if (document.getElementById(scriptId)) continue;
+      const script = document.createElement('script');
+      script.id = scriptId;
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(clientId);
+      document.head.appendChild(script);
+    }
+    ads.forEach(() => { try { (w.adsbygoogle = w.adsbygoogle || []).push({}); } catch { /* Ad blockers are expected. */ } });
+    activePublicAdSurfaces += 1;
+    return () => {
+      activePublicAdSurfaces = Math.max(0, activePublicAdSurfaces - 1);
+      if (activePublicAdSurfaces === 0) {
+        document.querySelectorAll('script[id^="webtoapp-adsense-loader-"]').forEach(script => script.remove());
+      }
+    };
+  }, [adKey]);
+  if (!ads.length) return null;
+  return <div className={`public-ad-band ad-${placement}`} aria-label="Sponsored content">{ads.map(unit=><ins key={unit.id} className="adsbygoogle" style={{display:'block'}} data-ad-client={unit.clientId} data-ad-slot={unit.slotId} data-ad-format={unit.format} data-full-width-responsive={String(unit.responsive)} aria-label={unit.name}/>)}</div>;
+}
+function PublicTag({ tagId }: { tagId: string | null | undefined }) {
+  useEffect(() => {
+    if (!tagId || !/^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$/.test(tagId)) return;
+    if (document.getElementById(`public-tag-${tagId}`)) return;
+    if (tagId.startsWith('G-')) {
+      const s=document.createElement('script'); s.id=`public-tag-${tagId}`; s.async=true; s.src=`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(tagId)}`; document.head.appendChild(s);
+      const inline=document.createElement('script'); inline.id=`public-tag-init-${tagId}`; inline.text=`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${tagId}');`; document.head.appendChild(inline);
+    } else {
+      const s=document.createElement('script'); s.id=`public-tag-${tagId}`; s.text=`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${tagId}');`; document.head.appendChild(s);
+    }
+    return () => {
+      document.getElementById(`public-tag-${tagId}`)?.remove();
+      document.getElementById(`public-tag-init-${tagId}`)?.remove();
+    };
+  }, [tagId]);
+  return null;
 }
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
@@ -72,7 +231,26 @@ function Captcha({ image, onRefresh, disabled }: { image?: string; onRefresh: ()
 function Home() {
   const cfg = useGetPublicConfig();
   useHealthCheck();
-  return <PublicFrame>
+  usePageMeta('WebToApp Cloud — Free Web to App Converter | Build, Convert, Launch', 'Convert your website URL into a fully functional Android APK in minutes.', false, cfg.data?.siteUrl);
+  const [showBackToTop,setShowBackToTop] = useState(false);
+  useEffect(() => {
+    const update = () => setShowBackToTop(window.scrollY > 420);
+    update();
+    window.addEventListener('scroll',update,{passive:true});
+    return () => window.removeEventListener('scroll',update);
+  },[]);
+  const fee=cfg.data?.downloadFeeUsd;
+  const publishing=cfg.data?.playStoreOfferUsd;
+  const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 25;
+  const faq=[
+    ['How long does an Android app build take?',`Recent GitHub Actions builds typically take about ${estimateMinutes} minutes. Queue and build times can vary, so save your PIN and check the status after this estimate.`],
+    ['How do I track my app build?','Save the six-digit PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests and build records are retained for 73 hours.'],
+    ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
+    ['Can you publish my app on Google Play?','Play Store publishing support is an optional offer, separate from creating an APK. The current offer is '+(publishing===undefined?'shown on the request page when available.':publishing>0?`$${publishing.toFixed(2)}.`:'shown when available; contact support for details.')],
+    ['Do I need an account or email?','No. A six-digit PIN is used to return to your request. Keep it private and somewhere safe.'],
+  ];
+  return <PublicFrame ads>
+    <PublicTag tagId={cfg.data?.googleTagId}/>
     <main>
       <section className="hero shell">
         <div className="hero-copy page-enter">
@@ -83,8 +261,7 @@ function Home() {
             <Link href="/create" className="btn-primary" data-testid="link-create-app">Make my app <ArrowRight size={17}/></Link>
             <Link href="/status" className="btn-quiet" data-testid="link-check-status">I have a PIN <ArrowRight size={16}/></Link>
           </div>
-          {cfg.isLoading ? <div className="fee-skeleton" data-testid="state-config-loading"/> : cfg.isError ? <div className="fee-note fee-error" data-testid="state-config-error">Pricing details are temporarily unavailable.</div> :
-            <p className="fee-note" data-testid="text-download-fee"><ShieldCheck size={15}/> {cfg.data?.downloadFeeUsd ? <>A one-time ${cfg.data.downloadFeeUsd.toFixed(2)} download and handling fee applies when your app is ready.</> : <>Any download or handling fee will be shown clearly before you submit.</>}</p>}
+          {cfg.data&&<div className="hero-meta-notes"><p className="fee-note" data-testid="text-download-fee"><ShieldCheck size={15}/> {cfg.data.downloadFeeUsd>0 ? <>A one-time ${cfg.data.downloadFeeUsd.toFixed(2)} download and handling fee applies when your app is ready.</> : <>Any download or handling fee will be shown clearly before you submit.</>}</p><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> Typical APK build: about {cfg.data.buildEstimateMinutes} minutes. Save your PIN; you can leave and return to check.</p></div>}
         </div>
         <div className="hero-art page-enter delay-2" aria-label="Cloud phone illustration">
           <div className="art-sun"/><div className="art-cloud cloud-drift"><Cloud size={158} strokeWidth={1.3}/><span>your site</span></div>
@@ -93,7 +270,9 @@ function Home() {
           <div className="art-stamp"><Check size={16}/><span>PIN protected</span></div>
           <div className="art-caption">From browser<br/>to pocket.</div>
         </div>
+        <aside className="hero-ad-slot"><AdPlacementBlock placement="sidebar"/></aside>
       </section>
+      <AdPlacementBlock placement="content"/>
       <section className="proof-strip shell"><div><strong>01</strong><span>No account needed</span></div><div><strong>02</strong><span>Six-digit build PIN</span></div><div><strong>03</strong><span>Your website stays yours</span></div></section>
       <section id="how" className="how-section shell">
         <div className="section-heading"><div><div className="eyebrow">A SMALL, CLEAR PROCESS</div><h2>Three steps.<br/><em>Then it’s yours.</em></h2></div><p>We keep the process straightforward, so you can get back to the work of running your business.</p></div>
@@ -104,20 +283,31 @@ function Home() {
         </div>
       </section>
       <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.{cfg.data&&cfg.data.playStoreOfferUsd>0?` Optional Play Store publishing support is available for $${cfg.data.playStoreOfferUsd.toFixed(2)}.`:''}</p></div><Link href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></Link></div></section>
+      <section className="tutorial-section shell" aria-labelledby="tutorial-heading">
+        <div className="tutorial-copy"><div className="eyebrow">SEE THE FLOW BEFORE YOU START</div><h2 id="tutorial-heading">{cfg.data?.demoVideoTitle||'A quick look at the build process'}</h2><p>From the first website details to a ready-to-install Android package, here is what to expect at each step.</p><div className="tutorial-facts"><span><Check size={15}/> Keep your PIN private</span><span><Check size={15}/> Build records retained for 73 hours</span></div></div>
+        <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>:<div className="video-empty"><span><Play size={23}/></span><b>Tutorial coming soon</b><small>For now, start a request and follow the three steps above.</small><Link href="/create" className="btn-quiet" data-testid="link-tutorial-create">Start a build <ArrowRight size={15}/></Link></div>}</div>
+      </section>
+      <section className="faq-section shell"><div><div className="eyebrow">GOOD TO KNOW</div><h2>Clear answers.<br/><em>No fine print.</em></h2><p>Useful details before you send a request.</p></div><div className="faq-list">{faq.map(([question,answer],index)=><details key={question}><summary data-testid={`summary-faq-${index}`}>{question}<span>+</span></summary><p>{answer}</p></details>)}</div></section>
     </main>
+    {showBackToTop&&<button type="button" className="back-to-top" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})} aria-label="Back to top" title="Back to top" data-testid="button-back-to-top"><ArrowUp size={18}/></button>}
   </PublicFrame>;
 }
 
 function CreatePage() {
   const cfg = useGetPublicConfig();
+  usePageMeta('Create an Android App — WebToApp Cloud','Share your website details and request an Android app build. Save your private PIN to check progress.',false,cfg.data?.siteUrl);
   const cap = useCreateCaptcha();
   const upload = useRequestUploadUrl();
   const submit = useCreateAppRequest();
   const [name,setName] = useState(''); const [url,setUrl] = useState('');
-  const [color,setColor] = useState('#2678c9'); const [selected,setSelected] = useState<string[]>(['en']);
-  const [defaultLang,setDefaultLang] = useState('en'); const [logo,setLogo] = useState('');
-  const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string}|null>(null);
+  const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
+  const [selected,setSelected] = useState<string[]>(['en']); const [previewUrl,setPreviewUrl] = useState('');
+  const [defaultLang,setDefaultLang] = useState('en'); const [logo,setLogo] = useState(''); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
+  const logoInputRef=useRef<HTMLInputElement>(null);
+  const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string}|null>(null); const [pinCopied,setPinCopied] = useState(false);
+  const selectedTheme=themes.find((theme)=>theme.id===themeId)||themes[0];
   useEffect(() => { cap.mutate(); }, []);
+  useEffect(() => () => { if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl); }, [logoPreviewUrl]);
   const challenge = cap.data;
   const refresh = () => {setCaptchaAnswer(''); cap.mutate();};
   const toggleLanguage = (code: string) => {
@@ -128,53 +318,70 @@ function CreatePage() {
     if (!file || !challenge) return;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) { alert('Choose a PNG, JPG or WebP image under 5 MB.'); return; }
     try {
-      const signed = await upload.mutateAsync({data:{captchaId:challenge.id,captchaAnswer,fileName:file.name,contentType:file.type as 'image/png'|'image/jpeg'|'image/webp',sizeBytes:file.size,purpose:'app_logo'}});
-      const result = await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':file.type},body:file});
+      setLogo(''); setLogoPreviewUrl('');
+      const prepared=await prepareLogoForRatio(file,logoRatio);
+      if (prepared.size > 5 * 1024 * 1024) throw new Error('The prepared logo is too large. Choose a smaller image.');
+      const contentType=prepared.type==='image/webp'?'image/webp':'image/png';
+      const signed = await upload.mutateAsync({data:{captchaId:challenge.id,captchaAnswer,fileName:prepared.name,contentType,sizeBytes:prepared.size,purpose:'app_logo'}});
+      const result = await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':contentType},body:prepared});
       if (!result.ok) throw new Error('The image could not be uploaded. Please try again.');
       setLogo(signed.objectKey);
+      setLogoPreviewUrl(URL.createObjectURL(prepared));
     } catch (err) { alert(errorMessage(err)); }
+  };
+  const changeLogoRatio=(ratio:LogoRatio)=>{
+    setLogoRatio(ratio);
+    setLogo('');
+    setLogoPreviewUrl('');
+    if(logoInputRef.current)logoInputRef.current.value='';
   };
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!challenge) return;
     const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:color,logoObjectKey:logo||null,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
-    submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt})});
+    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:themeBuildColors[themeId],logoObjectKey:logo||null,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
+    submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt,createdAt:new Date().toISOString()})});
   };
-  if (complete) return <PublicFrame><main className="form-wrap shell page-enter"><div className="success-card card-surface"><div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>Your build has a PIN.</h1><p>Keep this six-digit number. It’s the only thing you need to check the build again.</p><div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div><div className="success-expiry">Available until {new Date(complete.expiresAt).toLocaleDateString()}</div><Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link><Link href="/" className="back-link" data-testid="link-home">Back to home</Link></div></main></PublicFrame>;
-  return <PublicFrame><main className="form-wrap shell page-enter"><div className="form-intro"><Link href="/" className="back-link" data-testid="link-back-home"><ArrowLeft size={15}/> Home</Link><div className="eyebrow">NEW ANDROID BUILD</div><h1>Let’s make it <em>yours.</em></h1><p>Start with the website you already have. No account, no email—just the details we need.</p></div>
+  if (complete) {
+    const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 25;
+    const estimatedReadyAt=new Date(new Date(complete.createdAt).getTime()+estimateMinutes*60_000);
+    const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
+    return <PublicFrame ads><PublicTag tagId={cfg.data?.googleTagId}/><AdPlacementBlock placement="content"/><main className="form-wrap shell page-enter"><aside className="request-sidebar-ad"><AdPlacementBlock placement="sidebar"/></aside><div className="success-card card-surface"><div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>Your build has a PIN.</h1><p>Save this six-digit PIN. Use it with the security check to return to your build; you do not need an account.</p><div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div><button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button><div className="success-expiry">Request available until {new Date(complete.expiresAt).toLocaleDateString()}</div><div className="build-guidance" data-testid="notice-build-estimate"><Clock size={17}/><div><b>Typical build time: about {estimateMinutes} minutes</b><p>You can leave this page. Check anytime, or return after about {estimateMinutes} minutes with your PIN. When the APK is ready, follow any download-unlock steps and select Download APK.</p><small>Estimated completion around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}. Actual GitHub queue and build times can vary.</small></div></div><Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link><Link href="/" className="back-link" data-testid="link-home">Back to home</Link></div></main></PublicFrame>;
+  }
+  return <PublicFrame ads><PublicTag tagId={cfg.data?.googleTagId}/><AdPlacementBlock placement="content"/><main className="form-wrap create-form-wrap shell page-enter"><div className="form-intro"><Link href="/" className="back-link page-home-link" data-testid="link-back-home"><ArrowLeft size={16}/> Back to home</Link><div className="eyebrow">NEW ANDROID BUILD</div><h1>Let’s make it <em>yours.</em></h1><p>Start with the website you already have. No account, no email—just the details we need.</p></div><div className="create-layout"><div className="create-form-column">
     <form className="builder-form card-surface" onSubmit={onSubmit} data-testid="form-create-app">
       <div className="form-step-title"><span>01</span><div><b>App details</b><small>The name and website customers know</small></div></div>
       <div className="field-grid mobile-stack">
         <label><span className="label">App name</span><input className="field" data-testid="input-app-name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Northside Bakery"/></label>
-        <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} required type="url" placeholder="https://yourbusiness.com"/></label>
+        <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>{setUrl(e.target.value);setPreviewUrl('');}} onBlur={e=>setPreviewUrl(normalizePreviewUrl(e.currentTarget.value))} required type="url" placeholder="https://yourbusiness.com"/></label>
       </div>
+      <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div></fieldset>
       <div className="field-grid mobile-stack">
-        <label><span className="label">App color</span><span className="color-field"><input type="color" value={color} onChange={e=>setColor(e.target.value)} aria-label="App theme color" data-testid="input-theme-color"/><input className="field color-code font-mono" value={color} onChange={e=>setColor(e.target.value)} pattern="#[0-9A-Fa-f]{6}" data-testid="input-theme-color-code"/></span></label>
-        <label><span className="label">App logo <span className="optional">Optional</span></span><span className="upload-wrap"><UploadCloud size={18}/><span>{logo ? 'Logo uploaded' : 'Choose PNG, JPG or WebP · up to 5 MB'}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadLogo(e.target.files?.[0])} data-testid="input-logo-file" aria-label="Upload app logo"/></span></label>
+        <label><span className="label">Logo image ratio</span><select className="field" value={logoRatio} onChange={e=>changeLogoRatio(e.target.value as LogoRatio)} data-testid="select-logo-ratio">{logoRatioOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="field-help">The image is fitted without cropping. Changing the ratio clears the current upload.</small></label>
+        <label><span className="label">App logo <span className="optional">Optional</span></span><span className="upload-wrap"><UploadCloud size={18}/><span>{logo ? `Logo ready · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span><input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadLogo(e.target.files?.[0])} data-testid="input-logo-file" aria-label="Upload app logo"/></span></label>
       </div>
       <div className="form-step-title form-step-languages"><span>02</span><div><b>Languages</b><small>Choose what your app should support</small></div></div>
       <div className="language-list">{languages.map(([code,label])=><label className={`language-choice ${selected.includes(code)?'selected':''}`} key={code} data-testid={`language-option-${code}`}><input type="checkbox" checked={selected.includes(code)} onChange={()=>toggleLanguage(code)}/><span className="check-square">{selected.includes(code)&&<Check size={12}/>}</span>{label}</label>)}</div>
-      <label className="default-language"><span className="label">Default language</span><select className="field" value={defaultLang} onChange={e=>setDefaultLang(e.target.value)} data-testid="select-default-language">{languages.filter(([code])=>selected.includes(code)).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select></label>
+      <label className="default-language"><span className="label">Choose your app default language</span><select className="field" value={defaultLang} onChange={e=>setDefaultLang(e.target.value)} data-testid="select-default-language">{languages.filter(([code])=>selected.includes(code)).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select></label>
       <div className="form-step-title form-step-languages"><span>03</span><div><b>One last check</b><small>Help us keep automated requests out</small></div></div>
       <div className="captcha-area"><Captcha image={challenge?.imageDataUrl} onRefresh={refresh} disabled={cap.isPending}/><label className="captcha-input"><span className="label">Enter the 4 characters shown</span><input className="field font-mono" value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" maxLength={4} required data-testid="input-captcha-answer" placeholder="0000"/></label></div>
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
-      <div className="fee-disclosure" data-testid="notice-fee-disclosure"><ShieldCheck size={18}/><div><b>Clear pricing, before you submit.</b><p>{cfg.isLoading ? 'Loading current fee details…' : cfg.isError ? 'Current pricing must load before you can submit your request.' : cfg.data!.downloadFeeUsd > 0 ? `A mandatory one-time $${cfg.data!.downloadFeeUsd.toFixed(2)} download and handling fee applies when the app is ready. You are not charged by submitting this request.` : 'There is no mandatory download or handling fee for this request.'}</p></div></div>
-      {cfg.isError&&<LoadError retry={()=>cfg.refetch()} message="Could not load current pricing. Please retry before submitting."/>}
-      <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||!challenge||!cfg.data} data-testid="button-submit-app">{submit.isPending?'Sending your request…':'Request my app'} <ArrowRight size={17}/></button>
-      <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it somewhere safe.</p>
-    </form>
+      <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':'Request my app'} <ArrowRight size={17}/></button>
+       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; typical builds take about {cfg.data?.buildEstimateMinutes ?? 25} minutes, and you can return with the PIN anytime.</p>
+     </form></div><aside className="create-preview-panel card-surface"><div className="create-preview-heading"><div className="eyebrow">LIVE ANDROID PREVIEW</div><h2>Your app, in context</h2><p>{selectedTheme.name} theme selected</p></div><CreateAppPhonePreview appName={name} websiteUrl={previewUrl} themeId={themeId} logoPreviewUrl={logoPreviewUrl||null} logoRatio={logoRatio}/><AdPlacementBlock placement="sidebar"/></aside></div>
   </main></PublicFrame>;
 }
 
 function StatusPage() {
+  usePageMeta('Build Status — WebToApp Cloud','Securely check the progress of an Android app build with your PIN.',true);
   const cap = useCreateCaptcha(); const access = useAccessAppStatus(); const qc = useQueryClient();
   const config = useGetPublicConfig();
   const trackContact = useRecordContactClick();
-  const [pin,setPin] = useState(''); const [answer,setAnswer] = useState('');
+  const [pin,setPin] = useState(''); const [answer,setAnswer] = useState(''); const [now,setNow] = useState(Date.now());
   const current = useGetCurrentAppStatus({query:{enabled:false,queryKey:getGetCurrentAppStatusQueryKey()}});
   const download = useDownloadCurrentApp({query:{enabled:false,queryKey:['/api/apps/current/download']}});
   useEffect(()=>{cap.mutate();},[]);
+  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30_000);return()=>window.clearInterval(timer);},[]);
   const submit = (e:FormEvent) => {e.preventDefault(); if (!cap.data)return; access.mutate({data:{pin,captchaId:cap.data.id,captchaAnswer:answer}},{onSuccess:()=>{qc.invalidateQueries({queryKey:getGetCurrentAppStatusQueryKey()});current.refetch();setAnswer('');}});};
   const doDownload = async () => {
     const result = await download.refetch();
@@ -182,18 +389,21 @@ function StatusPage() {
   };
   const status=current.data;
   const unlockContacts=config.data?.contacts.filter(contact=>contact.category==='unlock_download')||[];
-  return <PublicFrame><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link" data-testid="link-status-home"><ArrowLeft size={15}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
+  const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
+  const estimatedReadyAt=status?new Date(new Date(status.createdAt).getTime()+estimateMinutes*60_000):null;
+  return <PublicFrame><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Back to home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
     {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your six-digit PIN is your access key</small></div></div>
       <label><span className="label">Six-digit PIN</span><input className="field pin-input font-mono" inputMode="numeric" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))} maxLength={6} required placeholder="— — — — — —" data-testid="input-pin"/></label>
       <Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setAnswer('');cap.mutate();}} disabled={cap.isPending}/>
       <label><span className="label">Enter the 4 characters shown</span><input className="field font-mono" inputMode="numeric" value={answer} onChange={e=>setAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} maxLength={4} required data-testid="input-status-captcha"/></label>
-      {access.isError&&<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>}
+      {access.isError&&(/(?:HTTP\s*)?401\b|PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the six digits or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
       <button className="btn-primary submit-wide" disabled={access.isPending||pin.length!==6} data-testid="button-access-status">{access.isPending?'Checking PIN…':'View build status'} <ArrowRight size={16}/></button>
       <p className="form-footnote"><CircleHelp size={13}/> PIN not working? Check all six digits and refresh the security check.</p>
     </form> : <section className="status-result card-surface" data-testid="status-build-result">
       <div className="result-top"><div><div className="eyebrow">BUILD STATUS</div><h2 data-testid="text-status-app-name">{status.appName}</h2></div><span className={`status-pill status-${status.status}`} data-testid="status-build">{status.status==='ready'?<Check size={13}/>:<span className="status-dot"/>}{status.status}</span></div>
       <a href={status.websiteUrl} target="_blank" rel="noreferrer" className="site-link" data-testid="link-status-website">{status.websiteUrl}<ExternalLink size={14}/></a>
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
+      {status.status==='building'&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</b><p>This estimate is based on recent GitHub Actions builds (about {estimateMinutes} minutes). Queue and build times can vary; you can leave and check again with your PIN.</p></>:<><b>This build is taking longer than the estimate</b><p>Recent builds take about {estimateMinutes} minutes. Your PIN remains valid for 73 hours; check again shortly.</p></>}</div></div>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.errorMessage}</div>}
       <div className={`unlock-panel ${status.isUnlocked?'unlocked':''}`}><div><b>{status.isUnlocked?'Your app is ready to download':status.status==='ready'?'Your download is ready to unlock':'Your download is not unlocked yet'}</b><p>{status.isUnlocked?'Install your APK on an Android device and share it with your customers.':status.status==='ready'&&config.data?config.data.downloadFeeUsd>0?`A one-time $${config.data.downloadFeeUsd.toFixed(2)} download and handling fee applies. Follow the payment instructions below, then contact support with your PIN.`:'Your app is ready. Contact support to request download access.':'Your APK will appear here when the build is complete.'}</p></div>{status.isUnlocked&&status.status==='ready'&&<button className="btn-primary" onClick={doDownload} disabled={download.isFetching} data-testid="button-download-app"><ArrowDownToLine size={16}/>{download.isFetching?'Preparing…':'Download APK'}</button>}</div>
       {status.status==='ready'&&!status.isUnlocked&&<section className="payment-instructions" data-testid="section-payment-instructions">
@@ -210,6 +420,7 @@ function StatusPage() {
 }
 
 function AdminLogin() {
+  usePageMeta('Admin Sign In — WebToApp Cloud','Sign in to the WebToApp Cloud operations console.',true);
   const session=useGetAdminSession(); const login=useAdminLogin(); const [,go]=useLocation();
   const [username,setUsername]=useState('');const [password,setPassword]=useState('');const [show,setShow]=useState(false);
   useEffect(()=>{if(session.data?.authenticated)go('/admin/dashboard');},[session.data]);
@@ -221,6 +432,7 @@ function AdminLogin() {
 }
 
 function AdminGate({children}: {children:ReactNode}) {
+  usePageMeta('Administration | WebToApp Cloud','Private WebToApp Cloud administration.',true);
   const session=useGetAdminSession(); const [,go]=useLocation();
   useEffect(()=>{if(!session.isLoading&&!session.data?.authenticated)go('/admin/login');},[session.isLoading,session.data]);
   if(session.isLoading)return <div className="admin-loading"><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
@@ -243,12 +455,16 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     reset();
     return()=>{clearTimeout(timer);events.forEach(event=>window.removeEventListener(event,reset));};
   },[session.data?.authenticated]);
+   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='settings'?'Admin Settings':active==='video'?'Video Settings':'Google Ads Manager';
+   usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
   return <div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
     <Link href="/admin/dashboard" className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
     <Link href="/admin/apps" className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
     <Link href="/admin/settings" className={active==='settings'?'active':''} data-testid="link-admin-settings"><Settings2 size={18}/> Settings</Link>
+    <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Tutorial & tag</Link>
+    <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
   </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:()=>{session.refetch();go('/admin/login');}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button><small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
-    <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':'Settings'}</span></div><span className="admin-live"><i/> SYSTEM READY</span></header><main className="admin-content">{children}</main></div></div>;
+     <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='settings'?'Settings':active==='video'?'Tutorial & measurement':'Google Ads'}</span></div><span className="admin-live"><i/> SYSTEM READY</span></header><main className="admin-content">{children}</main></div></div>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -311,12 +527,63 @@ function AdminSettings() {
   </AdminShell></AdminGate>;
 }
 
+function AdminVideoSettings() {
+  const query=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
+  const update=useUpdateAdminSiteSettings();
+  const qc=useQueryClient();
+  const [title,setTitle]=useState('');
+  const [videoUrl,setVideoUrl]=useState('');
+  const [tagId,setTagId]=useState('');
+  const [saved,setSaved]=useState(false);
+  useEffect(()=>{if(query.data){setTitle(query.data.demoVideoTitle);setVideoUrl(query.data.demoVideoUrl||'');setTagId(query.data.googleTagId||'');}},[query.data]);
+  const submit=(e:FormEvent)=>{e.preventDefault();setSaved(false);const data:AdminSiteSettingsInput={demoVideoTitle:title.trim(),demoVideoUrl:videoUrl.trim()||null,googleTagId:tagId.trim()||null};update.mutate({data},{onSuccess:()=>{setSaved(true);qc.invalidateQueries({queryKey:getGetAdminSiteSettingsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
+  return <AdminGate><AdminShell active="video"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC HOMEPAGE</div><h1>Tutorial & measurement</h1><p>Manage the homepage video and the public GA4 or GTM measurement ID.</p></div></div>
+    {query.isLoading?<div className="settings-skeleton"><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()} message="Homepage settings could not be loaded."/>:<form className="editor-panel card-surface settings-form" onSubmit={submit}>
+      <div className="editor-section-title"><span className="quick-icon"><Play size={18}/></span><div><b>Managed tutorial</b><small>The video title is visible on the homepage.</small></div></div>
+      <label><span className="label">Video title</span><input className="field" required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} data-testid="input-demo-video-title"/></label>
+      <label><span className="label">YouTube embed code or video URL <span className="optional">Optional</span></span><input className="field" type="text" maxLength={2000} value={videoUrl} onChange={e=>setVideoUrl(e.target.value)} placeholder="https://youtu.be/… or a YouTube iframe embed" data-testid="input-demo-video-url"/><small className="field-help">Only YouTube video links and standard iframe embeds are accepted. Visitors receive the normalized embed URL.</small></label>
+      <div className="editor-section-title editor-break"><span className="quick-icon"><Tags size={18}/></span><div><b>Measurement tag</b><small>Loaded on public marketing and request pages only.</small></div></div>
+      <label><span className="label">GA4 measurement ID or GTM container ID</span><input className="field font-mono" value={tagId} onChange={e=>setTagId(e.target.value.toUpperCase())} pattern="(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})?" placeholder="G-ABC1234567 or GTM-ABC1234" data-testid="input-google-tag-id"/><small className="field-help">Accepted formats: G- followed by 6–16 letters or digits, or GTM- followed by 4–16 letters or digits. This tag is never loaded on status or admin pages.</small></label>
+      {update.isError&&<LoadError retry={()=>update.reset()} message={errorMessage(update.error)}/>}
+      {saved&&<div className="success-message" role="status" data-testid="state-video-settings-saved"><Check size={15}/> Changes saved. The public homepage now uses the updated settings.</div>}
+      <div className="editor-actions"><button className="btn-primary" disabled={update.isPending} data-testid="button-save-video-settings">{update.isPending?'Saving…':'Save homepage settings'} <Check size={15}/></button></div>
+    </form>}
+  </AdminShell></AdminGate>;
+}
+
+function AdminGoogleAds() {
+  const query=useListAdminAdUnits({query:{queryKey:getListAdminAdUnitsQueryKey()}});
+  const create=useCreateAdminAdUnit();const update=useUpdateAdminAdUnit();const remove=useDeleteAdminAdUnit();const qc=useQueryClient();
+  const [editing,setEditing]=useState<AdminAdUnit|null>(null);
+  const [open,setOpen]=useState(false);
+  const [name,setName]=useState('');const [placement,setPlacement]=useState<AdminAdUnitInput['placement']>('content');const [snippet,setSnippet]=useState('');const [active,setActive]=useState(true);
+  const reset=()=>{setEditing(null);setName('');setPlacement('content');setSnippet('');setActive(true);setOpen(false);};
+  const begin=(item?:AdminAdUnit)=>{setEditing(item||null);setName(item?.name||'');setPlacement(item?.placement||'content');setSnippet(item?.codeSnippet||'');setActive(item?.isActive??true);setOpen(true);};
+  const save=(e:FormEvent)=>{e.preventDefault();const data:AdminAdUnitInput={name:name.trim(),placement,codeSnippet:snippet,isActive:active};const done=()=>{qc.invalidateQueries({queryKey:getListAdminAdUnitsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});reset();};if(editing)update.mutate({id:editing.id,data},{onSuccess:done});else create.mutate({data},{onSuccess:done});};
+  const deleteUnit=(item:AdminAdUnit)=>{if(confirm(`Delete the ad unit “${item.name}”?`))remove.mutate({id:item.id},{onSuccess:()=>{qc.invalidateQueries({queryKey:getListAdminAdUnitsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
+  return <AdminGate><AdminShell active="ads"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC MONETIZATION</div><h1>Google AdSense units</h1><p>Manage validated ad placements. Only active units appear on public pages.</p></div><button className="btn-primary" onClick={()=>begin()} data-testid="button-add-ad-unit"><Plus size={16}/> Add ad unit</button></div>
+    <div className="ad-placement-summary">{(['header','sidebar','content','footer'] as const).map(place=><div key={place}><span>{place}</span><b>{query.data?.filter(unit=>unit.placement===place&&unit.isActive).length??'—'}</b><small>active</small></div>)}</div>
+    {query.isLoading?<div className="settings-skeleton"><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()} message="Ad units could not be loaded."/>:!query.data?.length?<div className="settings-empty card-surface" data-testid="empty-ad-units"><span><Megaphone/></span><div><b>No ad units configured</b><p>Add a validated AdSense snippet to begin serving ads in public placements.</p></div></div>:<div className="settings-list">{query.data.map(unit=><article className="setting-row card-surface ad-setting-row" key={unit.id} data-testid={`ad-unit-${unit.id}`}><div className="setting-kind"><span className={`active-dot ${unit.isActive?'':'inactive'}`}/><div><b>{unit.name}</b><small>{unit.placement} placement · {unit.clientId} · slot {unit.slotId} · {unit.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>begin(unit)} aria-label={`Edit ${unit.name}`} data-testid={`button-edit-ad-${unit.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>deleteUnit(unit)} aria-label={`Delete ${unit.name}`} data-testid={`button-delete-ad-${unit.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
+    {(create.isError||update.isError||remove.isError)&&<div className="error-box admin-action-error" role="alert" data-testid="state-ad-unit-error">The ad unit could not be saved or removed. Check the validated AdSense snippet and try again.</div>}
+    {open&&<div className="modal-backdrop" role="presentation" onClick={reset}><div className="settings-modal card-surface" role="dialog" aria-modal="true" aria-labelledby="ad-modal-title" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">ADSENSE UNIT</div><h2 id="ad-modal-title">{editing?'Edit ad unit':'Add ad unit'}</h2></div><button className="icon-button" onClick={reset} aria-label="Close dialog" data-testid="button-close-ad-modal"><X/></button></div>
+      <form onSubmit={save} className="settings-form"><label><span className="label">Unit name</span><input className="field" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} placeholder="Homepage content placement" data-testid="input-ad-name"/></label>
+        <label><span className="label">Public placement</span><select className="field" value={placement} onChange={e=>setPlacement(e.target.value as AdminAdUnitInput['placement'])} data-testid="select-ad-placement"><option value="header">Header</option><option value="sidebar">Sidebar</option><option value="content">Content</option><option value="footer">Footer</option></select></label>
+        <label><span className="label">Canonical AdSense code snippet</span><textarea className="field ad-code-field font-mono" rows={7} required minLength={20} maxLength={10000} value={snippet} onChange={e=>setSnippet(e.target.value)} placeholder="Paste the AdSense unit snippet provided by Google" data-testid="input-ad-code"/></label>
+        <p className="field-help safety-note"><ShieldCheck size={14}/> Snippet is sent to the API for validation and is never executed or inserted into the page. Public ads render using validated client and slot IDs with Google's fixed script URL.</p>
+        <label className="active-toggle"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)} data-testid="input-ad-active"/> Active on public pages</label>
+        <div className="modal-actions"><button type="button" className="btn-quiet" onClick={reset} data-testid="button-cancel-ad">Cancel</button><button type="submit" className="btn-primary" disabled={create.isPending||update.isPending} data-testid="button-save-ad">{create.isPending||update.isPending?'Saving…':'Save ad unit'} <Check size={15}/></button></div>
+      </form>
+    </div></div>}
+  </AdminShell></AdminGate>;
+}
+
 function Router() {
   const [location]=useLocation();
   return <ErrorBoundary resetKey={location}><Switch>
     <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
     <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/settings" component={AdminSettings}/>
+    <Route path="/admin/video-settings" component={AdminVideoSettings}/><Route path="/admin/google-ads" component={AdminGoogleAds}/>
     <Route path="/admin" component={NotFound}/><Route component={NotFound}/>
   </Switch></ErrorBoundary>;
 }

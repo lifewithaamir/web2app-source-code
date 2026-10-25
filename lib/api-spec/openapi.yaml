@@ -747,6 +747,11 @@ components:
           type: number
         playStoreOfferUsd:
           type: number
+        buildEstimateMinutes:
+          type: number
+          multipleOf: 1
+          minimum: 1
+          maximum: 180
         siteUrl:
           type: string
         demoVideoTitle:
@@ -767,7 +772,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicContact"
-      required: [brandName, slogan, downloadFeeUsd, playStoreOfferUsd, siteUrl, demoVideoTitle, demoVideoEmbedUrl, googleTagId, activeAds, paymentMethods, contacts]
+      required: [brandName, slogan, downloadFeeUsd, playStoreOfferUsd, buildEstimateMinutes, siteUrl, demoVideoTitle, demoVideoEmbedUrl, googleTagId, activeAds, paymentMethods, contacts]
     AdPlacement:
       type: string
       enum: [header, sidebar, content, footer]
@@ -811,7 +816,7 @@ components:
           maxLength: 2000
         googleTagId:
           type: ["string", "null"]
-          pattern: "^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$"
+          pattern: "^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$"
       required: [demoVideoTitle, demoVideoUrl, googleTagId]
     AdminAdUnit:
       type: object

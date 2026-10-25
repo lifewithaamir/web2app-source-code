@@ -1,2 +1,4 @@
 - [Orval Zod exports](orval-zod-exports.md) — after codegen, keep the Zod barrel from star-exporting duplicate generated params.
 - [Pino test bundles](pino-test-bundles.md) — esbuild's Pino plugin adds worker entrypoints; keep generated output names distinct in test bundles.
+- [Build ETA calibration](build-eta-calibration.md) — keep the customer-facing GitHub Actions duration approximate and configurable; calibrate against customer-triggered runs when available.
+- [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.

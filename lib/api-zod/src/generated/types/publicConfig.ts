@@ -14,6 +14,11 @@ export interface PublicConfig {
   slogan: string;
   downloadFeeUsd: number;
   playStoreOfferUsd: number;
+  /**
+     * @minimum 1
+     * @maximum 180
+     */
+  buildEstimateMinutes: number;
   siteUrl: string;
   demoVideoTitle: string;
   /** @nullable */

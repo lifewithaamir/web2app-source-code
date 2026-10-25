@@ -20,11 +20,17 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary Get public platform settings
  */
+export const getPublicConfigResponseBuildEstimateMinutesMax = 180;
+export const getPublicConfigResponseBuildEstimateMinutesMultipleOf = 1;
+
+
+
 export const GetPublicConfigResponse = zod.object({
   "brandName": zod.string(),
   "slogan": zod.string(),
   "downloadFeeUsd": zod.number(),
   "playStoreOfferUsd": zod.number(),
+  "buildEstimateMinutes": zod.number().min(1).max(getPublicConfigResponseBuildEstimateMinutesMax).multipleOf(getPublicConfigResponseBuildEstimateMinutesMultipleOf),
   "siteUrl": zod.string(),
   "demoVideoTitle": zod.string(),
   "demoVideoEmbedUrl": zod.string().nullable(),
@@ -320,7 +326,7 @@ export const updateAdminSiteSettingsBodyDemoVideoTitleMax = 120;
 
 export const updateAdminSiteSettingsBodyDemoVideoUrlMax = 2000;
 
-export const updateAdminSiteSettingsBodyGoogleTagIdRegExp = new RegExp('^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$');
+export const updateAdminSiteSettingsBodyGoogleTagIdRegExp = new RegExp('^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$');
 
 
 export const UpdateAdminSiteSettingsBody = zod.object({

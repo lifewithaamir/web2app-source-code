@@ -55,12 +55,15 @@ function SplashContent({
           <Image
             source={{ uri: logo }}
             style={[styles.logo, { borderColor: theme.accent }]}
-            resizeMode="cover"
+            resizeMode="contain"
           />
         ) : (
-          <View style={[styles.logoPlaceholder, { borderColor: theme.accent, backgroundColor: theme.accent + '22' }]}>
-            <Text style={[styles.logoMark, { color: theme.accent }]}>W</Text>
-          </View>
+          <Image
+            source={require('../assets/images/icon.png')}
+            style={[styles.logo, { borderColor: theme.accent }]}
+            resizeMode="contain"
+            accessibilityLabel="WebToApp Cloud logo"
+          />
         )}
         <Text style={[styles.brandName, { color: theme.text }]}>{brand}</Text>
         <Text style={[styles.tagline, { color: theme.subtext ?? '#94a3b8' }]}>
@@ -82,8 +85,6 @@ const styles = StyleSheet.create({
   accentBar:       { position: 'absolute', top: 0, left: 0, right: 0, height: 4 },
   content:         { alignItems: 'center', gap: 16 },
   logo:            { width: 120, height: 120, borderRadius: 28, borderWidth: 3 },
-  logoPlaceholder: { width: 120, height: 120, borderRadius: 28, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  logoMark:        { fontSize: 48, fontWeight: '800' },
   brandName:       { fontSize: 34, fontWeight: '800', letterSpacing: -1, textAlign: 'center' },
   tagline:         { fontSize: 14, letterSpacing: 0.4 },
   loader:          { marginTop: 8 },

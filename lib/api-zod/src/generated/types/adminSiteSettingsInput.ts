@@ -19,7 +19,7 @@ export interface AdminSiteSettingsInput {
   demoVideoUrl: string | null;
   /**
      * @nullable
-     * @pattern ^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$
+     * @pattern ^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$
      */
   googleTagId: string | null;
 }

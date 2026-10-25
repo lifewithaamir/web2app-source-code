@@ -15,6 +15,14 @@ const appName = String(payload.appName ?? "").trim();
 const websiteUrl = new URL(String(payload.websiteUrl ?? ""));
 const themeColor = String(payload.themeColor ?? "");
 const defaultLanguage = String(payload.defaultLanguage ?? "en");
+const themeByColor = {
+  "#d4af37": { id: "dark-luxury", accent: "#d4af37" },
+  "#00d4ff": { id: "modern-ocean", accent: "#00d4ff" },
+  "#374151": { id: "minimal-clean", accent: "#374151" },
+  "#14532d": { id: "emerald-pro", accent: "#d4af37" },
+  "#d946ef": { id: "vibrant-purple", accent: "#d946ef" },
+  "#dc2626": { id: "sunset-crimson", accent: "#dc2626" },
+};
 
 if (!appName || appName.length > 60) {
   throw new Error("The app name must contain 1 to 60 characters.");
@@ -39,6 +47,7 @@ const currentThemeMatch = existingConfigText.match(
 const currentTaglineMatch = existingConfigText.match(
   /splashTagline:\s*['"]([^'"]+)['"]/,
 );
+const selectedTheme = themeByColor[themeColor.toLowerCase()];
 
 const mobileConfig = {
   appName,
@@ -50,9 +59,9 @@ const mobileConfig = {
   selectedLanguages: Array.isArray(payload.selectedLanguages)
     ? payload.selectedLanguages
     : [defaultLanguage],
-  primaryColor: themeColor,
+  primaryColor: selectedTheme?.accent ?? themeColor,
   themeSettings: {
-    defaultTheme: currentThemeMatch?.[1] ?? "dark-luxury",
+    defaultTheme: selectedTheme?.id ?? currentThemeMatch?.[1] ?? "dark-luxury",
     splashTagline: currentTaglineMatch?.[1] ?? "Build, convert, launch",
   },
 };

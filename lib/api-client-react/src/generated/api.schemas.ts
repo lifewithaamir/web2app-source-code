@@ -92,6 +92,11 @@ export interface PublicConfig {
   slogan: string;
   downloadFeeUsd: number;
   playStoreOfferUsd: number;
+  /**
+     * @minimum 1
+     * @maximum 180
+     */
+  buildEstimateMinutes: number;
   siteUrl: string;
   demoVideoTitle: string;
   /** @nullable */
@@ -124,7 +129,7 @@ export interface AdminSiteSettingsInput {
   demoVideoUrl: string | null;
   /**
      * @nullable
-     * @pattern ^(G-[A-Z0-9]{6,16}|GTM-[A-Z0-9]{4,16})$
+     * @pattern ^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$
      */
   googleTagId: string | null;
 }
