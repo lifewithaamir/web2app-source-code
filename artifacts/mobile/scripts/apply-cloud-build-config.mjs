@@ -16,8 +16,8 @@ const websiteUrl = new URL(String(payload.websiteUrl ?? ""));
 const themeColor = String(payload.themeColor ?? "");
 const defaultLanguage = String(payload.defaultLanguage ?? "en");
 
-if (!appName || appName.length > 40) {
-  throw new Error("The app name must contain 1 to 40 characters.");
+if (!appName || appName.length > 60) {
+  throw new Error("The app name must contain 1 to 60 characters.");
 }
 if (!["https:", "http:"].includes(websiteUrl.protocol)) {
   throw new Error("The website URL must use HTTP or HTTPS.");

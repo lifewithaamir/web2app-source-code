@@ -137,7 +137,7 @@ export async function allowRequest(
 
 export function sessionCookieOptions(maxAgeMs: number) {
   const configuredSameSite = process.env.COOKIE_SAME_SITE?.toLowerCase();
-  const sameSite =
+  const sameSite: "lax" | "strict" | "none" =
     configuredSameSite === "strict" || configuredSameSite === "none"
       ? configuredSameSite
       : "lax";

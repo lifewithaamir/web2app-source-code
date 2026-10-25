@@ -57,7 +57,7 @@ Requirements: Node.js 24, pnpm 10, and a PostgreSQL database.
    PORT=5173 BASE_PATH=/ pnpm --filter @workspace/web2app run dev
    ```
 
-The web development server proxies `/api` to `API_SERVER_URL` (default `http://127.0.0.1:8080`). For production, serve the web build and route `/api` to the API service through the same origin. If using separate web and API domains, set `VITE_API_BASE_URL`, `PUBLIC_BASE_URL`, `CORS_ORIGINS`, and `COOKIE_SAME_SITE=None`; use HTTPS so secure session cookies work.
+The web development server proxies `/api` to `API_SERVER_URL` (default `http://127.0.0.1:8080`). For production, serve the web build and route `/api` to the API service through the same origin. If using separate web and API domains, set `VITE_API_BASE_URL`, `PUBLIC_BASE_URL`, `CORS_ORIGINS`, `COOKIE_SAME_SITE=None`, and `COOKIE_SECURE=true`; use HTTPS so secure session cookies work. Set `TRUST_PROXY=true` only when the API is behind a trusted reverse proxy.
 
 ## Hosting and storage
 

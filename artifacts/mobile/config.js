@@ -5,15 +5,15 @@
  * when the app launches; no in-app configuration screen is required.
  */
 export default {
-  appName: 'Web2App',
+  appName: 'WebToApp Cloud',
   websiteUrl: 'https://example.com',
   showAppHeader: false,
   enableBackToTop: true,
   logo: null,
   language: 'en',
-  primaryColor: '#d4af37',
+  primaryColor: '#2678c9',
   themeSettings: {
     defaultTheme: 'dark-luxury',
-    splashTagline: 'Powered by Web2App',
+    splashTagline: 'Build, convert, launch',
   },
 };

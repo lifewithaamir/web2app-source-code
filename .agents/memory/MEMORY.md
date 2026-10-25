@@ -1,0 +1,1 @@
+- [Orval Zod exports](orval-zod-exports.md) — after codegen, keep the Zod barrel from star-exporting duplicate generated params.
