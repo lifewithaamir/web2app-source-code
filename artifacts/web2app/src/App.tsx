@@ -20,18 +20,16 @@ import {
   X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone,
 } from 'lucide-react';
 import CreateAppPhonePreview from '@/components/create-app-phone-preview';
-import { themes, type ThemeId } from '@/lib/themes';
+import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
+import { getContainedImageBounds } from '@/lib/logo-fit';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
+import buildContract from '../../mobile/constants/app-build-contract.json';
 
 const client = new QueryClient();
 setBaseUrl(import.meta.env.VITE_API_BASE_URL?.trim() || null);
 let activePublicAdSurfaces = 0;
-const languages = [
-  ['en','English'],['de','Deutsch'],['fr','Français'],['es','Español'],['it','Italiano'],
-  ['nl','Nederlands'],['pt','Português'],['pl','Polski'],['tr','Türkçe'],['ar','العربية'],
-  ['ur','اردو'],['ru','Русский'],['zh','中文'],['ja','日本語'],['ko','한국어'],
-] as const;
+const languages = buildContract.languages.map(({ code, name }) => [code, name] as const);
 
 type LogoRatio = '1:1' | '4:3' | '16:9' | '9:16';
 const logoRatioOptions: { value: LogoRatio; label: string; width: number; height: number }[] = [
@@ -40,15 +38,6 @@ const logoRatioOptions: { value: LogoRatio; label: string; width: number; height
   { value: '16:9', label: 'Wide · 16:9', width: 768, height: 432 },
   { value: '9:16', label: 'Portrait · 9:16', width: 432, height: 768 },
 ];
-const themeBuildColors: Record<ThemeId, string> = {
-  'dark-luxury': '#d4af37',
-  'modern-ocean': '#00d4ff',
-  'minimal-clean': '#374151',
-  'emerald-pro': '#14532d',
-  'vibrant-purple': '#d946ef',
-  'sunset-crimson': '#dc2626',
-};
-
 async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> {
   const preset = logoRatioOptions.find((option) => option.value === ratio) ?? logoRatioOptions[0];
   const sourceUrl = URL.createObjectURL(file);
@@ -64,11 +53,14 @@ async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> 
     canvas.height = preset.height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('The logo image could not be processed in this browser.');
-    const scale = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
-    const width = image.naturalWidth * scale;
-    const height = image.naturalHeight * scale;
+    const bounds = getContainedImageBounds(
+      image.naturalWidth,
+      image.naturalHeight,
+      canvas.width,
+      canvas.height,
+    );
     context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    context.drawImage(image, bounds.x, bounds.y, bounds.width, bounds.height);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((result) => result ? resolve(result) : reject(new Error('The logo image could not be processed.')), 'image/webp', 0.92);
     });
@@ -301,8 +293,8 @@ function CreatePage() {
   const submit = useCreateAppRequest();
   const [name,setName] = useState(''); const [url,setUrl] = useState('');
   const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
-  const [selected,setSelected] = useState<string[]>(['en']); const [previewUrl,setPreviewUrl] = useState('');
-  const [defaultLang,setDefaultLang] = useState('en'); const [logo,setLogo] = useState(''); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
+  const [selected,setSelected] = useState<string[]>([buildContract.defaultLanguage]); const [previewUrl,setPreviewUrl] = useState('');
+  const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const logoInputRef=useRef<HTMLInputElement>(null);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string}|null>(null); const [pinCopied,setPinCopied] = useState(false);
   const selectedTheme=themes.find((theme)=>theme.id===themeId)||themes[0];
@@ -339,7 +331,7 @@ function CreatePage() {
     event.preventDefault();
     if (!challenge) return;
     const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:themeBuildColors[themeId],logoObjectKey:logo||null,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
+    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey:logo||null,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
     submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt,createdAt:new Date().toISOString()})});
   };
   if (complete) {

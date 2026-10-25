@@ -132,6 +132,30 @@ afterEach(() => {
 });
 
 describe('customer PIN return flow', () => {
+  it('submits the selected theme and RTL language settings from the form', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(
+      screen.getByTestId('option-theme-emerald-pro').querySelector('input')!,
+    );
+    await user.click(screen.getByTestId('language-option-ar').querySelector('input')!);
+    await user.selectOptions(screen.getByTestId('select-default-language'), 'ar');
+    expect(screen.getByText('Emerald Pro theme selected')).toBeTruthy();
+    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect(mocks.createRequest).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        themeColor: '#14532d',
+        selectedLanguages: ['en', 'ar'],
+        defaultLanguage: 'ar',
+      }),
+    });
+  });
+
   it('shows a new PIN, copies it, and explains the typical build estimate', async () => {
     const user = userEvent.setup();
     stubClipboardWriteText();

@@ -1,17 +1,10 @@
-export const LANGUAGES: Array<{ code: string; name: string; dir: 'ltr' | 'rtl' }> = [
-  { code: 'en', name: 'English', dir: 'ltr' },
-  { code: 'de', name: 'Deutsch', dir: 'ltr' },
-  { code: 'fr', name: 'Français', dir: 'ltr' },
-  { code: 'es', name: 'Español', dir: 'ltr' },
-  { code: 'it', name: 'Italiano', dir: 'ltr' },
-  { code: 'nl', name: 'Nederlands', dir: 'ltr' },
-  { code: 'pt', name: 'Português', dir: 'ltr' },
-  { code: 'pl', name: 'Polski', dir: 'ltr' },
-  { code: 'tr', name: 'Türkçe', dir: 'ltr' },
-  { code: 'ar', name: 'العربية', dir: 'rtl' },
-  { code: 'ur', name: 'اردو', dir: 'rtl' },
-  { code: 'ru', name: 'Русский', dir: 'ltr' },
-  { code: 'zh', name: '中文', dir: 'ltr' },
-  { code: 'ja', name: '日本語', dir: 'ltr' },
-  { code: 'ko', name: '한국어', dir: 'ltr' },
-];
+import contract from './app-build-contract.json';
+
+export const LANGUAGES: Array<{ code: string; name: string; dir: 'ltr' | 'rtl' }> =
+  contract.languages.map(({ code, name, dir }) => ({
+    code,
+    name,
+    dir: dir as 'ltr' | 'rtl',
+  }));
+
+export const DEFAULT_LANGUAGE = contract.defaultLanguage;

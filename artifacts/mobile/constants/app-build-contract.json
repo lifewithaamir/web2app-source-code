@@ -1,0 +1,64 @@
+{
+  "defaultLanguage": "en",
+  "languages": [
+    { "code": "en", "name": "English", "dir": "ltr" },
+    { "code": "de", "name": "Deutsch", "dir": "ltr" },
+    { "code": "fr", "name": "Français", "dir": "ltr" },
+    { "code": "es", "name": "Español", "dir": "ltr" },
+    { "code": "it", "name": "Italiano", "dir": "ltr" },
+    { "code": "nl", "name": "Nederlands", "dir": "ltr" },
+    { "code": "pt", "name": "Português", "dir": "ltr" },
+    { "code": "pl", "name": "Polski", "dir": "ltr" },
+    { "code": "tr", "name": "Türkçe", "dir": "ltr" },
+    { "code": "ar", "name": "العربية", "dir": "rtl" },
+    { "code": "ur", "name": "اردو", "dir": "rtl" },
+    { "code": "ru", "name": "Русский", "dir": "ltr" },
+    { "code": "zh", "name": "中文", "dir": "ltr" },
+    { "code": "ja", "name": "日本語", "dir": "ltr" },
+    { "code": "ko", "name": "한국어", "dir": "ltr" }
+  ],
+  "themes": [
+    {
+      "id": "dark-luxury",
+      "name": "Dark Luxury",
+      "colors": { "bg": "#1e293b", "accent": "#d4af37", "text": "#ffffff" },
+      "subtext": "#94a3b8",
+      "buildColor": "#d4af37"
+    },
+    {
+      "id": "modern-ocean",
+      "name": "Modern Ocean",
+      "colors": { "bg": "#0f2044", "accent": "#00d4ff", "text": "#ffffff" },
+      "subtext": "#93c5fd",
+      "buildColor": "#00d4ff"
+    },
+    {
+      "id": "minimal-clean",
+      "name": "Minimal Clean",
+      "colors": { "bg": "#f8fafc", "accent": "#374151", "text": "#111827" },
+      "subtext": "#6b7280",
+      "buildColor": "#374151"
+    },
+    {
+      "id": "emerald-pro",
+      "name": "Emerald Pro",
+      "colors": { "bg": "#14532d", "accent": "#d4af37", "text": "#ffffff" },
+      "subtext": "#86efac",
+      "buildColor": "#14532d"
+    },
+    {
+      "id": "vibrant-purple",
+      "name": "Vibrant Purple",
+      "colors": { "bg": "#1a0533", "accent": "#d946ef", "text": "#ffffff" },
+      "subtext": "#c084fc",
+      "buildColor": "#d946ef"
+    },
+    {
+      "id": "sunset-crimson",
+      "name": "Sunset Crimson",
+      "colors": { "bg": "#1c1c1e", "accent": "#dc2626", "text": "#ffffff" },
+      "subtext": "#9ca3af",
+      "buildColor": "#dc2626"
+    }
+  ]
+}
