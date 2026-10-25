@@ -178,8 +178,8 @@ body {
 .hero-ad-slot { grid-column: 1 / -1; width: 100%; }
 .request-sidebar-ad { width: min(100%, 790px); margin: 0 auto 18px; }
 .tutorial-section {
-  padding-top: 62px;
-  padding-bottom: 68px;
+  padding-top: 90px;
+  padding-bottom: 94px;
   display: grid;
   grid-template-columns: .8fr 1.2fr;
   align-items: center;
@@ -216,7 +216,7 @@ body {
 .video-empty>small { color: #768b91; max-width: 310px; line-height: 1.55; }
 .video-empty .btn-quiet { margin-top: 4px; font-size: 11px; }
 .video-skeleton { position: absolute; inset: 0; background: linear-gradient(100deg,#dce8e7 30%,#edf3ed 50%,#dce8e7 70%); background-size: 220%; animation: sheen 1.2s infinite; }
-.faq-section { display: grid; grid-template-columns: .72fr 1.28fr; gap: clamp(24px,7vw,92px); padding-top: 58px; padding-bottom: 68px; border-top: 1px solid #dfe5df; }
+.faq-section { display: grid; grid-template-columns: .72fr 1.28fr; gap: clamp(24px,7vw,92px); padding-top: 76px; padding-bottom: 102px; border-top: 1px solid #dfe5df; }
 .faq-section h2 em { color: var(--blue); font-style: normal; }
 .faq-list { border-top: 1px solid #dbe3df; }
 .faq-list details { border-bottom: 1px solid #dbe3df; padding: 18px 2px; }
@@ -246,7 +246,7 @@ body {
 .ad-setting-row .setting-kind small { overflow-wrap: anywhere; }
 
 @media (max-width: 767px) {
-  .tutorial-section,.faq-section { grid-template-columns: 1fr; padding-top: 46px; padding-bottom: 50px; }
+  .tutorial-section,.faq-section { grid-template-columns: 1fr; padding-top: 62px; padding-bottom: 66px; }
   .tutorial-section { gap: 24px; }
   .faq-section { gap: 15px; }
   .video-frame { min-height: 200px; }
