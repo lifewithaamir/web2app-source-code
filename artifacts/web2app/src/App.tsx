@@ -77,7 +77,8 @@ function normalizePreviewUrl(value: string): string {
   try {
     const candidate = /^https?:\/\//i.test(value.trim()) ? value.trim() : `https://${value.trim()}`;
     const url = new URL(candidate);
-    return ['http:', 'https:'].includes(url.protocol) && url.hostname.includes('.') ? url.href : '';
+    return ['http:', 'https:'].includes(url.protocol) &&
+      (url.hostname.includes('.') || url.hostname === 'localhost') ? url.href : '';
   } catch {
     return '';
   }
@@ -300,6 +301,15 @@ function CreatePage() {
   const selectedTheme=themes.find((theme)=>theme.id===themeId)||themes[0];
   useEffect(() => { cap.mutate(); }, []);
   useEffect(() => () => { if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl); }, [logoPreviewUrl]);
+  useEffect(() => {
+    const nextPreviewUrl = normalizePreviewUrl(url);
+    if (!nextPreviewUrl) {
+      setPreviewUrl('');
+      return;
+    }
+    const timer = window.setTimeout(() => setPreviewUrl(nextPreviewUrl), 450);
+    return () => window.clearTimeout(timer);
+  }, [url]);
   const challenge = cap.data;
   const refresh = () => {setCaptchaAnswer(''); cap.mutate();};
   const toggleLanguage = (code: string) => {
@@ -345,7 +355,7 @@ function CreatePage() {
       <div className="form-step-title"><span>01</span><div><b>App details</b><small>The name and website customers know</small></div></div>
       <div className="field-grid mobile-stack">
         <label><span className="label">App name</span><input className="field" data-testid="input-app-name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Northside Bakery"/></label>
-        <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>{setUrl(e.target.value);setPreviewUrl('');}} onBlur={e=>setPreviewUrl(normalizePreviewUrl(e.currentTarget.value))} required type="url" placeholder="https://yourbusiness.com"/></label>
+         <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} onBlur={e=>setPreviewUrl(normalizePreviewUrl(e.currentTarget.value))} required type="url" placeholder="https://yourbusiness.com"/></label>
       </div>
       <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div></fieldset>
       <div className="field-grid mobile-stack">
@@ -362,7 +372,7 @@ function CreatePage() {
       {cfg.isError&&<LoadError retry={()=>cfg.refetch()} message="Could not load current pricing. Please retry before submitting."/>}
       <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||!challenge||!cfg.data} data-testid="button-submit-app">{submit.isPending?'Sending your request…':'Request my app'} <ArrowRight size={17}/></button>
        <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. Queue and build times vary, and you can return with the PIN anytime.</p>
-     </form></div><aside className="create-preview-panel card-surface"><div className="create-preview-heading"><div className="eyebrow">LIVE ANDROID PREVIEW</div><h2>Your app, in context</h2><p>{selectedTheme.name} theme selected</p></div><CreateAppPhonePreview appName={name} websiteUrl={previewUrl} themeId={themeId} logoPreviewUrl={logoPreviewUrl||null} logoRatio={logoRatio}/><AdPlacementBlock placement="sidebar"/></aside></div>
+      </form></div><aside className="create-preview-panel card-surface"><div className="create-preview-heading"><div className="eyebrow">LIVE WEBSITE PREVIEW</div><h2>Your site, in the app</h2><p data-testid="text-preview-theme-selection">{selectedTheme.name} theme · your website keeps its own design</p><p className="preview-explainer" data-testid="text-preview-explainer">The phone is a visual demo, not a built APK. If a site blocks embedding, use Open website below.</p></div><CreateAppPhonePreview appName={name} websiteUrl={previewUrl} themeId={themeId} logoPreviewUrl={logoPreviewUrl||null} logoRatio={logoRatio}/><AdPlacementBlock placement="sidebar"/></aside></div>
   </main></PublicFrame>;
 }
 

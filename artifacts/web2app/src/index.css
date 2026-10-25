@@ -387,6 +387,7 @@ body {
 .create-preview-panel { position:sticky;top:18px;display:grid;gap:15px;align-content:start;padding:19px 17px; }
 .create-preview-heading .eyebrow { color:#6f8795; }
 .create-preview-heading h2 { margin:7px 0 0;font:600 18px/1.2 'Space Grotesk',sans-serif;letter-spacing:-.04em;color:#263d51; }
+.create-preview-heading .preview-explainer { margin:6px 0 0;color:#71838d;font-size:11px;line-height:1.5; }
 .theme-picker { min-width:0;margin:0;padding:0;border:0; }
 .theme-picker legend { margin-bottom:10px; }
 .theme-options { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; }

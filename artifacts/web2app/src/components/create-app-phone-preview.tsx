@@ -60,6 +60,9 @@ export default function CreateAppPhonePreview({
 }: CreateAppPhonePreviewProps) {
   const theme = themes.find((item) => item.id === themeId) ?? themes[0];
   const safeUrl = getSafeWebUrl(websiteUrl);
+  const sameOrigin = safeUrl
+    ? new URL(safeUrl).origin === window.location.origin
+    : false;
   const displayName = appName.trim() || 'Your app name';
   const domain = getDomain(safeUrl);
   const isLightTheme = theme.id === 'minimal-clean';
@@ -73,12 +76,12 @@ export default function CreateAppPhonePreview({
     width: '100%',
     height: '100%',
     border: 0,
-    background: '#fff',
+    background: theme.colors.bg,
   };
 
   return (
     <section
-      aria-label="Android app preview"
+      aria-label="Illustrative website preview inside an Android phone"
       data-testid="preview-android-phone"
       style={{
         display: 'grid',
@@ -89,13 +92,14 @@ export default function CreateAppPhonePreview({
       }}
     >
       <div
+        data-testid="preview-phone-frame"
         style={{
           width: 'min(100%, 286px)',
           padding: '8px',
           borderRadius: 39,
           background: 'linear-gradient(145deg, #52616e, #17232e 34%, #09131c)',
-          border: '1px solid rgba(255,255,255,.5)',
-          boxShadow: '0 24px 52px rgba(24,47,65,.22), 0 5px 12px rgba(24,47,65,.12)',
+          border: `1px solid ${theme.colors.accent}`,
+          boxShadow: `0 24px 52px rgba(24,47,65,.22), 0 5px 12px rgba(24,47,65,.12), 0 0 0 2px ${theme.colors.accent}33`,
           position: 'relative',
         }}
       >
@@ -188,15 +192,17 @@ export default function CreateAppPhonePreview({
             </span>
           </div>
 
-          <div style={{ position: 'relative', flex: 1, minHeight: 0, background: '#f7f8f7' }}>
+          <div style={{ position: 'relative', flex: 1, minHeight: 0, background: theme.colors.bg }}>
             {safeUrl ? (
               <iframe
                 src={safeUrl}
                 title={`${displayName} website preview`}
                 data-testid="iframe-website-preview"
-                sandbox="allow-scripts allow-forms"
+                sandbox={sameOrigin
+                  ? 'allow-scripts allow-forms'
+                  : 'allow-scripts allow-forms allow-same-origin'}
                 referrerPolicy="no-referrer"
-                loading="lazy"
+                loading="eager"
                 style={frameStyle}
               />
             ) : (
@@ -414,6 +420,22 @@ export default function CreateAppPhonePreview({
             {domain}
           </span>
         )}
+        {safeUrl && (
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="link-preview-open-website"
+            style={{
+              color: theme.colors.accent,
+              fontSize: 11,
+              fontWeight: 800,
+              textDecoration: 'none',
+            }}
+          >
+            Open website ↗
+          </a>
+        )}
         <p
           data-testid="text-preview-embed-note"
           style={{
@@ -424,7 +446,7 @@ export default function CreateAppPhonePreview({
             lineHeight: 1.55,
           }}
         >
-          Some websites block embedded previews; they can still open in your APK.
+          Visual demo only—not a built APK. Your selected theme styles the app shell, not your website. Some sites block embedded previews; use “Open website” to view them.
         </p>
       </div>
     </section>

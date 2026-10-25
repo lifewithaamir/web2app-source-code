@@ -7,6 +7,8 @@ The customer-facing WebToApp Cloud product is one website. The phone shown in it
 
 For generated APKs, native wrapper controls follow the selected default language's direction (RTL for Arabic and Urdu, LTR otherwise). The embedded customer website keeps its own HTML/CSS direction and must not be forcibly changed by the wrapper.
 
-**Why:** The user clarified that the mock phone is only a simple visual preview and chose to apply RTL/LTR to native wrapper controls while leaving customer-owned website layout intact. Treating the Expo source as a second customer-facing app could confuse users or lead to removing build-critical code.
+Theme selection affects the app shell shown around the website preview; it must not recolor or otherwise rewrite the customer's webpage.
 
-**How to apply:** Keep the website as the public product. Describe the form's phone mockup as illustrative, treat Expo as internal APK build infrastructure, and use the selected app language for native shell direction without overriding the website's own direction.
+**Why:** The user clarified that the mock phone is only a simple visual preview, chose to apply RTL/LTR to native wrapper controls while leaving customer-owned website layout intact, and asked to preview the actual website body. The selected app theme should not misrepresent the site's own branding. Treating the Expo source as a second customer-facing app could confuse users or lead to removing build-critical code.
+
+**How to apply:** Keep the website as the public product. Describe the form's phone mockup as illustrative, treat Expo as internal APK build infrastructure, apply selected theme and language direction only to native shell elements, and preserve the website's own document styles and direction.

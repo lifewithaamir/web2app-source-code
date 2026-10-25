@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -126,12 +126,58 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   restoreClipboard?.();
   restoreClipboard = undefined;
   vi.restoreAllMocks();
 });
 
 describe('customer PIN return flow', () => {
+  it('updates the live website preview from the typed URL and reflects the selected theme', async () => {
+    vi.useFakeTimers();
+    render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-website-url'), {
+      target: { value: 'https://demo.example' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    const iframe = screen.getByTestId('iframe-website-preview');
+    expect(iframe.getAttribute('src')).toBe('https://demo.example/');
+    expect(iframe.getAttribute('sandbox')).toContain('allow-same-origin');
+
+    fireEvent.click(
+      screen.getByTestId('option-theme-vibrant-purple').querySelector('input')!,
+    );
+    expect(screen.getByTestId('text-preview-theme-selection').textContent).toContain(
+      'Vibrant Purple theme',
+    );
+    expect(
+      screen.getByTestId('text-preview-theme').querySelector('i')?.getAttribute('style'),
+    ).toContain('rgb(217, 70, 239)');
+    expect(screen.getByTestId('preview-phone-frame').getAttribute('style')).toContain(
+      'rgb(217, 70, 239)',
+    );
+  });
+
+  it('keeps same-origin website previews sandboxed', async () => {
+    vi.useFakeTimers();
+    render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-website-url'), {
+      target: { value: `${window.location.origin}/same-origin-demo` },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(screen.getByTestId('iframe-website-preview').getAttribute('sandbox')).not.toContain(
+      'allow-same-origin',
+    );
+  });
+
   it('submits the selected theme and RTL language settings from the form', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -141,7 +187,9 @@ describe('customer PIN return flow', () => {
     );
     await user.click(screen.getByTestId('language-option-ar').querySelector('input')!);
     await user.selectOptions(screen.getByTestId('select-default-language'), 'ar');
-    expect(screen.getByText('Emerald Pro theme selected')).toBeTruthy();
+    expect(screen.getByTestId('text-preview-theme-selection').textContent).toContain(
+      'Emerald Pro theme',
+    );
     await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
