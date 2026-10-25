@@ -1,4 +1,13 @@
+import { useState } from 'react';
 import { themes, type ThemeId } from '../lib/themes';
+
+const previewViews = [
+  { id: 'screen', label: 'App screen' },
+  { id: 'launcher', label: 'Launcher icon' },
+  { id: 'splash', label: 'Splash screen' },
+] as const;
+
+type PreviewView = (typeof previewViews)[number]['id'];
 
 export interface CreateAppPhonePreviewProps {
   appName: string;
@@ -63,6 +72,7 @@ export default function CreateAppPhonePreview({
   defaultLanguage,
   defaultLanguageName,
 }: CreateAppPhonePreviewProps) {
+  const [activeView, setActiveView] = useState<PreviewView>('screen');
   const theme = themes.find((item) => item.id === themeId) ?? themes[0];
   const safeUrl = getSafeWebUrl(websiteUrl);
   const displayName = appName.trim() || 'Your app name';
@@ -86,6 +96,70 @@ export default function CreateAppPhonePreview({
         fontFamily: "'Manrope', sans-serif",
       }}
     >
+      <div
+        role="tablist"
+        aria-label="Preview type"
+        data-testid="preview-type-tabs"
+        style={{
+          width: 'min(100%, 310px)',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: 4,
+          padding: 4,
+          border: '1px solid #dce5e2',
+          borderRadius: 12,
+          background: '#f2f6f3',
+        }}
+      >
+        {previewViews.map(({ id: view, label }) => (
+          <button
+            key={view}
+            type="button"
+            role="tab"
+            id={`preview-tab-${view}`}
+            aria-selected={activeView === view}
+            aria-controls="preview-panel"
+            tabIndex={activeView === view ? 0 : -1}
+            data-testid={`button-preview-${view}`}
+            onClick={() => setActiveView(view)}
+            onKeyDown={(event) => {
+              const currentIndex = previewViews.findIndex(({ id }) => id === view);
+              let nextIndex: number | null = null;
+              if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % previewViews.length;
+              if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + previewViews.length) % previewViews.length;
+              if (event.key === 'Home') nextIndex = 0;
+              if (event.key === 'End') nextIndex = previewViews.length - 1;
+              if (nextIndex === null) return;
+              event.preventDefault();
+              const nextView = previewViews[nextIndex].id;
+              setActiveView(nextView);
+              document.getElementById(`preview-tab-${nextView}`)?.focus();
+            }}
+            style={{
+              minHeight: 36,
+              padding: '6px 5px',
+              border: 0,
+              borderRadius: 8,
+              color: activeView === view ? theme.colors.accent : '#71838d',
+              background: activeView === view ? '#fff' : 'transparent',
+              boxShadow: activeView === view ? '0 2px 7px rgba(34,63,78,.09)' : 'none',
+              font: '700 10px/1.25 "Manrope", sans-serif',
+              cursor: 'pointer',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeView === 'screen' ? (
+        <div
+          role="tabpanel"
+          id="preview-panel"
+          aria-labelledby="preview-tab-screen"
+          data-testid="preview-panel-screen"
+          style={{ display: 'grid', justifyItems: 'center', gap: 14, width: '100%' }}
+        >
       <div
         data-testid="preview-phone-frame"
         style={{
@@ -499,6 +573,134 @@ export default function CreateAppPhonePreview({
           Stable visual mockup, not a built APK. It shows your selected branding and languages; “Open website” opens your real site separately.
         </p>
       </div>
+        </div>
+      ) : activeView === 'launcher' ? (
+        <div
+          role="tabpanel"
+          id="preview-panel"
+          aria-labelledby="preview-tab-launcher"
+          data-testid="preview-panel-launcher"
+          style={{
+            width: 'min(100%, 286px)',
+            display: 'grid',
+            justifyItems: 'center',
+            gap: 12,
+            padding: 18,
+            overflow: 'hidden',
+            border: `1px solid ${theme.colors.accent}55`,
+            borderRadius: 28,
+            color: theme.colors.text,
+            background: `radial-gradient(circle at 82% 14%, ${theme.colors.accent}55, transparent 34%), linear-gradient(145deg, ${theme.colors.bg}, ${theme.colors.bg}e8)`,
+            boxShadow: '0 18px 38px rgba(24,47,65,.16)',
+          }}
+        >
+          <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', fontSize: 9, fontWeight: 800, opacity: 0.76 }}>
+            <span>9:41</span><span>●  ▰  ▰</span>
+          </div>
+          <div style={{ width: '100%', minHeight: 130, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', alignItems: 'center', justifyItems: 'center', gap: 10 }}>
+            <span aria-hidden="true" style={{ width: 35, height: 35, borderRadius: 12, background: `${theme.colors.accent}35` }} />
+            <div
+              data-testid="preview-launcher-icon"
+              data-logo-ratio={logoRatio ?? '1:1'}
+              title={`${displayName} launcher icon · ${logoRatio ?? '1:1'} logo ratio`}
+              style={{
+                width: 76,
+                height: 76,
+                display: 'grid',
+                placeItems: 'center',
+                overflow: 'hidden',
+                borderRadius: 22,
+                border: `1px solid ${theme.colors.accent}88`,
+                background: isLightTheme ? '#fff' : `${theme.colors.bg}e8`,
+                boxShadow: `0 8px 18px ${theme.colors.accent}35`,
+              }}
+            >
+              {logoPreviewUrl ? (
+                <img
+                  src={logoPreviewUrl}
+                  alt={`${displayName} launcher icon`}
+                  data-testid="img-preview-launcher-icon"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
+              ) : (
+                <span style={{ color: theme.colors.accent, font: '700 30px/1 "Space Grotesk", sans-serif' }}>
+                  {displayName.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+            </div>
+            <span aria-hidden="true" style={{ width: 35, height: 35, borderRadius: 12, background: `${theme.colors.accent}35` }} />
+          </div>
+          <div style={{ maxWidth: 220, overflow: 'hidden', color: theme.colors.text, fontSize: 11, fontWeight: 800, textOverflow: 'ellipsis', whiteSpace: 'nowrap', textShadow: '0 1px 3px rgba(0,0,0,.22)' }}>
+            {displayName}
+          </div>
+          <div data-testid="text-preview-launcher-ratio" style={{ color: theme.colors.text, fontSize: 9, opacity: 0.76 }}>
+            Logo ratio · {logoRatio ?? '1:1'} · {theme.name} theme
+          </div>
+          <p style={{ margin: '2px 0 0', textAlign: 'center', color: theme.colors.text, fontSize: 9, lineHeight: 1.5, opacity: 0.78 }}>
+            Illustrative launcher mockup, not a compiled APK.
+          </p>
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id="preview-panel"
+          aria-labelledby="preview-tab-splash"
+          data-testid="preview-panel-splash"
+          style={{
+            width: 'min(100%, 286px)',
+            aspectRatio: '9 / 15',
+            display: 'grid',
+            gridTemplateRows: 'auto 1fr auto',
+            justifyItems: 'center',
+            padding: 18,
+            border: `1px solid ${theme.colors.accent}88`,
+            borderRadius: 34,
+            color: theme.colors.text,
+            background: theme.colors.bg,
+            boxShadow: `0 18px 38px rgba(24,47,65,.16), 0 0 0 5px ${theme.colors.accent}18`,
+          }}
+        >
+          <div style={{ width: 76, height: 5, borderRadius: 9, background: theme.colors.text, opacity: 0.28 }} aria-hidden="true" />
+          <div style={{ display: 'grid', alignContent: 'center', justifyItems: 'center', gap: 14, width: '100%', textAlign: 'center' }}>
+            <div
+              data-testid="preview-splash-logo"
+              data-logo-ratio={logoRatio ?? '1:1'}
+              style={{
+                width: logoWidth,
+                height: logoHeight,
+                aspectRatio: logoAspectRatio,
+                display: 'grid',
+                placeItems: 'center',
+                overflow: 'hidden',
+                borderRadius: 13,
+                color: theme.colors.accent,
+                background: `${theme.colors.accent}15`,
+                boxShadow: `inset 0 0 0 1px ${theme.colors.accent}44`,
+              }}
+            >
+              {logoPreviewUrl ? (
+                <img
+                  src={logoPreviewUrl}
+                  alt={`${displayName} splash screen logo`}
+                  data-testid="img-preview-splash-logo"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
+              ) : (
+                <span style={{ font: '700 21px/1 "Space Grotesk", sans-serif' }}>{displayName.slice(0, 1).toUpperCase()}</span>
+              )}
+            </div>
+            <strong data-testid="text-preview-splash-app-name" style={{ maxWidth: '100%', overflowWrap: 'anywhere', font: '600 17px/1.2 "Space Grotesk", sans-serif', letterSpacing: '-.03em' }}>
+              {displayName}
+            </strong>
+            <span style={{ color: theme.colors.accent, fontSize: 9, fontWeight: 800 }}>
+              {theme.name} theme · logo ratio {logoRatio ?? '1:1'}
+            </span>
+          </div>
+          <p style={{ margin: 0, textAlign: 'center', color: theme.colors.text, fontSize: 9, lineHeight: 1.5, opacity: 0.72 }}>
+            Illustrative startup splash mockup, not a compiled APK.
+          </p>
+        </div>
+      )}
     </section>
   );
 }
