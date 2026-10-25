@@ -1,4 +1,4 @@
-modules = ["nodejs-24", "postgresql-16"]
+modules = ["nodejs-24", "postgresql-16", "python-base-3.13"]
 
 [deployment]
 router = "application"
@@ -25,4 +25,4 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.production]
-GITHUB_REPOSITORY = "lifewithaamir/web2app-source-code"
+GITHUB_REPOSITORY = "webtoappcloud/webtoappcloud"
