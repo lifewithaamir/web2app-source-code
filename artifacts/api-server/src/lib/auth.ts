@@ -1,6 +1,6 @@
-import { scrypt as scryptCallback, randomBytes, timingSafeEqual } from "node:crypto";
+import { scrypt as scryptCallback, randomBytes } from "node:crypto";
 import { promisify } from "node:util";
-import { and, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";
 import { db } from "@workspace/db";
 import {
@@ -39,38 +39,38 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt.toString("hex")}$${derived.toString("hex")}`;
 }
 
-export async function verifyPassword(
-  password: string,
-  encoded: string,
-): Promise<boolean> {
-  const [algorithm, saltHex, digestHex] = encoded.split("$");
-  if (algorithm !== "scrypt" || !saltHex || !digestHex) return false;
-  const expected = Buffer.from(digestHex, "hex");
-  const actual = (await scrypt(password, Buffer.from(saltHex, "hex"), expected.length)) as Buffer;
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
-}
-
-export async function ensureBootstrapAdmin() {
-  const username = process.env.ADMIN_USERNAME?.trim();
-  const password = process.env.ADMIN_PASSWORD;
-  if (!username || !password) return false;
-  if (username.length < 3 || password.length < 12 || password.length > 128) {
-    throw new Error(
-      "ADMIN_USERNAME must be at least 3 characters and ADMIN_PASSWORD must be 12–128 characters.",
-    );
-  }
+export async function ensureAdminSessionUser() {
   const [existing] = await db
-    .select({ id: adminUsersTable.id })
+    .select({ id: adminUsersTable.id, username: adminUsersTable.username })
     .from(adminUsersTable)
-    .where(eq(adminUsersTable.username, username))
+    .orderBy(asc(adminUsersTable.id))
     .limit(1);
-  if (!existing) {
-    await db
-      .insert(adminUsersTable)
-      .values({ username, passwordHash: await hashPassword(password) })
-      .onConflictDoNothing({ target: adminUsersTable.username });
+
+  if (existing) return existing;
+
+  const username = process.env.ADMIN_DISPLAY_NAME?.trim() || "admin";
+  if (username.length < 3 || username.length > 100) {
+    throw new Error("ADMIN_DISPLAY_NAME must be 3–100 characters.");
   }
-  return true;
+
+  const [created] = await db
+      .insert(adminUsersTable)
+      .values({
+        username,
+        passwordHash: await hashPassword(randomBytes(32).toString("hex")),
+      })
+      .onConflictDoNothing({ target: adminUsersTable.username })
+      .returning({ id: adminUsersTable.id, username: adminUsersTable.username });
+
+  if (created) return created;
+
+  const [concurrent] = await db
+    .select({ id: adminUsersTable.id, username: adminUsersTable.username })
+    .from(adminUsersTable)
+    .orderBy(asc(adminUsersTable.id))
+    .limit(1);
+  if (!concurrent) throw new Error("Could not initialize the admin session user.");
+  return concurrent;
 }
 
 export async function getAppForRequest(req: Request) {

@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   nextStatus: null as unknown,
   createRequest: vi.fn(),
   accessRequest: vi.fn(),
+  adminLogin: vi.fn(),
   downloadRequest: vi.fn(),
   uploadUrlRequest: vi.fn(),
   clipboardWrite: vi.fn(),
@@ -49,7 +50,7 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     useAdminLogin: vi.fn(() => ({
       isPending: false,
       isError: false,
-      mutate: vi.fn(),
+      mutate: (input: unknown) => mocks.adminLogin(input),
       reset: vi.fn(),
     })),
     useCreateCaptcha: vi.fn(() => ({
@@ -178,6 +179,7 @@ beforeEach(() => {
   mocks.nextStatus = null;
   mocks.createRequest.mockClear();
   mocks.accessRequest.mockClear();
+  mocks.adminLogin.mockReset();
   mocks.downloadRequest.mockClear();
   mocks.uploadUrlRequest.mockReset();
   mocks.clipboardWrite.mockResolvedValue(undefined);
@@ -559,10 +561,18 @@ describe('customer PIN return flow', () => {
     goTo('/admin/login');
     render(<App />);
 
-    expect(await screen.findByTestId('input-admin-username')).toBeTruthy();
-    expect(screen.getByTestId('input-admin-password')).toBeTruthy();
+    const accessId = '1234';
+    const loginIdField = await screen.findByTestId('input-admin-login-id');
+    expect(screen.queryByTestId('input-admin-username')).toBeNull();
+    expect(screen.queryByTestId('input-admin-password')).toBeNull();
     expect(screen.getByTestId('input-admin-captcha')).toBeTruthy();
     expect(screen.getByTestId('button-admin-login').hasAttribute('disabled')).toBe(false);
+    fireEvent.change(loginIdField, { target: { value: accessId } });
+    fireEvent.change(screen.getByTestId('input-admin-captcha'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByTestId('button-admin-login'));
+    expect(mocks.adminLogin).toHaveBeenCalledWith({
+      data: { loginId: accessId, captchaId: 'mock-captcha', captchaAnswer: '1234' },
+    });
   });
 
   it('keeps the bare /admin path on the branded not-found page', async () => {

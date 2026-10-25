@@ -21,8 +21,8 @@ const APK_BYTES = Buffer.from([
   0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00,
 ]);
 const TEST_SECRET = "integration-test-session-secret-long-enough";
-const ADMIN_USERNAME = `integration-${randomUUID()}`;
-const ADMIN_PASSWORD = "integration-test-password-only";
+const ADMIN_LOGIN_ID = "1234";
+const ADMIN_DISPLAY_NAME = `integration-${randomUUID()}`;
 const tempDirectory = await mkdtemp(path.join(os.tmpdir(), "web2app-pin-test-"));
 const s3Objects = new Map();
 const pins = [];
@@ -45,8 +45,8 @@ process.env.SESSION_SECRET = TEST_SECRET;
 process.env.PUBLIC_BASE_URL = "http://127.0.0.1";
 process.env.GITHUB_TOKEN = "integration-test-token";
 process.env.GITHUB_REPOSITORY = "test-owner/test-repository";
-process.env.ADMIN_USERNAME = ADMIN_USERNAME;
-process.env.ADMIN_PASSWORD = ADMIN_PASSWORD;
+process.env.ADMIN_LOGIN_ID = ADMIN_LOGIN_ID;
+process.env.ADMIN_DISPLAY_NAME = ADMIN_DISPLAY_NAME;
 process.env.TRUST_PROXY = "true";
 process.env.COOKIE_SECURE = "false";
 process.env.FILE_STORAGE_LOCAL_DIR = tempDirectory;
@@ -305,26 +305,39 @@ async function runStorageHappyPath(driver) {
       method: "POST",
       ip,
       body: {
-        username: ADMIN_USERNAME,
-        password: ADMIN_PASSWORD,
+        loginId: ADMIN_LOGIN_ID,
         captchaId: rejectedChallenge.id,
         captchaAnswer: rejectedChallenge.answer === "0000" ? "0001" : "0000",
       },
     });
     assert.equal(rejectedLogin.response.status, 401, "admin login should require a valid CAPTCHA");
 
+    const wrongIdChallenge = await captcha(ip);
+    const wrongIdLogin = await requestJson("/api/admin/login", {
+      method: "POST",
+      ip,
+      body: {
+        loginId: `${ADMIN_LOGIN_ID}wrong`,
+        captchaId: wrongIdChallenge.id,
+        captchaAnswer: wrongIdChallenge.answer,
+      },
+    });
+    assert.equal(wrongIdLogin.response.status, 401, "admin login should reject an incorrect private ID");
+
     const loginChallenge = await captcha(ip);
     const login = await requestJson("/api/admin/login", {
       method: "POST",
       ip,
       body: {
-        username: ADMIN_USERNAME,
-        password: ADMIN_PASSWORD,
+        loginId: ADMIN_LOGIN_ID,
         captchaId: loginChallenge.id,
         captchaAnswer: loginChallenge.answer,
       },
     });
     assert.equal(login.response.status, 200);
+    if (login.data.username === ADMIN_DISPLAY_NAME) {
+      adminUsername = ADMIN_DISPLAY_NAME;
+    }
     adminCookie = login.response.headers
       .getSetCookie()
       .find((value) => value.startsWith("web2app_admin_session="))
@@ -595,7 +608,6 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     server.once("error", reject);
   });
   apiOrigin = `http://127.0.0.1:${server.address().port}`;
-  adminUsername = ADMIN_USERNAME;
 
   originalFetch = globalThis.fetch;
   globalThis.__capturedDispatches = [];

@@ -7,16 +7,8 @@
  */
 
 export interface AdminLoginInput {
-  /**
-     * @minLength 3
-     * @maxLength 100
-     */
-  username: string;
-  /**
-     * @minLength 12
-     * @maxLength 128
-     */
-  password: string;
+  /** @minLength 1 */
+  loginId: string;
   /**
      * @minLength 36
      * @maxLength 36

@@ -39,7 +39,7 @@ Requirements: Node.js 24, pnpm 10, and a PostgreSQL database.
    cp .env.example .env
    ```
 
-2. Set `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in `.env`. Use a long random session secret and a strong admin password. Admin accounts use a username, not an email address.
+2. Set `DATABASE_URL`, `SESSION_SECRET`, and a private `ADMIN_LOGIN_ID` in `.env`. The ID can be short or long; the login field must exactly match it. Short IDs are accepted but less secure. Admin sign-in also requires a four-digit CAPTCHA and is rate-limited.
 
 3. Apply the database schema:
 
@@ -104,7 +104,7 @@ Each successful customer-triggered `repository_dispatch` run writes a **Customer
 See `.env.example` for the full list. At minimum, production needs:
 
 - `DATABASE_URL`, `SESSION_SECRET`
-- `ADMIN_USERNAME`, `ADMIN_PASSWORD`
+- `ADMIN_LOGIN_ID` (private access ID of any non-empty length; entered with the four-digit CAPTCHA)
 - `PUBLIC_BASE_URL`
 - `GITHUB_REPOSITORY`, `GITHUB_TOKEN` for automatic APK builds
 - Persistent local storage or S3-compatible storage settings

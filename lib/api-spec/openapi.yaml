@@ -1001,14 +1001,9 @@ components:
     AdminLoginInput:
       type: object
       properties:
-        username:
+        loginId:
           type: string
-          minLength: 3
-          maxLength: 100
-        password:
-          type: string
-          minLength: 12
-          maxLength: 128
+          minLength: 1
         captchaId:
           type: string
           minLength: 36
@@ -1016,7 +1011,7 @@ components:
         captchaAnswer:
           type: string
           pattern: "^[0-9]{4}$"
-      required: [username, password, captchaId, captchaAnswer]
+      required: [loginId, captchaId, captchaAnswer]
     AdminSession:
       type: object
       properties:

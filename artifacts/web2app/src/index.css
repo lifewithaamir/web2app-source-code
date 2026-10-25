@@ -608,9 +608,9 @@ body {
 .admin-captcha-row .captcha-line { min-width:0; }
 .admin-captcha-row .captcha-image { width:100%; }
 .admin-captcha-row .field { min-width:0; }
-.password-field { position:relative;display:block; }
-.password-field input { padding-right:45px; }
-.password-field button { position:absolute;right:12px;top:14px;color:#81919a; }
+.admin-access-id-field { position:relative;display:block; }
+.admin-access-id-field input { padding-right:45px; }
+.admin-access-id-field button { position:absolute;right:12px;top:14px;color:#81919a; }
 .session-note { display:flex;align-items:center;gap:8px;color:#7d8b94;font-size:10px;margin:21px 0; }
 .session-note svg { color:#4680a0; }
 .admin-login-card>.back-link { margin:0; }

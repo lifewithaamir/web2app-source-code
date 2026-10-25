@@ -258,11 +258,6 @@ export const DownloadCurrentAppResponse = zod.unknown()
 /**
  * @summary Sign in to the admin panel
  */
-export const adminLoginBodyUsernameMin = 3;
-export const adminLoginBodyUsernameMax = 100;
-
-export const adminLoginBodyPasswordMin = 12;
-export const adminLoginBodyPasswordMax = 128;
 
 export const adminLoginBodyCaptchaIdMin = 36;
 export const adminLoginBodyCaptchaIdMax = 36;
@@ -271,8 +266,7 @@ export const adminLoginBodyCaptchaAnswerRegExp = new RegExp('^[0-9]{4}$');
 
 
 export const AdminLoginBody = zod.object({
-  "username": zod.string().min(adminLoginBodyUsernameMin).max(adminLoginBodyUsernameMax),
-  "password": zod.string().min(adminLoginBodyPasswordMin).max(adminLoginBodyPasswordMax),
+  "loginId": zod.string().min(1),
   "captchaId": zod.string().min(adminLoginBodyCaptchaIdMin).max(adminLoginBodyCaptchaIdMax),
   "captchaAnswer": zod.string().regex(adminLoginBodyCaptchaAnswerRegExp)
 })

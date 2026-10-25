@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
@@ -29,7 +29,6 @@ import {
 import { db } from "@workspace/db";
 import {
   adminSessionsTable,
-  adminUsersTable,
   appRequestsTable,
   contactClicksTable,
   contactSettingsTable,
@@ -40,9 +39,8 @@ import {
 import {
   ADMIN_COOKIE_NAME,
   ADMIN_IDLE_MS,
-  ensureBootstrapAdmin,
+  ensureAdminSessionUser,
   requireAdmin,
-  verifyPassword,
 } from "../lib/auth";
 import {
   allowRequest,
@@ -70,30 +68,23 @@ router.post("/admin/login", async (req, res) => {
     return;
   }
   if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
-    res.status(401).json({ message: "Username, password, or verification code is invalid." });
+    res.status(401).json({ message: "Login ID or verification code is invalid." });
     return;
   }
-  if (!(await ensureBootstrapAdmin())) {
+  const configuredLoginId = process.env.ADMIN_LOGIN_ID;
+  if (!configuredLoginId) {
     res.status(503).json({
-      message: "Admin setup is incomplete. Configure ADMIN_USERNAME and ADMIN_PASSWORD on the server.",
+      message: "Admin login is not configured. Set ADMIN_LOGIN_ID in Replit Secrets.",
     });
     return;
   }
-  const [user] = await db
-    .select()
-    .from(adminUsersTable)
-    .where(eq(adminUsersTable.username, input.username.trim()))
-    .limit(1);
-  const valid = user
-    ? await verifyPassword(input.password, user.passwordHash)
-    : await verifyPassword(
-        input.password,
-        "scrypt$00000000000000000000000000000000$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-      );
-  if (!user || !valid) {
-    res.status(401).json({ message: "Username, password, or verification code is invalid." });
+  const suppliedDigest = createHash("sha256").update(input.loginId).digest();
+  const configuredDigest = createHash("sha256").update(configuredLoginId).digest();
+  if (!timingSafeEqual(suppliedDigest, configuredDigest)) {
+    res.status(401).json({ message: "Login ID or verification code is invalid." });
     return;
   }
+  const user = await ensureAdminSessionUser();
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + ADMIN_IDLE_MS);
   await db.insert(adminSessionsTable).values({
