@@ -24,6 +24,7 @@ import { dispatchBuild, publicUrl } from "../lib/builds";
 import { logger } from "../lib/logger";
 import {
   allowRequest,
+  allowOncePerWindow,
   clientAddress,
   tokenDigest,
   verifyCaptcha,
@@ -197,6 +198,17 @@ router.post("/apps", async (req, res) => {
   }
   if (!(await attachUploadedLogo(input.logoObjectKey))) {
     res.status(400).json({ message: "The uploaded logo is missing or expired. Please upload it again." });
+    return;
+  }
+  const dailyRequest = await allowOncePerWindow(
+    `app-create-daily:${ip}`,
+    24 * 60 * 60 * 1000,
+  );
+  if (!dailyRequest.allowed) {
+    res.setHeader("Retry-After", String(dailyRequest.retryAfterSeconds ?? 24 * 60 * 60));
+    res.status(429).json({
+      message: "Only one app request can be submitted from this IP address every 24 hours. Please try again later.",
+    });
     return;
   }
   if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {

@@ -91,8 +91,8 @@ export const requestUploadUrlBodySizeBytesMax = 5242880;
 
 
 export const RequestUploadUrlBody = zod.object({
-  "captchaId": zod.string(),
-  "captchaAnswer": zod.string().regex(requestUploadUrlBodyCaptchaAnswerRegExp),
+  "captchaId": zod.string().optional().describe('Required for app_logo uploads; omitted for authenticated payment_qr uploads.'),
+  "captchaAnswer": zod.string().regex(requestUploadUrlBodyCaptchaAnswerRegExp).optional().describe('Required for app_logo uploads; omitted for authenticated payment_qr uploads.'),
   "fileName": zod.string().max(requestUploadUrlBodyFileNameMax),
   "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp']),
   "sizeBytes": zod.number().min(1).max(requestUploadUrlBodySizeBytesMax),

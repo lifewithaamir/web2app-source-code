@@ -184,6 +184,7 @@ beforeEach(() => {
   mocks.configError = false;
   mocks.config.playStoreOfferUsd = 0;
   mocks.config.activeAds = [];
+  mocks.config.contacts = [];
   mocks.currentStatus = null;
   mocks.nextStatus = null;
   mocks.adminAuthenticated = false;
@@ -212,6 +213,12 @@ describe('customer PIN return flow', () => {
   it('shows the current Play Store offer and renders configured public ad placements', () => {
     goTo('/');
     mocks.config.playStoreOfferUsd = 47.5;
+    mocks.config.contacts = [{
+      category: 'playstore_publishing',
+      labelName: 'Play Store publishing',
+      phoneNumber: '+1 555 123 4567',
+      messageTemplate: 'I would like help publishing my app.',
+    }] as never[];
     mocks.config.activeAds = [
       { id: 1, name: 'Header banner', placement: 'header', clientId: 'ca-pub-1234567890123456', slotId: '1111111111', format: 'auto', responsive: true },
       { id: 2, name: 'Sidebar unit', placement: 'sidebar', clientId: 'ca-pub-1234567890123456', slotId: '2222222222', format: 'auto', responsive: true },
@@ -222,6 +229,11 @@ describe('customer PIN return flow', () => {
 
     expect(screen.getByTestId('playstore-promo')).toBeTruthy();
     expect(screen.getByTestId('text-playstore-offer-price').textContent).toBe('$47.50');
+    const publishingLink = screen.getByTestId('link-playstore-inquiry') as HTMLAnchorElement;
+    expect(publishingLink.textContent).toContain('Contact for publishing');
+    expect(publishingLink.getAttribute('href')).toContain('wa.me/15551234567');
+    expect(publishingLink.querySelector('.whatsapp-mark')).toBeTruthy();
+    expect(document.querySelector('.google-play-mark')).toBeTruthy();
     expect(document.querySelector('.ad-header ins')).toBeTruthy();
     expect(document.querySelector('.ad-sidebar ins')).toBeTruthy();
     expect(document.querySelector('.ad-content ins')).toBeTruthy();

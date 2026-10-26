@@ -199,10 +199,16 @@ router.post(
       res.status(400).json({ message: "Choose a PNG, JPG, or WebP image no larger than 5 MB." });
       return;
     }
-    const captchaValid = await verifyCaptcha(input.captchaId, input.captchaAnswer);
-    if (!captchaValid) {
-      res.status(400).json({ message: "The verification code is invalid or expired." });
-      return;
+    if (input.purpose === "app_logo") {
+      if (!input.captchaId || !input.captchaAnswer) {
+        res.status(400).json({ message: "The verification code is required for a logo upload." });
+        return;
+      }
+      const captchaValid = await verifyCaptcha(input.captchaId, input.captchaAnswer);
+      if (!captchaValid) {
+        res.status(400).json({ message: "The verification code is invalid or expired." });
+        return;
+      }
     }
     const objectKey = createObjectKey(input.contentType as UploadMime);
     const token = randomBytes(32).toString("hex");

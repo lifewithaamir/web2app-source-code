@@ -135,6 +135,46 @@ export async function allowRequest(
   return { allowed: true };
 }
 
+export async function allowOncePerWindow(
+  key: string,
+  windowMs: number,
+): Promise<{ allowed: boolean; retryAfterSeconds?: number }> {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - windowMs);
+  const keyHash = keyedDigest(key);
+  const rows = await db
+    .insert(rateLimitsTable)
+    .values({ keyHash, attempts: 1, windowStartedAt: now })
+    .onConflictDoUpdate({
+      target: rateLimitsTable.keyHash,
+      set: {
+        attempts: sql`CASE
+          WHEN ${rateLimitsTable.windowStartedAt} <= ${cutoff} THEN 1
+          ELSE ${rateLimitsTable.attempts} + 1
+        END`,
+        windowStartedAt: sql`CASE
+          WHEN ${rateLimitsTable.windowStartedAt} <= ${cutoff} THEN ${now}
+          ELSE ${rateLimitsTable.windowStartedAt}
+        END`,
+        blockedUntil: sql`CASE
+          WHEN ${rateLimitsTable.windowStartedAt} <= ${cutoff} THEN NULL
+          WHEN ${rateLimitsTable.attempts} >= 1
+            THEN ${rateLimitsTable.windowStartedAt} + (${windowMs} * interval '1 millisecond')
+          ELSE NULL
+        END`,
+      },
+    })
+    .returning({ blockedUntil: rateLimitsTable.blockedUntil });
+  const blockedUntil = rows[0]?.blockedUntil;
+  if (blockedUntil && new Date(blockedUntil) > now) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((new Date(blockedUntil).getTime() - now.getTime()) / 1000)),
+    };
+  }
+  return { allowed: true };
+}
+
 export function sessionCookieOptions(maxAgeMs: number) {
   const configuredSameSite = process.env.COOKIE_SAME_SITE?.toLowerCase();
   const sameSite: "lax" | "strict" | "none" =

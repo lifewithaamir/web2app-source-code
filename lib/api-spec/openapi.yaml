@@ -909,9 +909,11 @@ components:
       properties:
         captchaId:
           type: string
+          description: Required for app_logo uploads; omitted for authenticated payment_qr uploads.
         captchaAnswer:
           type: string
           pattern: "^[0-9]{4}$"
+          description: Required for app_logo uploads; omitted for authenticated payment_qr uploads.
         fileName:
           type: string
           maxLength: 120
@@ -925,7 +927,7 @@ components:
         purpose:
           type: string
           enum: [app_logo, payment_qr]
-      required: [captchaId, captchaAnswer, fileName, contentType, sizeBytes, purpose]
+      required: [fileName, contentType, sizeBytes, purpose]
     UploadResponse:
       type: object
       properties:
