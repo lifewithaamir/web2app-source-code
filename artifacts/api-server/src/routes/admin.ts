@@ -1,6 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, asc, count, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import { Router, type IRouter } from "express";
 import {
   AdminLoginBody,
@@ -54,7 +53,8 @@ import { deleteStoredObject, verifyStoredObject } from "../lib/storage";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
-const queueRequests = alias(appRequestsTable, "queue_requests");
+const queueAlias = sql.identifier("queue_requests");
+const appsTableIdentifier = sql.identifier("web2app_app_requests");
 
 router.post("/admin/login", async (req, res) => {
   const input = AdminLoginBody.parse(req.body);
@@ -180,15 +180,18 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
   );
   const queueNumber = sql<number | null>`
     CASE
-      WHEN ${appRequestsTable.status} IN ('queued', 'building') THEN (
+      WHEN ${appsTableIdentifier}.${sql.identifier("status")} IN ('queued', 'building') THEN (
         SELECT COUNT(*)::int
-        FROM ${queueRequests}
-        WHERE ${queueRequests.status} IN ('queued', 'building')
+        FROM ${appRequestsTable} AS ${queueAlias}
+        WHERE ${queueAlias}.${sql.identifier("status")} IN ('queued', 'building')
           AND (
-            ${queueRequests.createdAt} < ${appRequestsTable.createdAt}
+            ${queueAlias}.${sql.identifier("created_at")} <
+              ${appsTableIdentifier}.${sql.identifier("created_at")}
             OR (
-              ${queueRequests.createdAt} = ${appRequestsTable.createdAt}
-              AND ${queueRequests.id} <= ${appRequestsTable.id}
+              ${queueAlias}.${sql.identifier("created_at")} =
+                ${appsTableIdentifier}.${sql.identifier("created_at")}
+              AND ${queueAlias}.${sql.identifier("id")} <=
+                ${appsTableIdentifier}.${sql.identifier("id")}
             )
           )
       )

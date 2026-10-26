@@ -7,7 +7,7 @@
 - [Preview and callback URLs](preview-callback-urls.md) — browser uploads should work on same-origin routes; GitHub build callbacks still need a reachable public API URL.
 - [APK download fee policy](apk-download-fee-policy.md) — retain the separate $5 ready-download fee and the existing payment, admin-unlock, and PIN-download flow.
 - [APK retention policy](apk-retention-policy.md) — preserve the 73-hour pre-download lease, then expire the PIN and related files two hours after the latest successful download.
-- [Admin access ID](admin-login-access-id.md) — keep admin sign-in to one private access ID plus a separate four-digit CAPTCHA; never restore a password field.
+- [Admin access and session expiry](admin-login-access-id.md) — preserve single-ID plus CAPTCHA login; send expired sessions to homepage while `/admin` remains branded 404.
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
 - [Northflank workspace builds](northflank-workspace-builds.md) — scope production builds to web/API and resolve React peer-type splits locally; don't downgrade shared types.

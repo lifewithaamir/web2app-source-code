@@ -23,11 +23,7 @@ export function keyedDigest(value: string): string {
 }
 
 export function clientAddress(req: Request): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (process.env.TRUST_PROXY === "true" && typeof forwarded === "string") {
-    return forwarded.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
-  }
-  return req.socket.remoteAddress || "unknown";
+  return req.ip || req.socket.remoteAddress || "unknown";
 }
 
 export function hashCaptchaAnswer(id: string, answer: string): string {

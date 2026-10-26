@@ -265,6 +265,9 @@ function PublicTag({ tagId }: { tagId: string | null | undefined }) {
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
+function isUnauthorizedApiError(error: unknown) {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 401;
+}
 function LoadError({ retry, message }: { retry: () => void; message?: string }) {
   return <div className="error-box" role="alert" data-testid="state-error">{message || 'We could not load this right now.'} <button className="inline-retry" onClick={retry} data-testid="button-retry"><RefreshCw size={13}/> Try again</button></div>;
 }
@@ -583,9 +586,13 @@ function AdminLogin() {
 function AdminGate({children}: {children:ReactNode}) {
   usePageMeta('Administration | WebToApp Cloud','Private WebToApp Cloud administration.',true);
   const session=useGetAdminSession(); const [,go]=useLocation();
-  useEffect(()=>{if(!session.isLoading&&!session.data?.authenticated)go('/admin/login');},[session.isLoading,session.data]);
+  useEffect(()=>{
+    if(session.isLoading||session.data?.authenticated)return;
+    if(session.isError&&!isUnauthorizedApiError(session.error))return;
+    go('/');
+  },[session.isLoading,session.data?.authenticated,session.isError,session.error,go]);
   if(session.isLoading)return <div className="admin-loading"><div className="admin-loading-brand"><Brand/></div><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
-  if(session.isError)return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
+  if(session.isError&&!isUnauthorizedApiError(session.error))return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
   if(!session.data?.authenticated)return null;
   return <>{children}</>;
 }
@@ -597,7 +604,10 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
   useEffect(()=>{
     if(!session.data?.authenticated)return;
     let timer:ReturnType<typeof setTimeout>;
-    const expire=()=>logoutRef.current(undefined,{onSuccess:()=>{sessionRefreshRef.current();goRef.current('/admin/login');}});
+    const expire=()=>{
+      goRef.current('/');
+      logoutRef.current(undefined,{onSettled:()=>{sessionRefreshRef.current();}});
+    };
     const reset=()=>{clearTimeout(timer);timer=setTimeout(expire,15*60*1000);};
     const events=['pointerdown','keydown','touchstart','scroll'];
     events.forEach(event=>window.addEventListener(event,reset,{passive:true}));

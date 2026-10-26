@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   currentStatus: null as unknown,
   nextStatus: null as unknown,
   adminAuthenticated: false,
+  adminSessionError: null as unknown,
   adminAppsQueryArgs: [] as unknown[],
   adminAppsResult: { items: [], page: 1, pageSize: 10, total: 11 } as unknown,
   createRequest: vi.fn(),
@@ -45,9 +46,10 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       refetch: vi.fn(),
     })),
     useGetAdminSession: vi.fn(() => ({
-      data: { authenticated: mocks.adminAuthenticated, username: mocks.adminAuthenticated ? 'admin' : null },
+      data: mocks.adminSessionError ? undefined : { authenticated: mocks.adminAuthenticated, username: mocks.adminAuthenticated ? 'admin' : null },
       isLoading: false,
-      isError: false,
+      isError: Boolean(mocks.adminSessionError),
+      error: mocks.adminSessionError,
       refetch: vi.fn(),
     })),
     useListAdminApps: vi.fn((params: unknown) => {
@@ -188,6 +190,7 @@ beforeEach(() => {
   mocks.currentStatus = null;
   mocks.nextStatus = null;
   mocks.adminAuthenticated = false;
+  mocks.adminSessionError = null;
   mocks.adminAppsQueryArgs.length = 0;
   mocks.createRequest.mockClear();
   mocks.accessRequest.mockClear();
@@ -626,6 +629,15 @@ describe('customer PIN return flow', () => {
     expect(mocks.adminLogin).toHaveBeenCalledWith({
       data: { loginId: accessId, captchaId: 'mock-captcha', captchaAnswer: '1234' },
     });
+  });
+
+  it('redirects an expired admin session straight to the homepage', async () => {
+    mocks.adminSessionError = Object.assign(new Error('Admin sign-in required.'), { status: 401 });
+    goTo('/admin/apps');
+    render(<App />);
+
+    expect(await screen.findByText(/Give your website/i)).toBeTruthy();
+    expect(screen.queryByTestId('input-search-app-pin')).toBeNull();
   });
 
   it('keeps the bare /admin path on the branded not-found page', async () => {

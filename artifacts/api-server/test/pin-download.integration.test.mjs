@@ -56,8 +56,11 @@ function keyedDigest(value) {
 }
 
 function trackRateLimitKeys(ip) {
-  for (const prefix of ["captcha", "app-create", "app-access", "admin-login"]) {
+  for (const prefix of ["captcha", "app-create", "app-create-daily", "app-access", "admin-login"]) {
     rateLimitKeys.add(keyedDigest(`${prefix}:${ip}`));
+  }
+  for (const purpose of ["app_logo", "payment_qr"]) {
+    rateLimitKeys.add(keyedDigest(`upload:${ip}:${purpose}`));
   }
 }
 
@@ -214,6 +217,33 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
     payload: dispatch.client_payload,
     apkObjectKey: stored.rows[0].build_upload_object_key,
   };
+}
+
+async function runDailyRequestLimitPath() {
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  await createAppRequest(ip, "Daily limit first request");
+
+  const challenge = await captcha(ip);
+  const secondRequest = await requestJson("/api/apps", {
+    method: "POST",
+    ip,
+    body: {
+      appName: "Daily limit second request",
+      websiteUrl: "https://example.org",
+      themeColor: "#123456",
+      logoObjectKey: null,
+      selectedLanguages: ["en"],
+      defaultLanguage: "en",
+      captchaId: challenge.id,
+      captchaAnswer: challenge.answer,
+    },
+  });
+  assert.equal(secondRequest.response.status, 429);
+  assert.match(secondRequest.data.message, /one app request.*24 hours/i);
+  const retryAfterSeconds = Number(secondRequest.response.headers.get("retry-after"));
+  assert.ok(retryAfterSeconds > 86_000 && retryAfterSeconds <= 86_400);
 }
 
 async function runLogoUploadPath(driver) {
@@ -540,7 +570,7 @@ async function runAdminAppsSearchPath(ip) {
     ip,
     cookie: adminCookie,
   });
-  assert.equal(pageOne.response.status, 200);
+  assert.equal(pageOne.response.status, 200, JSON.stringify(pageOne.data));
   assert.equal(pageOne.data.items.length, 10);
   assert.ok(
     !pageOne.data.items.some((app) => app.pin === pinOnNextPage),
@@ -584,7 +614,14 @@ async function runAdminAppsSearchPath(ip) {
         app.queueNumber >= 1 &&
         (index === 0 || items[index - 1].queueNumber < app.queueNumber),
     ),
-    "the queue should be paginated in ascending FIFO order",
+    `the queue should be paginated in ascending FIFO order: ${JSON.stringify(
+      queuePageOne.data.items.map(({ pin, status, createdAt, queueNumber }) => ({
+        pin,
+        status,
+        createdAt,
+        queueNumber,
+      })),
+    )}`,
   );
   assert.ok(queuePageTwo.data.items.length > 0);
   assert.ok(
@@ -606,6 +643,70 @@ async function runAdminAppsSearchPath(ip) {
     allQueueItems.data.items.find((app) => app.pin === pinOnNextPage)?.queueNumber,
     "PIN search should retain the request's global queue number",
   );
+}
+
+async function runAdminPaymentQrUploadPath() {
+  process.env.FILE_STORAGE_DRIVER = "local";
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  assert.ok(adminCookie, "admin login should be established before payment QR upload");
+
+  const qrBytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/J5cAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const ticket = await requestJson("/api/uploads/request-url", {
+    method: "POST",
+    ip,
+    cookie: adminCookie,
+    body: {
+      fileName: "integration-payment-qr.png",
+      contentType: "image/png",
+      sizeBytes: qrBytes.length,
+      purpose: "payment_qr",
+    },
+  });
+  assert.equal(ticket.response.status, 200, "an authenticated admin should upload a payment QR without a separate CAPTCHA");
+  objectKeys.add(ticket.data.objectKey);
+
+  const signedUploadUrl = new URL(ticket.data.uploadUrl, apiOrigin);
+  const uploaded = await fetch(
+    new URL(`${signedUploadUrl.pathname}${signedUploadUrl.search}`, apiOrigin),
+    {
+      method: "PUT",
+      headers: { "content-type": "image/png", "x-forwarded-for": ip },
+      body: qrBytes,
+    },
+  );
+  assert.equal(uploaded.status, 200, "the payment QR image should upload before the form is saved");
+
+  const saved = await requestJson("/api/admin/payment-methods", {
+    method: "POST",
+    ip,
+    cookie: adminCookie,
+    body: {
+      currencyName: "Integration QR",
+      extraDetails: "Integration test payment method",
+      qrObjectKey: ticket.data.objectKey,
+      isActive: true,
+    },
+  });
+  assert.equal(saved.response.status, 201, "submitting the form should save the uploaded QR reference");
+  const listed = await requestJson("/api/admin/payment-methods", {
+    ip,
+    cookie: adminCookie,
+  });
+  assert.ok(
+    listed.data.some((method) => method.id === saved.data.id && method.qrObjectKey === ticket.data.objectKey),
+    "the saved payment method should point to its uploaded image",
+  );
+  const removed = await requestJson(`/api/admin/payment-methods/${saved.data.id}`, {
+    method: "DELETE",
+    ip,
+    cookie: adminCookie,
+  });
+  assert.equal(removed.response.status, 200, "the test payment method should be removed cleanly");
 }
 
 async function runFailedBuildPath() {
@@ -744,7 +845,14 @@ test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK
   process.env.S3_FORCE_PATH_STYLE = "true";
   process.env.LOG_LEVEL = "silent";
 
-  pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const databaseUrl = new URL(process.env.DATABASE_URL);
+  for (const option of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) {
+    databaseUrl.searchParams.delete(option);
+  }
+  pool = new Pool({
+    connectionString: databaseUrl.toString(),
+    ssl: { rejectUnauthorized: false },
+  });
   await pool.query("SELECT 1");
   const workflow = await readFile(
     new URL("../../../.github/workflows/build.yml", import.meta.url),
@@ -807,8 +915,10 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
   try {
     await runLogoUploadPath("local");
     const s3LogoObjectKey = await runLogoUploadPath("s3");
+    await runDailyRequestLimitPath();
     const localBuild = await runStorageHappyPath("local");
     await runAdminAppsSearchPath(localBuild.ip);
+    await runAdminPaymentQrUploadPath();
     const s3Build = await runStorageHappyPath("s3");
     await runExpiredRequestPath();
     await runFailedBuildPath();
