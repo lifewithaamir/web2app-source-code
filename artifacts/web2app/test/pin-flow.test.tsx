@@ -286,6 +286,7 @@ describe('customer PIN return flow', () => {
     );
     await screen.findByText('Logo selected · 1:1');
     expect(mocks.uploadUrlRequest).not.toHaveBeenCalled();
+    expect(screen.getByTestId('img-upload-logo-thumbnail').getAttribute('data-logo-ratio')).toBe('1:1');
     const initialPreviewUrl=screen.getByTestId('img-preview-app-logo').getAttribute('src');
     expect(screen.getByTestId('preview-logo-shape').getAttribute('data-logo-ratio')).toBe('1:1');
 
@@ -300,6 +301,7 @@ describe('customer PIN return flow', () => {
     await screen.findByText('Logo selected · 1:1');
     await user.click(screen.getByTestId('button-remove-logo'));
     expect(screen.queryByTestId('img-preview-app-logo')).toBeNull();
+    expect(screen.queryByTestId('img-upload-logo-thumbnail')).toBeNull();
     expect(screen.queryByTestId('button-remove-logo')).toBeNull();
 
     await user.upload(
@@ -313,6 +315,7 @@ describe('customer PIN return flow', () => {
       expect(screen.getByTestId('img-preview-app-logo').getAttribute('src')).not.toBe(squarePreviewUrl);
       expect(screen.getByTestId('text-preview-logo-ratio').textContent).toContain('16:9');
       expect(screen.getByTestId('preview-logo-shape').getAttribute('data-logo-ratio')).toBe('16:9');
+      expect(screen.getByTestId('img-upload-logo-thumbnail').getAttribute('data-logo-ratio')).toBe('16:9');
     });
     expect(screen.getByTestId('img-preview-app-logo').getAttribute('src')).not.toBe(initialPreviewUrl);
 
@@ -636,7 +639,7 @@ describe('customer PIN return flow', () => {
     goTo('/admin/apps');
     render(<App />);
 
-    expect(await screen.findByText(/Give your website/i)).toBeTruthy();
+    expect(await screen.findByText(/Turn your website/i)).toBeTruthy();
     expect(screen.queryByTestId('input-search-app-pin')).toBeNull();
   });
 

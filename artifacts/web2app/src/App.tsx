@@ -188,17 +188,18 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
       }
       node.href = href;
     };
-    const base = (siteUrl || window.location.origin).replace(/\/+$/, '');
+    const base = (siteUrl || 'https://webtoappcloud.com').replace(/\/+$/, '');
     const pathname = location.split(/[?#]/, 1)[0] || '/';
     const canonical = new URL(pathname, `${base}/`).toString();
     const socialTitle = pathname === '/'
-      ? 'WebToApp Cloud — Turn Any Website into a Native Android App'
+      ? 'Turn Your Website into an Android App | WebToApp Cloud'
       : title;
     set('description', description);
     set('robots', noindex ? 'noindex, nofollow, noarchive' : 'index, follow');
-    set('keywords', 'web to app, website to Android app, Android app builder, WebToApp Cloud');
     set('og:title', socialTitle, true);
     set('og:description', description, true);
+    set('og:site_name', 'WebToApp Cloud', true);
+    set('og:locale', 'en_US', true);
     set('og:type', 'website', true);
     set('og:url', canonical, true);
     set('og:image', `${base}/og-image.png`, true);
@@ -206,6 +207,7 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
     set('twitter:title', socialTitle);
     set('twitter:description', description);
     set('twitter:image', `${base}/og-image.png`);
+    set('twitter:image:alt', 'WebToApp Cloud website-to-Android app preview');
     if (noindex) {
       document.head.querySelector('link[rel="canonical"]')?.remove();
       document.head.querySelectorAll('link[rel="alternate"][hreflang]').forEach((node) => node.remove());
@@ -298,7 +300,12 @@ function Home() {
   const cfg = useGetPublicConfig();
   const trackContact = useRecordContactClick();
   useHealthCheck();
-  usePageMeta('WebToApp Cloud — Free Web to App Converter | Build, Convert, Launch', 'Convert your website URL into a fully functional Android APK in minutes.', false, cfg.data?.siteUrl);
+  usePageMeta(
+    'WebToApp Cloud — Free Web to App Converter | Build, Convert, Launch',
+    'Turn your website URL into an Android app. Choose an app name, theme, logo and languages, then track the build and download your APK with a private PIN.',
+    false,
+    cfg.data?.siteUrl,
+  );
   const [showBackToTop,setShowBackToTop] = useState(false);
   useEffect(() => {
     const update = () => setShowBackToTop(window.scrollY > 420);
@@ -314,7 +321,7 @@ function Home() {
     ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
     ['How do I track my app build?','Save the six-digit PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
     ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
-    ['Can you publish my app on Google Play?','Play Store publishing support is optional and separate from creating an APK. '+(publishing===undefined?'See the current offer at the top of the homepage.':publishing>0?`The admin-set offer is $${publishing.toFixed(2)}; see the homepage banner for details.`:'Contact support for current pricing.')],
+    ['Can you publish my app on Google Play?','Yes. We offer an optional service to help publish your app on Google Play. '+(publishing===undefined?'Contact us to discuss the current offer.':publishing>0?`The current offer is $${publishing.toFixed(2)}. Contact us to get started.`:'Contact us to discuss the current offer.')+' Google sets the account requirements and makes the final approval decision.'],
     ['Do I need an account or email?','No. A six-digit PIN is used to return to your request. Keep it private and somewhere safe.'],
   ];
   return <PublicFrame ads>
@@ -323,14 +330,13 @@ function Home() {
       <section className="playstore-promo shell" aria-labelledby="playstore-promo-heading" data-testid="playstore-promo">
         <div className="playstore-promo-icon"><GooglePlayMark/></div>
         <div className="playstore-promo-copy">
-          <div className="eyebrow">OPTIONAL GOOGLE PLAY SUPPORT</div>
-          <h2 id="playstore-promo-heading">Take your app to Google Play</h2>
-          <p>APK creation and Google Play publishing are separate. Publishing support is optional; Google controls account requirements and app approval.</p>
+          <div className="eyebrow">OPTIONAL GOOGLE PLAY PUBLISHING SERVICE</div>
+          <h2 id="playstore-promo-heading">Publish your app on Google Play</h2>
+          <p>We offer an optional service to help publish your app on Google Play. Contact our team to get started. Google sets the account requirements and makes the final approval decision.</p>
         </div>
         <div className="playstore-promo-price">
           <span>Current offer</span>
           <strong data-testid="text-playstore-offer-price">{publishing!==undefined&&publishing>0?`$${publishing.toFixed(2)}`:'Price on request'}</strong>
-          <small>Managed by the site administrator</small>
         </div>
         <div className="playstore-promo-actions">
           {publishingContact&&<a className="btn-quiet playstore-whatsapp-link" href={`https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(publishingContact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:publishingContact.category}})} target="_blank" rel="noreferrer noopener" aria-label="Contact us on WhatsApp about Google Play publishing" data-testid="link-playstore-inquiry"><WhatsAppMark/> Contact for publishing <ExternalLink size={13}/></a>}
@@ -340,13 +346,13 @@ function Home() {
       <section className="hero shell">
         <div className="hero-copy page-enter">
           <div className="eyebrow"><span className="eyebrow-dot"/> YOUR WEBSITE, READY FOR ANDROID</div>
-          <h1>Give your website<br/><em>a place on their phone.</em></h1>
-          <p className="hero-text">Turn the website you already own into a launchable Android app. No account to make. No email to wait for. Just a PIN to follow your build.</p>
+          <h1>Turn your website<br/><em>into an Android app.</em></h1>
+          <p className="hero-text">Enter your website URL, choose an app name and theme, and request an Android APK. No account or email needed—save your PIN to track the build and download it when it’s ready.</p>
           <div className="hero-actions">
             <Link href="/create" className="btn-primary" data-testid="link-create-app">Make my app <ArrowRight size={17}/></Link>
             <Link href="/status" className="btn-quiet" data-testid="link-check-status">I have a PIN <ArrowRight size={16}/></Link>
           </div>
-          {cfg.data&&<div className="hero-meta-notes"><p className="fee-note" data-testid="text-download-fee"><ShieldCheck size={15}/> {cfg.data.downloadFeeUsd>0 ? <>A one-time ${cfg.data.downloadFeeUsd.toFixed(2)} download and handling fee applies when your app is ready.</> : <>Any download or handling fee will be shown clearly before you submit.</>}</p><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> Typical APK build: about {cfg.data.buildEstimateMinutes} minutes. This is an estimate, not a guarantee; actual queue and build times vary. Save your PIN to check later.</p></div>}
+          {cfg.data&&<div className="hero-meta-notes"><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> Typical APK build: about {cfg.data.buildEstimateMinutes} minutes. This is an estimate, not a guarantee; actual queue and build times vary. Save your PIN to check later.</p></div>}
         </div>
         <div className="hero-art page-enter delay-2" aria-label="Cloud phone illustration">
           <div className="art-sun"/><div className="art-cloud cloud-drift"><Cloud size={158} strokeWidth={1.3}/><span>your site</span></div>
@@ -380,7 +386,12 @@ function Home() {
 
 function CreatePage() {
   const cfg = useGetPublicConfig();
-  usePageMeta('Create an Android App — WebToApp Cloud','Share your website details and request an Android app build. Save your private PIN to check progress.',false,cfg.data?.siteUrl);
+  usePageMeta(
+    'Create an Android App — WebToApp Cloud',
+    'Enter your website URL, choose an app name, theme, logo and languages, then request an Android APK. Save your PIN to track the build and download it when ready.',
+    false,
+    cfg.data?.siteUrl,
+  );
   const cap = useCreateCaptcha();
   const upload = useRequestUploadUrl();
   const submit = useCreateAppRequest();
@@ -501,7 +512,26 @@ function CreatePage() {
       <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div></fieldset>
       <div className="field-grid mobile-stack">
         <label><span className="label">Logo image ratio</span><select className="field" value={logoRatio} onChange={e=>void changeLogoRatio(e.target.value as LogoRatio)} disabled={logoProcessing||logoUploadPending} data-testid="select-logo-ratio">{logoRatioOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="field-help">The selected image will be fitted to this ratio; you do not need to select it again.</small></label>
-        <div className="logo-field"><span className="label">App logo <span className="optional">Optional</span></span><span className={`upload-wrap ${logoPreviewUrl?'upload-wrap-selected':''}`}><UploadCloud size={18}/><span>{logo ? `Logo ready · ${logoRatio}` : logoPreviewUrl ? `Logo selected · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span><input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" disabled={logoProcessing||logoUploadPending} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void selectLogo(file);}} data-testid="input-logo-file" aria-label="Upload app logo"/></span>{logoPreviewUrl&&<div className="logo-actions"><button className="btn-quiet logo-action-button" type="button" onClick={()=>logoInputRef.current?.click()} disabled={logoProcessing||logoUploadPending} data-testid="button-change-logo">Change logo</button><button className="btn-quiet logo-action-button logo-action-remove" type="button" onClick={removeLogo} disabled={logoProcessing||logoUploadPending} data-testid="button-remove-logo">Remove</button></div>}{logoProcessing&&<small className="field-help">Preparing logo preview…</small>}{pendingLogo&&<small className="field-help">Logo uploads securely when you submit your request.</small>}{logoUploadError&&<small className="logo-upload-error" role="alert" data-testid="error-logo-upload">{logoUploadError}</small>}</div>
+        <div className="logo-field">
+          <span className="label">App logo <span className="optional">Optional</span></span>
+          <span className={`upload-wrap ${logoPreviewUrl?'upload-wrap-selected':''}`}>
+            {logoPreviewUrl ? (
+              <img
+                className="logo-upload-thumbnail"
+                src={logoPreviewUrl}
+                alt="Selected app logo preview"
+                data-testid="img-upload-logo-thumbnail"
+                data-logo-ratio={logoRatio}
+              />
+            ) : <UploadCloud size={18}/>}
+            <span>{logo ? `Logo ready · ${logoRatio}` : logoPreviewUrl ? `Logo selected · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span>
+            <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" disabled={logoProcessing||logoUploadPending} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void selectLogo(file);}} data-testid="input-logo-file" aria-label="Upload app logo"/>
+          </span>
+          {logoPreviewUrl&&<div className="logo-actions"><button className="btn-quiet logo-action-button" type="button" onClick={()=>logoInputRef.current?.click()} disabled={logoProcessing||logoUploadPending} data-testid="button-change-logo">Change logo</button><button className="btn-quiet logo-action-button logo-action-remove" type="button" onClick={removeLogo} disabled={logoProcessing||logoUploadPending} data-testid="button-remove-logo">Remove</button></div>}
+          {logoProcessing&&<small className="field-help">Preparing logo preview…</small>}
+          {pendingLogo&&<small className="field-help">Logo uploads securely when you submit your request.</small>}
+          {logoUploadError&&<small className="logo-upload-error" role="alert" data-testid="error-logo-upload">{logoUploadError}</small>}
+        </div>
       </div>
       <div className="form-step-title form-step-languages"><span>02</span><div><b>Languages</b><small>Choose what your app should support</small></div></div>
       <div className="language-list">{languages.map(([code,label])=><label className={`language-choice ${selected.includes(code)?'selected':''}`} key={code} data-testid={`language-option-${code}`}><input type="checkbox" checked={selected.includes(code)} onChange={()=>toggleLanguage(code)}/><span className="check-square">{selected.includes(code)&&<Check size={12}/>}</span>{label}</label>)}</div>

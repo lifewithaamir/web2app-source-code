@@ -1,0 +1,145 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root {
+  --background: 42 43% 96%;
+  --foreground: 218 37% 19%;
+  --card: 0 0% 100%;
+  --card-foreground: 218 37% 19%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 218 37% 19%;
+  --primary: 211 78% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 198 52% 91%;
+  --secondary-foreground: 211 55% 30%;
+  --muted: 40 28% 91%;
+  --muted-foreground: 217 17% 48%;
+  --accent: 34 91% 64%;
+  --accent-foreground: 218 37% 19%;
+  --destructive: 0 65% 52%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 210 26% 86%;
+  --input: 210 26% 86%;
+  --ring: 211 78% 48%;
+  --radius: 1rem;
+  --ink: #1d2e45;
+  --blue: #2678c9;
+  --blue-dark: #15558f;
+  --sky: #dceef8;
+  --cream: #f8f5ee;
+  --amber: #f3b95d;
+  --line: #dce2e5;
+  --app-bg: #f8f5ee;
+  --app-accent: #2678c9;
+  --app-text: #1d2e45;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { min-height: 100%; margin: 0; }
+body {
+  background: var(--cream);
+  color: var(--ink);
+  font-family: 'Manrope', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.faq-demo { min-height: 100vh; }
+.shell { max-width: 1160px; margin: 0 auto; padding-left: 28px; padding-right: 28px; }
+.eyebrow { color: #648098; font: 700 10px 'DM Mono', monospace; letter-spacing: .16em; }
+
+.faq-section {
+  display: grid;
+  grid-template-columns: .72fr 1.28fr;
+  align-items: start;
+  gap: clamp(24px, 7vw, 92px);
+  padding-top: 76px;
+  padding-bottom: 102px;
+  border-top: 1px solid #dfe5df;
+}
+.faq-section h2 {
+  margin: 13px 0 12px;
+  color: #1d3449;
+  font: 600 clamp(28px, 3.2vw, 40px)/1.12 'Space Grotesk', sans-serif;
+  letter-spacing: -.055em;
+}
+.faq-section h2 em { color: var(--blue); font-style: normal; }
+.faq-section > div:first-child > p {
+  margin: 0;
+  color: #64798a;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.faq-list { border-top: 1px solid #dbe3df; }
+.faq-list details { border-bottom: 1px solid #dbe3df; padding: 18px 2px; }
+.faq-list summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  color: #344f62;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+.faq-list summary::-webkit-details-marker { display: none; }
+.faq-list summary span {
+  flex: none;
+  color: #4b88a4;
+  font: 500 20px 'DM Mono', monospace;
+  transition: transform .18s;
+}
+.faq-list details[open] summary span { transform: rotate(45deg); }
+.faq-list details p {
+  max-width: 620px;
+  margin: 12px 22px 0 0;
+  color: #687d88;
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.faq-section.faq-section-compact {
+  gap: clamp(24px, 5vw, 60px);
+  padding-top: 50px;
+  padding-bottom: 56px;
+}
+.faq-section-compact .faq-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  border-top: 0;
+}
+.faq-section-compact .faq-list details {
+  align-self: start;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #dbe3df;
+  border-radius: 13px;
+  background: #fff;
+}
+.faq-section-compact .faq-list details[open] {
+  border-color: #b8d4e1;
+  background: #fbfdfc;
+}
+.faq-section-compact .faq-list summary {
+  min-height: 54px;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+.faq-section-compact .faq-list summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -3px;
+}
+.faq-section-compact .faq-list details p {
+  max-width: none;
+  margin: 0;
+  padding: 0 14px 14px;
+}
+.faq-section-compact .faq-list details:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+@media (max-width: 767px) {
+  .shell { padding-left: 18px; padding-right: 18px; }
+  .faq-section { grid-template-columns: 1fr; gap: 15px; padding-top: 40px; padding-bottom: 46px; }
+  .faq-section.faq-section-compact { gap: 15px; padding-top: 40px; padding-bottom: 46px; }
+  .faq-section-compact .faq-list { grid-template-columns: 1fr; }
+  .faq-section-compact .faq-list details:last-child:nth-child(odd) { grid-column: auto; }
+}
