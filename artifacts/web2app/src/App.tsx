@@ -19,7 +19,6 @@ import {
   ExternalLink, Globe2, LockKeyhole, Menu, RefreshCw, ShieldCheck, Smartphone, UploadCloud,
   X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone,
 } from 'lucide-react';
-import CreateAppPhonePreview from '@/components/create-app-phone-preview';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
@@ -70,17 +69,6 @@ async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> 
     return new File([blob], `${baseName}-${ratio.replace(':', 'x')}.${extension}`, { type: contentType });
   } finally {
     URL.revokeObjectURL(sourceUrl);
-  }
-}
-
-function normalizePreviewUrl(value: string): string {
-  try {
-    const candidate = /^https?:\/\//i.test(value.trim()) ? value.trim() : `https://${value.trim()}`;
-    const url = new URL(candidate);
-    return ['http:', 'https:'].includes(url.protocol) &&
-      (url.hostname.includes('.') || url.hostname === 'localhost') ? url.href : '';
-  } catch {
-    return '';
   }
 }
 
@@ -397,29 +385,17 @@ function CreatePage() {
   const submit = useCreateAppRequest();
   const [name,setName] = useState(''); const [url,setUrl] = useState('');
   const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
-  const [selected,setSelected] = useState<string[]>([buildContract.defaultLanguage]); const [previewUrl,setPreviewUrl] = useState('');
+  const [selected,setSelected] = useState<string[]>([buildContract.defaultLanguage]);
   const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
   const logoInputRef=useRef<HTMLInputElement>(null);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
-  const selectedTheme=themes.find((theme)=>theme.id===themeId)||themes[0];
   const selectedLogoPreset=logoRatioOptions.find((option)=>option.value===logoRatio)??logoRatioOptions[0];
   const logoPreviewScale=Math.min(112/selectedLogoPreset.width,112/selectedLogoPreset.height);
   const logoPreviewWidth=Math.round(selectedLogoPreset.width*logoPreviewScale);
   const logoPreviewHeight=Math.round(selectedLogoPreset.height*logoPreviewScale);
-  const selectedLanguageNames=selected.map((code)=>languages.find(([languageCode])=>languageCode===code)?.[1]??code);
-  const defaultLanguageName=languages.find(([code])=>code===defaultLang)?.[1]??defaultLang;
   useEffect(() => { cap.mutate(); }, []);
   useEffect(() => () => { if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl); }, [logoPreviewUrl]);
-  useEffect(() => {
-    const nextPreviewUrl = normalizePreviewUrl(url);
-    if (!nextPreviewUrl) {
-      setPreviewUrl('');
-      return;
-    }
-    const timer = window.setTimeout(() => setPreviewUrl(nextPreviewUrl), 450);
-    return () => window.clearTimeout(timer);
-  }, [url]);
   const challenge = cap.data;
   const refresh = () => {setCaptchaAnswer(''); cap.mutate();};
   const toggleLanguage = (code: string) => {
@@ -521,7 +497,7 @@ function CreatePage() {
       <div className="form-step-title"><span>01</span><div><b>App details</b><small>The name and website customers know</small></div></div>
       <div className="field-grid mobile-stack">
         <label><span className="label">App name</span><input className="field" data-testid="input-app-name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Northside Bakery"/></label>
-         <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} onBlur={e=>setPreviewUrl(normalizePreviewUrl(e.currentTarget.value))} required type="url" placeholder="https://yourbusiness.com"/></label>
+          <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} required type="url" placeholder="https://yourbusiness.com"/></label>
       </div>
       <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div></fieldset>
       <div className="field-grid mobile-stack">
@@ -555,7 +531,7 @@ function CreatePage() {
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
       <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||logoProcessing||logoUploadPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':'Request my app'} <ArrowRight size={17}/></button>
        <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. Queue and build times vary, and you can return with the PIN anytime.</p>
-        </form></div><aside className="create-preview-panel card-surface"><div className="create-preview-heading"><div className="eyebrow">LIVE APP PREVIEW</div><h2>Your app, in context</h2><p data-testid="text-preview-theme-selection">{selectedTheme.name} theme · your website keeps its own design</p><p className="preview-explainer" data-testid="text-preview-explainer">The app screen loads your website when embedding is allowed. Launcher and splash are illustrative mockups, not a compiled APK; your site’s design and direction stay unchanged.</p></div><CreateAppPhonePreview appName={name} websiteUrl={previewUrl} themeId={themeId} logoPreviewUrl={logoPreviewUrl||null} logoRatio={logoRatio} selectedLanguages={selectedLanguageNames} defaultLanguage={defaultLang} defaultLanguageName={defaultLanguageName}/><AdPlacementBlock placement="sidebar"/></aside></div>
+        </form></div></div>
   </main></PublicFrame>;
 }
 
