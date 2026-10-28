@@ -287,6 +287,9 @@ describe('customer PIN return flow', () => {
     await screen.findByText('Logo selected · 1:1');
     expect(mocks.uploadUrlRequest).not.toHaveBeenCalled();
     expect(screen.getByTestId('img-upload-logo-thumbnail').getAttribute('data-logo-ratio')).toBe('1:1');
+    expect(screen.getByTestId('logo-selected-preview')).toBeTruthy();
+    expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.width).toBe('112px');
+    expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.height).toBe('112px');
     const initialPreviewUrl=screen.getByTestId('img-preview-app-logo').getAttribute('src');
     expect(screen.getByTestId('preview-logo-shape').getAttribute('data-logo-ratio')).toBe('1:1');
 
@@ -317,6 +320,8 @@ describe('customer PIN return flow', () => {
       expect(screen.getByTestId('preview-logo-shape').getAttribute('data-logo-ratio')).toBe('16:9');
       expect(screen.getByTestId('img-upload-logo-thumbnail').getAttribute('data-logo-ratio')).toBe('16:9');
     });
+    expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.width).toBe('112px');
+    expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.height).toBe('63px');
     expect(screen.getByTestId('img-preview-app-logo').getAttribute('src')).not.toBe(initialPreviewUrl);
 
     await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
@@ -385,7 +390,7 @@ describe('customer PIN return flow', () => {
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect((await screen.findByTestId('error-logo-upload')).textContent).toContain(
-      'The image could not be uploaded.',
+      'Logo storage rejected the upload (HTTP 500).',
     );
     expect(mocks.createRequest).not.toHaveBeenCalled();
     expect(screen.queryByTestId('text-created-pin')).toBeNull();

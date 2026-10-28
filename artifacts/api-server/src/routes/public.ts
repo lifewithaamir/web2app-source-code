@@ -22,6 +22,7 @@ import {
 import { requireAdmin } from "../lib/auth";
 import { buildEstimateMinutesFromEnv } from "../lib/build-estimate";
 import { publicUrlOrRelative } from "../lib/builds";
+import { logger } from "../lib/logger";
 import { siteUrl } from "../lib/marketing";
 import {
   allowRequest,
@@ -213,24 +214,41 @@ router.post(
     const objectKey = createObjectKey(input.contentType as UploadMime);
     const token = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
-    await db.insert(uploadTicketsTable).values({
-      tokenHash: tokenDigest(token),
-      objectKey,
-      contentType: input.contentType,
-      sizeBytes: input.sizeBytes,
-      purpose: input.purpose as UploadPurpose,
-      expiresAt,
-    });
-    const uploadUrl = await createUploadUrl({
-      objectKey,
-      contentType: input.contentType as UploadMime,
-      token,
-    });
-    const result = RequestUploadUrlResponse.parse({
-      uploadUrl: publicUrlOrRelative(uploadUrl),
-      objectKey,
-      publicUrl: publicUrlOrRelative(`/api/files/${objectKey}`),
-    });
+    let result: ReturnType<typeof RequestUploadUrlResponse.parse>;
+    try {
+      const uploadUrl = await createUploadUrl({
+        objectKey,
+        contentType: input.contentType as UploadMime,
+        token,
+      });
+      result = RequestUploadUrlResponse.parse({
+        uploadUrl: publicUrlOrRelative(uploadUrl),
+        objectKey,
+        publicUrl: publicUrlOrRelative(`/api/files/${objectKey}`),
+      });
+    } catch (error) {
+      logger.error({ err: error, purpose: input.purpose }, "Could not prepare an upload URL");
+      res.status(503).json({
+        message: "Image storage is temporarily unavailable. Please try again later.",
+      });
+      return;
+    }
+    try {
+      await db.insert(uploadTicketsTable).values({
+        tokenHash: tokenDigest(token),
+        objectKey,
+        contentType: input.contentType,
+        sizeBytes: input.sizeBytes,
+        purpose: input.purpose as UploadPurpose,
+        expiresAt,
+      });
+    } catch (error) {
+      logger.error({ err: error, purpose: input.purpose }, "Could not create an upload ticket");
+      res.status(503).json({
+        message: "The upload request could not be saved. Please try again later.",
+      });
+      return;
+    }
     res.json(result);
   },
 );

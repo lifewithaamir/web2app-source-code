@@ -403,6 +403,10 @@ function CreatePage() {
   const logoInputRef=useRef<HTMLInputElement>(null);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
   const selectedTheme=themes.find((theme)=>theme.id===themeId)||themes[0];
+  const selectedLogoPreset=logoRatioOptions.find((option)=>option.value===logoRatio)??logoRatioOptions[0];
+  const logoPreviewScale=Math.min(112/selectedLogoPreset.width,112/selectedLogoPreset.height);
+  const logoPreviewWidth=Math.round(selectedLogoPreset.width*logoPreviewScale);
+  const logoPreviewHeight=Math.round(selectedLogoPreset.height*logoPreviewScale);
   const selectedLanguageNames=selected.map((code)=>languages.find(([languageCode])=>languageCode===code)?.[1]??code);
   const defaultLanguageName=languages.find(([code])=>code===defaultLang)?.[1]??defaultLang;
   useEffect(() => { cap.mutate(); }, []);
@@ -480,9 +484,19 @@ function CreatePage() {
       setLogoUploadError('');
       try {
         const contentType=pendingLogo.type==='image/webp'?'image/webp':'image/png';
-        const signed = await upload.mutateAsync({data:{captchaId:challenge.id,captchaAnswer,fileName:pendingLogo.name,contentType,sizeBytes:pendingLogo.size,purpose:'app_logo'}});
-        const result = await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':contentType},body:pendingLogo});
-        if (!result.ok) throw new Error('The image could not be uploaded. Please try again.');
+        let signed;
+        try {
+          signed = await upload.mutateAsync({data:{captchaId:challenge.id,captchaAnswer,fileName:pendingLogo.name,contentType,sizeBytes:pendingLogo.size,purpose:'app_logo'}});
+        } catch (error) {
+          throw new Error(`Logo upload could not be prepared. Your app request has not been sent. ${errorMessage(error)}`);
+        }
+        let result: Response;
+        try {
+          result = await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':contentType},body:pendingLogo});
+        } catch (error) {
+          throw new Error(`Logo storage could not be reached. Your app request has not been sent. ${errorMessage(error)}`);
+        }
+        if (!result.ok) throw new Error(`Logo storage rejected the upload (HTTP ${result.status}). Your app request has not been sent; please try again.`);
         logoObjectKey=signed.objectKey;
         setLogo(signed.objectKey);
         setPendingLogo(null);
@@ -515,18 +529,18 @@ function CreatePage() {
         <div className="logo-field">
           <span className="label">App logo <span className="optional">Optional</span></span>
           <span className={`upload-wrap ${logoPreviewUrl?'upload-wrap-selected':''}`}>
-            {logoPreviewUrl ? (
-              <img
-                className="logo-upload-thumbnail"
-                src={logoPreviewUrl}
-                alt="Selected app logo preview"
-                data-testid="img-upload-logo-thumbnail"
-                data-logo-ratio={logoRatio}
-              />
-            ) : <UploadCloud size={18}/>}
+             <UploadCloud size={18}/>
             <span>{logo ? `Logo ready · ${logoRatio}` : logoPreviewUrl ? `Logo selected · ${logoRatio}` : 'Choose PNG, JPG or WebP · up to 5 MB'}</span>
             <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" disabled={logoProcessing||logoUploadPending} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void selectLogo(file);}} data-testid="input-logo-file" aria-label="Upload app logo"/>
           </span>
+           {logoPreviewUrl&&<div className="logo-selected-preview" data-testid="logo-selected-preview">
+             <div className="logo-preview-stage">
+               <div className="logo-preview-shape" style={{width:logoPreviewWidth,height:logoPreviewHeight}}>
+                 <img className="logo-upload-thumbnail" src={logoPreviewUrl} alt={`Selected app logo preview, ${logoRatio} ratio`} data-testid="img-upload-logo-thumbnail" data-logo-ratio={logoRatio}/>
+               </div>
+             </div>
+             <div className="logo-preview-meta"><b>Preview · {logoRatio}</b><small>Fitted without cropping</small></div>
+           </div>}
           {logoPreviewUrl&&<div className="logo-actions"><button className="btn-quiet logo-action-button" type="button" onClick={()=>logoInputRef.current?.click()} disabled={logoProcessing||logoUploadPending} data-testid="button-change-logo">Change logo</button><button className="btn-quiet logo-action-button logo-action-remove" type="button" onClick={removeLogo} disabled={logoProcessing||logoUploadPending} data-testid="button-remove-logo">Remove</button></div>}
           {logoProcessing&&<small className="field-help">Preparing logo preview…</small>}
           {pendingLogo&&<small className="field-help">Logo uploads securely when you submit your request.</small>}
