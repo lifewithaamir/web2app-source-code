@@ -733,6 +733,23 @@ td>small { display:block;margin-top:4px; }
 .page-button:disabled { opacity:.4;cursor:not-allowed; }
 .empty-state { padding:54px 20px;text-align:center; }
 .empty-icon { width:48px;height:48px;border-radius:16px;background:#eaf2f2;display:grid;place-items:center;color:#6393a6;margin:0 auto 14px; }
+.system-log-list { display:grid;gap:10px; }
+.system-log-card { border:1px solid #e0e5df;background:#fff;border-radius:14px;padding:15px 17px;min-width:0; }
+.system-log-card-header { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+.system-log-card-header time,.system-log-page-count { color:#87969a;font-size:10px; }
+.system-log-level { display:inline-flex;align-items:center;border-radius:99px;padding:5px 9px;background:#fff0dd;color:#986c28;text-transform:uppercase;font:700 9px 'DM Mono',monospace;letter-spacing:.06em; }
+.system-log-level-error,.system-log-level-fatal { background:#fae9e6;color:#a64e45; }
+.system-log-message { margin:11px 0;color:#354c5d;font-size:12px;line-height:1.55;overflow-wrap:anywhere; }
+.system-log-details { border-top:1px solid #edf0eb;padding-top:10px;color:#657b85;font-size:10px; }
+.system-log-details summary { cursor:pointer;font-weight:800; }
+.system-log-details[open] summary { margin-bottom:11px; }
+.system-log-detail-block { margin-top:10px; }
+.system-log-detail-block b { display:block;margin-bottom:6px;color:#526a78;font-size:9px;text-transform:uppercase;letter-spacing:.08em; }
+.system-log-detail-block pre { margin:0;padding:11px;background:#f5f7f5;border-radius:8px;color:#52616a;font:10px/1.55 'DM Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto; }
+.system-log-pagination { display:flex;align-items:center;justify-content:space-between;padding:14px 3px;color:#8a989c;font-size:10px; }
+.system-log-pagination>div { display:flex;gap:7px; }
+.pagination-button { width:31px;height:31px;display:grid;place-items:center;background:#fff;border:1px solid #dfe5e0;border-radius:9px;color:#617c89; }
+.pagination-button:disabled { opacity:.4;cursor:not-allowed; }
 .empty-state h3 { font:600 17px 'Space Grotesk',sans-serif;margin:0 0 6px; }
 .empty-state p { color:#839197;font-size:11px;margin:0; }
 .table-skeleton { padding:20px;display:grid;gap:12px; }

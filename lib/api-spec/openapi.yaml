@@ -524,6 +524,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminAppPage"
+  /admin/logs:
+    get:
+      operationId: listAdminSystemLogs
+      tags: [admin]
+      summary: List recent server and request errors
+      security:
+        - adminSession: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: number
+            minimum: 1
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: number
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: System logs ordered newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSystemLogPage"
   /admin/apps/{pin}:
     patch:
       operationId: updateAdminApp
@@ -1092,6 +1120,39 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminApp"
+        page:
+          type: number
+        pageSize:
+          type: number
+        total:
+          type: number
+      required: [items, page, pageSize, total]
+    AdminSystemLog:
+      type: object
+      properties:
+        id:
+          type: number
+        level:
+          type: string
+          enum: [warn, error, fatal]
+        message:
+          type: string
+        stack:
+          type: ["string", "null"]
+        meta:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, level, message, stack, meta, createdAt]
+    AdminSystemLogPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminSystemLog"
         page:
           type: number
         pageSize:

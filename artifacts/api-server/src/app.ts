@@ -6,12 +6,17 @@ import pinoHttp from "pino-http";
 import { ZodError } from "zod";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { persistSystemLog } from "./lib/system-logs";
 
 const app: Express = express();
 
 app.use(
   pinoHttp({
     logger,
+    customLogLevel() {
+      // Request failures are persisted once by the response observer below.
+      return "info";
+    },
     serializers: {
       req(req) {
         return {
@@ -28,6 +33,22 @@ app.use(
     },
   }),
 );
+app.use((req, res, next) => {
+  res.once("finish", () => {
+    if (res.statusCode < 400 || res.locals.systemLogCaptured === true) return;
+    void persistSystemLog({
+      level: res.statusCode >= 500 ? "error" : "warn",
+      message: `HTTP ${res.statusCode} ${req.method} ${req.path}`,
+      stack: null,
+      meta: {
+        method: req.method,
+        path: req.path,
+        statusCode: res.statusCode,
+      },
+    });
+  });
+  next();
+});
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 const allowedOrigins = new Set(
   (process.env.CORS_ORIGINS ?? "")
@@ -82,8 +103,23 @@ app.use((_req, res) => {
   res.status(404).json({ message: "API route not found." });
 });
 app.use(
-  (error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  (error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (error instanceof ZodError) {
+      res.locals.systemLogCaptured = true;
+      void persistSystemLog({
+        level: "warn",
+        message: "Request validation failed.",
+        stack: error.stack ?? null,
+        meta: {
+          method: req.method,
+          path: req.path,
+          statusCode: 400,
+          issues: error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+          })),
+        },
+      });
       res.status(400).json({
         message: "Request validation failed.",
         issues: error.issues.map((issue) => ({
@@ -94,10 +130,24 @@ app.use(
       return;
     }
     if (error instanceof Error && error.message.includes("Upload exceeds")) {
+      res.locals.systemLogCaptured = true;
+      void persistSystemLog({
+        level: "warn",
+        message: "Uploaded file exceeds the allowed size.",
+        stack: error.stack ?? null,
+        meta: { method: req.method, path: req.path, statusCode: 413 },
+      });
       res.status(413).json({ message: "The uploaded file is larger than allowed." });
       return;
     }
-    logger.error({ err: error }, "API request failed");
+    res.locals.systemLogCaptured = true;
+    void persistSystemLog({
+      level: "error",
+      message: error instanceof Error ? error.message : "API request failed.",
+      stack: error instanceof Error ? error.stack ?? null : null,
+      meta: { method: req.method, path: req.path, statusCode: 500 },
+    });
+    logger.error({ err: error, skipSystemLog: true }, "API request failed");
     res.status(500).json({ message: "The server could not complete this request." });
   },
 );

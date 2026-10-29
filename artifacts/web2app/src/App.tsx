@@ -12,12 +12,13 @@ import {
   getGetCurrentAppStatusQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
+  useListAdminSystemLogs,
 } from '@workspace/api-client-react';
-import type { AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput } from '@workspace/api-client-react';
+import type { AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cloud, Copy,
   ExternalLink, Globe2, LockKeyhole, Menu, RefreshCw, ShieldCheck, Smartphone, UploadCloud,
-  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone,
+  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone, FileText,
 } from 'lucide-react';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
@@ -634,11 +635,12 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     reset();
     return()=>{clearTimeout(timer);events.forEach(event=>window.removeEventListener(event,reset));};
   },[session.data?.authenticated]);
-   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
+   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='logs'?'System Logs':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
   return <div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
     <Link href="/admin/dashboard" className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
     <Link href="/admin/apps" className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
+    <Link href="/admin/logs" className={active==='logs'?'active':''} data-testid="link-admin-logs"><FileText size={18}/> Logs</Link>
     <Link href="/admin/settings" className={active==='settings'?'active':''} data-testid="link-admin-settings"><Settings2 size={18}/> Settings</Link>
      <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
@@ -715,6 +717,49 @@ function AdminApps() {
       <button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button>
       <button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=Math.ceil(result.total/result.pageSize)} aria-label="Next page" data-testid="button-page-next"><ChevronRight size={16}/></button>
     </div></div>
+  </AdminShell></AdminGate>;
+}
+
+function AdminLogs() {
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const query = useListAdminSystemLogs({ page, pageSize });
+  const result = query.data;
+  const pageCount = Math.max(1, Math.ceil((result?.total ?? 0) / pageSize));
+
+  return <AdminGate><AdminShell active="logs">
+    <div className="admin-page-heading">
+      <div><div className="eyebrow">SERVER DIAGNOSTICS</div><h1>System logs</h1><p>Recent server errors and failed requests are kept for three days.</p></div>
+      <button className="btn-quiet" onClick={() => query.refetch()} data-testid="button-refresh-system-logs"><RefreshCw size={15}/> Refresh</button>
+    </div>
+    <div className="table-toolbar">
+      <div className="table-count">{result ? `${result.total} log${result.total === 1 ? '' : 's'}` : 'Loading logs'}</div>
+      {result && <span className="system-log-page-count">Page {result.page} of {pageCount}</span>}
+    </div>
+    <div className="system-log-list" aria-live="polite">
+      {query.isLoading ? <div className="table-skeleton"><i/><i/><i/><i/></div> :
+        query.isError ? <LoadError retry={() => query.refetch()} message="Could not load system logs."/> :
+        !result?.items.length ? <div className="empty-state"><div className="empty-icon"><FileText/></div><h3>No logs yet</h3><p>Server errors and failed requests will appear here.</p></div> :
+        result.items.map((log: AdminSystemLog) => <article className={`system-log-card system-log-${log.level}`} key={log.id} data-testid={`system-log-${log.id}`}>
+          <div className="system-log-card-header">
+            <span className={`system-log-level system-log-level-${log.level}`}>{log.level}</span>
+            <time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time>
+          </div>
+          <p className="system-log-message">{log.message}</p>
+          <details className="system-log-details">
+            <summary>View error details</summary>
+            <div className="system-log-detail-block"><b>Metadata</b><pre>{JSON.stringify(log.meta, null, 2)}</pre></div>
+            <div className="system-log-detail-block"><b>Stack trace</b><pre>{log.stack || 'No stack trace was captured.'}</pre></div>
+          </details>
+        </article>)}
+    </div>
+    {result && result.total > 0 && <div className="system-log-pagination" aria-label="System log pagination">
+      <span>Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, result.total)} of {result.total}</span>
+      <div>
+        <button type="button" className="pagination-button" aria-label="Previous log page" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} data-testid="button-previous-logs"><ChevronLeft size={16}/></button>
+        <button type="button" className="pagination-button" aria-label="Next log page" disabled={page >= pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))} data-testid="button-next-logs"><ChevronRight size={16}/></button>
+      </div>
+    </div>}
   </AdminShell></AdminGate>;
 }
 
@@ -811,7 +856,7 @@ function Router() {
   return <ErrorBoundary resetKey={location}><Switch>
     <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
-    <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/settings" component={AdminSettings}/>
+    <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>
     <Route path="/admin/video-settings" component={AdminVideoSettings}/><Route path="/admin/google-ads" component={AdminGoogleAds}/>
     <Route path="/admin" component={NotFound}/><Route component={NotFound}/>
   </Switch></ErrorBoundary>;

@@ -330,6 +330,34 @@ export interface AdminAppPage {
   total: number;
 }
 
+export type AdminSystemLogLevel = typeof AdminSystemLogLevel[keyof typeof AdminSystemLogLevel];
+
+
+export const AdminSystemLogLevel = {
+  warn: 'warn',
+  error: 'error',
+  fatal: 'fatal',
+} as const;
+
+export type AdminSystemLogMeta = { [key: string]: unknown };
+
+export interface AdminSystemLog {
+  id: number;
+  level: AdminSystemLogLevel;
+  message: string;
+  /** @nullable */
+  stack: string | null;
+  meta: AdminSystemLogMeta;
+  createdAt: string;
+}
+
+export interface AdminSystemLogPage {
+  items: AdminSystemLog[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 export interface AdminAppUpdate {
   isUnlocked: boolean;
 }
@@ -423,6 +451,18 @@ queueOnly?: boolean;
  * @pattern ^[0-9]{6}$
  */
 pin?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+pageSize?: number;
+};
+
+export type ListAdminSystemLogsParams = {
 /**
  * @minimum 1
  */

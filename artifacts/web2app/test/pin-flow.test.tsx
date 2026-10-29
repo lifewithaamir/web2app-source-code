@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   adminSessionError: null as unknown,
   adminAppsQueryArgs: [] as unknown[],
   adminAppsResult: { items: [], page: 1, pageSize: 10, total: 11 } as unknown,
+  adminSystemLogsQueryArgs: [] as unknown[],
+  adminSystemLogsResult: { items: [], page: 1, pageSize: 20, total: 0 } as unknown,
   createRequest: vi.fn(),
   accessRequest: vi.fn(),
   adminLogin: vi.fn(),
@@ -55,6 +57,16 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     useListAdminApps: vi.fn((params: unknown) => {
       mocks.adminAppsQueryArgs.push(params);
       return { data: mocks.adminAppsResult, isLoading: false, isError: false, refetch: vi.fn() };
+    }),
+    useListAdminSystemLogs: vi.fn((params: unknown) => {
+      mocks.adminSystemLogsQueryArgs.push(params);
+      const page = (params as { page?: number }).page ?? 1;
+      return {
+        data: { ...(mocks.adminSystemLogsResult as object), page },
+        isLoading: false,
+        isError: false,
+        refetch: vi.fn(),
+      };
     }),
     useAdminLogin: vi.fn(() => ({
       isPending: false,
@@ -192,6 +204,8 @@ beforeEach(() => {
   mocks.adminAuthenticated = false;
   mocks.adminSessionError = null;
   mocks.adminAppsQueryArgs.length = 0;
+  mocks.adminSystemLogsQueryArgs.length = 0;
+  mocks.adminSystemLogsResult = { items: [], page: 1, pageSize: 20, total: 0 };
   mocks.createRequest.mockClear();
   mocks.accessRequest.mockClear();
   mocks.adminLogin.mockReset();
@@ -591,6 +605,40 @@ describe('customer PIN return flow', () => {
     goTo('/admin');
     render(<App />);
     expect(await screen.findByTestId('page-not-found')).toBeTruthy();
+  });
+
+  it('shows protected system logs newest-first with details and pagination', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminSystemLogsResult = {
+      items: [{
+        id: 42,
+        level: 'error',
+        message: 'API request failed.',
+        stack: 'Error: API request failed\n    at route.ts:12:3',
+        meta: { method: 'POST', path: '/api/apps', statusCode: 500 },
+        createdAt: '2026-10-29T08:30:00.000Z',
+      }],
+      page: 1,
+      pageSize: 20,
+      total: 21,
+    };
+    goTo('/admin/logs');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'System logs' })).toBeTruthy();
+    expect(screen.getByTestId('link-admin-logs').getAttribute('class')).toContain('active');
+    expect(screen.getByText('API request failed.')).toBeTruthy();
+    expect(mocks.adminSystemLogsQueryArgs.at(-1)).toMatchObject({ page: 1, pageSize: 20 });
+
+    fireEvent.click(screen.getByText('View error details'));
+    expect(screen.getByText(/route\.ts:12:3/)).toBeTruthy();
+    expect(screen.getByText(/"statusCode": 500/)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('button-next-logs'));
+    await waitFor(() => {
+      expect(mocks.adminSystemLogsQueryArgs.at(-1)).toMatchObject({ page: 2, pageSize: 20 });
+    });
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
   });
 
   it('searches app requests by PIN and resets pagination before querying', async () => {

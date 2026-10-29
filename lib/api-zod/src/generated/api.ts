@@ -513,6 +513,36 @@ export const ListAdminAppsResponse = zod.object({
 
 
 /**
+ * @summary List recent server and request errors
+ */
+export const listAdminSystemLogsQueryPageDefault = 1;
+
+export const listAdminSystemLogsQueryPageSizeDefault = 20;
+export const listAdminSystemLogsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminSystemLogsQueryParams = zod.object({
+  "page": zod.coerce.number().min(1).default(listAdminSystemLogsQueryPageDefault),
+  "pageSize": zod.coerce.number().min(1).max(listAdminSystemLogsQueryPageSizeMax).default(listAdminSystemLogsQueryPageSizeDefault)
+})
+
+export const ListAdminSystemLogsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "level": zod.enum(['warn', 'error', 'fatal']),
+  "message": zod.string(),
+  "stack": zod.string().nullable(),
+  "meta": zod.record(zod.string(), zod.unknown()),
+  "createdAt": zod.coerce.date()
+})),
+  "page": zod.number(),
+  "pageSize": zod.number(),
+  "total": zod.number()
+})
+
+
+/**
  * @summary Lock or unlock an app download
  */
 export const updateAdminAppPathPinRegExp = new RegExp('^[0-9]{6}$');

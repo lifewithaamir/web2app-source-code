@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { config as loadEnv } from "dotenv";
-import { logger } from "./lib/logger";
+import {
+  flushSystemLogWrites,
+  logger,
+  registerSystemLogSink,
+} from "./lib/logger";
 
 const envFile =
   process.env.ENV_FILE ??
@@ -13,6 +17,36 @@ loadEnv(envFile ? { path: envFile } : {});
 
 const { ensureExternalDatabaseSchema } = await import("./lib/database-bootstrap");
 await ensureExternalDatabaseSchema();
+
+const { persistSystemLog, startSystemLogCleanupWorker } = await import(
+  "./lib/system-logs"
+);
+registerSystemLogSink(persistSystemLog);
+
+let fatalErrorHandled = false;
+const handleFatalProcessError = (error: unknown, origin: string) => {
+  if (fatalErrorHandled) {
+    process.exit(1);
+    return;
+  }
+  fatalErrorHandled = true;
+  const fatalError =
+    error instanceof Error ? error : new Error(String(error));
+  logger.fatal({ err: fatalError, origin }, "Uncaught process error");
+  const forceExit = setTimeout(() => process.exit(1), 2_500);
+  forceExit.unref();
+  void flushSystemLogWrites(2_000).finally(() => {
+    clearTimeout(forceExit);
+    process.exit(1);
+  });
+};
+
+process.once("uncaughtException", (error, origin) => {
+  handleFatalProcessError(error, origin);
+});
+process.once("unhandledRejection", (reason) => {
+  handleFatalProcessError(reason, "unhandledRejection");
+});
 
 const { validateStorageConfiguration } = await import("./lib/storage");
 validateStorageConfiguration();
@@ -31,6 +65,7 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 const server = app.listen(port, "0.0.0.0", () => {
   logger.info({ port }, "Server listening");
   startExpiryCleanupWorker();
+  startSystemLogCleanupWorker();
 });
 
 pool.on("error", (error) => {

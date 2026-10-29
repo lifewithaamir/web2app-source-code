@@ -14,6 +14,8 @@ import {
   GetAdminSessionResponse,
   ListAdminAppsQueryParams,
   ListAdminAppsResponse,
+  ListAdminSystemLogsQueryParams,
+  ListAdminSystemLogsResponse,
   ListContactsResponse,
   ListPaymentMethodsResponse,
   UpdateAdminAppBody,
@@ -33,6 +35,7 @@ import {
   contactClicksTable,
   contactSettingsTable,
   paymentMethodsTable,
+  systemLogsTable,
   uploadTicketsTable,
   visitorAnalyticsTable,
 } from "@workspace/db/schema";
@@ -227,6 +230,33 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         status: app.status,
         createdAt: app.createdAt.toISOString(),
         expiresAt: app.expiresAt.toISOString(),
+      })),
+      page,
+      pageSize,
+      total: Number(totalRows[0]?.value ?? 0),
+    }),
+  );
+});
+
+router.get("/admin/logs", requireAdmin, async (req, res) => {
+  const params = ListAdminSystemLogsQueryParams.parse(req.query);
+  const page = params.page;
+  const pageSize = params.pageSize;
+  const [rows, totalRows] = await Promise.all([
+    db
+      .select()
+      .from(systemLogsTable)
+      .orderBy(desc(systemLogsTable.createdAt), desc(systemLogsTable.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ value: count() }).from(systemLogsTable),
+  ]);
+
+  res.json(
+    ListAdminSystemLogsResponse.parse({
+      items: rows.map((log) => ({
+        ...log,
+        createdAt: log.createdAt.toISOString(),
       })),
       page,
       pageSize,

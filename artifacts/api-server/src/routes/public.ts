@@ -227,6 +227,7 @@ router.post(
         publicUrl: publicUrlOrRelative(`/api/files/${objectKey}`),
       });
     } catch (error) {
+      res.locals.systemLogCaptured = true;
       logger.error({ err: error, purpose: input.purpose }, "Could not prepare an upload URL");
       res.status(503).json({
         message: "Image storage is temporarily unavailable. Please try again later.",
@@ -243,6 +244,7 @@ router.post(
         expiresAt,
       });
     } catch (error) {
+      res.locals.systemLogCaptured = true;
       logger.error({ err: error, purpose: input.purpose }, "Could not create an upload ticket");
       res.status(503).json({
         message: "The upload request could not be saved. Please try again later.",

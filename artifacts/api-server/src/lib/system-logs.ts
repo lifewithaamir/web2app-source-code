@@ -1,0 +1,113 @@
+import { lt } from "drizzle-orm";
+import { db, systemLogsTable } from "@workspace/db";
+import { logger, type PersistedLogEntry } from "./logger";
+
+const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1_000;
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1_000;
+const SENSITIVE_KEY = /(authorization|cookie|password|secret|token|api.?key|pin)/i;
+
+function sanitizeText(value: string, maxLength: number) {
+  return value
+    .replace(/https?:\/\/[^\s"'<>]+/gi, (rawUrl) => {
+      try {
+        const url = new URL(rawUrl);
+        return `${url.origin}${url.pathname}${url.search ? "?[redacted]" : ""}`;
+      } catch {
+        return `${rawUrl.split("?")[0]}?[redacted]`;
+      }
+    })
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(
+      /\b(token|secret|password|authorization|api[_-]?key)\s*[:=]\s*["']?[^,\s"']+/gi,
+      "$1=[redacted]",
+    )
+    .slice(0, maxLength);
+}
+
+function sanitizeValue(
+  value: unknown,
+  key: string,
+  depth: number,
+  seen: WeakSet<object>,
+): unknown {
+  if (SENSITIVE_KEY.test(key)) return "[redacted]";
+  if (typeof value === "string") return sanitizeText(value, 1_000);
+  if (typeof value === "number" || typeof value === "boolean" || value === null) {
+    return value;
+  }
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: sanitizeText(value.message, 1_000),
+      stack: value.stack ? sanitizeText(value.stack, 12_000) : null,
+    };
+  }
+  if (typeof value !== "object") return String(value);
+  if (depth >= 5) return "[nested data omitted]";
+  if (seen.has(value)) return "[circular data omitted]";
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, 25)
+      .map((item) => sanitizeValue(item, "", depth + 1, seen));
+  }
+
+  const result: Record<string, unknown> = {};
+  for (const [childKey, childValue] of Object.entries(value).slice(0, 40)) {
+    result[childKey] = sanitizeValue(childValue, childKey, depth + 1, seen);
+  }
+  return result;
+}
+
+function sanitizeMeta(meta: Record<string, unknown>) {
+  const sanitized = sanitizeValue(meta, "", 0, new WeakSet()) as Record<
+    string,
+    unknown
+  >;
+  const serialized = JSON.stringify(sanitized);
+  if (Buffer.byteLength(serialized, "utf8") <= 12_000) return sanitized;
+  return {
+    truncated: true,
+    preview: serialized.slice(0, 10_000),
+  };
+}
+
+export async function persistSystemLog(entry: PersistedLogEntry) {
+  try {
+    await db.insert(systemLogsTable).values({
+      level: entry.level,
+      message: sanitizeText(entry.message, 4_000) || "Unspecified server log",
+      stack: entry.stack ? sanitizeText(entry.stack, 16_000) : null,
+      meta: sanitizeMeta(entry.meta),
+    });
+  } catch {
+    // Keep logging failures from recursively generating more database log writes.
+  }
+}
+
+export async function cleanupExpiredSystemLogs() {
+  const cutoff = new Date(Date.now() - THREE_DAYS_MS);
+  const removed = await db
+    .delete(systemLogsTable)
+    .where(lt(systemLogsTable.createdAt, cutoff))
+    .returning({ id: systemLogsTable.id });
+  return removed.length;
+}
+
+export function startSystemLogCleanupWorker() {
+  const runCleanup = async () => {
+    try {
+      const removed = await cleanupExpiredSystemLogs();
+      if (removed > 0) {
+        logger.info({ removed }, "Expired system logs removed");
+      }
+    } catch (error) {
+      logger.error({ err: error }, "System log cleanup failed");
+    }
+  };
+
+  void runCleanup();
+  const timer = setInterval(() => void runCleanup(), CLEANUP_INTERVAL_MS);
+  timer.unref?.();
+}

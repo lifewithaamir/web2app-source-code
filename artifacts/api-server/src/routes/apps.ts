@@ -402,6 +402,7 @@ router.get("/apps/current/download", async (req, res) => {
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
     object.body.on("error", (error) => {
+      res.locals.systemLogCaptured = true;
       logger.error({ err: error, pin: app.pin }, "APK download stream failed");
       if (!res.headersSent) res.status(500).end();
       else res.destroy(error);
