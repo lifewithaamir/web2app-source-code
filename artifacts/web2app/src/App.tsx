@@ -382,14 +382,16 @@ function CreatePage() {
   const cap = useCreateCaptcha();
   const upload = useRequestUploadUrl();
   const submit = useCreateAppRequest();
-  const [name,setName] = useState(''); const [url,setUrl] = useState('');
-  const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
+   const [name,setName] = useState(''); const [url,setUrl] = useState('');
+   const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [previewMode,setPreviewMode] = useState<'app'|'launcher'|'splash'>('app'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
   const [selected,setSelected] = useState<string[]>([buildContract.defaultLanguage]);
   const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
   const logoInputRef=useRef<HTMLInputElement>(null);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
   const selectedTheme=themes.find(theme=>theme.id===themeId)??themes[0];
+   const previewAppName=name.trim()||'Your app name';
+   const previewWebsite=url.trim().replace(/^https?:\/\//i,'').replace(/\/+$/,'')||'yourwebsite.com';
   const selectedLogoPreset=logoRatioOptions.find((option)=>option.value===logoRatio)??logoRatioOptions[0];
   const logoPreviewScale=Math.min(112/selectedLogoPreset.width,112/selectedLogoPreset.height);
   const logoPreviewWidth=Math.round(selectedLogoPreset.width*logoPreviewScale);
@@ -501,14 +503,49 @@ function CreatePage() {
           <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} required type="url" placeholder="https://yourbusiness.com"/></label>
       </div>
       <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div>
-        <div className="theme-live-preview" data-testid="theme-live-preview" data-theme-id={selectedTheme.id} aria-live="polite">
-          <div className="theme-live-sample" style={{backgroundColor:selectedTheme.colors.bg,color:selectedTheme.colors.text,borderColor:selectedTheme.colors.accent}}>
-            <span className="theme-live-mark" style={{backgroundColor:selectedTheme.colors.accent}}>{name.trim().slice(0,1).toUpperCase()||'A'}</span>
-            <span className="theme-live-copy"><b>{name.trim()||'Your app name'}</b><small>{url.trim()||'yourwebsite.com'}</small></span>
-            <span className="theme-live-action" style={{backgroundColor:selectedTheme.colors.accent,color:selectedTheme.colors.bg==='#1c1c1e'?'#fff':selectedTheme.colors.bg}}>Open app</span>
-          </div>
-          <span className="theme-live-caption"><b>{selectedTheme.name}</b><small>Sample app colors</small></span>
-        </div>
+         <div className="theme-live-preview" data-testid="theme-live-preview" data-theme-id={selectedTheme.id} aria-live="polite">
+           <div className="theme-preview-modes" role="group" aria-label="Choose a theme preview">
+             <button type="button" className="theme-preview-mode" aria-pressed={previewMode==='app'} onClick={()=>setPreviewMode('app')} data-testid="button-preview-app">App screen</button>
+             <button type="button" className="theme-preview-mode" aria-pressed={previewMode==='launcher'} onClick={()=>setPreviewMode('launcher')} data-testid="button-preview-launcher">Launcher icon</button>
+             <button type="button" className="theme-preview-mode" aria-pressed={previewMode==='splash'} onClick={()=>setPreviewMode('splash')} data-testid="button-preview-splash">Splash screen</button>
+           </div>
+           <div className="theme-preview-body">
+             <div className="theme-preview-device" aria-label={`Illustrative Android phone preview using the ${selectedTheme.name} theme`}>
+               <div className="theme-preview-screen" data-testid="theme-phone-screen" data-theme-id={selectedTheme.id} data-preview-mode={previewMode} style={{backgroundColor:selectedTheme.colors.bg,color:selectedTheme.colors.text}}>
+                 <div className="theme-preview-statusbar"><span>9:41</span><span aria-hidden="true">● ▮ ▰</span></div>
+                 {previewMode==='app'&&<div className="theme-preview-app-content">
+                   <span className="theme-preview-overline">YOUR WEBSITE</span>
+                   <div className="theme-preview-web-card" style={{borderColor:selectedTheme.colors.accent}}>
+                     <b>{previewAppName}</b><small>{previewWebsite}</small>
+                     <span className="theme-preview-lines"><i/><i/><i/></span>
+                   </div>
+                   <span className="theme-preview-open" style={{backgroundColor:selectedTheme.colors.accent}}>Open app</span>
+                 </div>}
+                 {previewMode==='launcher'&&<div className="theme-preview-launcher">
+                   <div className="theme-preview-launcher-icon" style={{backgroundColor:selectedTheme.colors.accent}}>
+                     {logoPreviewUrl?<img src={logoPreviewUrl} alt="" />:<b>{previewAppName.slice(0,1).toUpperCase()}</b>}
+                   </div>
+                   <b className="theme-preview-launcher-name">{previewAppName}</b>
+                   <div className="theme-preview-dock"><i/><i/><i/><i/></div>
+                 </div>}
+                 {previewMode==='splash'&&<div className="theme-preview-splash">
+                   <div className="theme-preview-splash-brand">
+                     {logoPreviewUrl?<img src={logoPreviewUrl} alt="" />:<span style={{backgroundColor:selectedTheme.colors.accent}}>{previewAppName.slice(0,1).toUpperCase()}</span>}
+                     <b>{previewAppName}</b>
+                     <small>Build · Convert · Launch</small>
+                   </div>
+                   <i className="theme-preview-splash-line" style={{backgroundColor:selectedTheme.colors.accent}}/>
+                 </div>}
+                 <div className="theme-preview-homebar"/>
+               </div>
+             </div>
+             <div className="theme-preview-caption">
+               <b>{selectedTheme.name}</b>
+               <small>{previewMode==='app'?'Selected app theme':previewMode==='launcher'?'Home screen icon and app name':'Animated logo and app name splash'}</small>
+               <small className="theme-preview-note">Illustrative preview. Your website design stays unchanged.</small>
+             </div>
+           </div>
+         </div>
       </fieldset>
       <div className="field-grid mobile-stack">
         <label><span className="label">Logo image ratio</span><select className="field" value={logoRatio} onChange={e=>void changeLogoRatio(e.target.value as LogoRatio)} disabled={logoProcessing||logoUploadPending} data-testid="select-logo-ratio">{logoRatioOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="field-help">The selected image will be fitted to this ratio; you do not need to select it again.</small></label>
@@ -568,8 +605,21 @@ function StatusPage() {
     if (result.data) {const href=URL.createObjectURL(result.data);const a=document.createElement('a');a.href=href;a.download=`${current.data?.appName||'android-app'}.apk`;a.click();URL.revokeObjectURL(href);}
   };
   const unlockContacts=config.data?.contacts.filter(contact=>contact.category==='unlock_download')||[];
+   const downloadFeeUsd=config.data?.downloadFeeUsd ?? 5;
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
   const estimatedReadyAt=status?new Date(new Date(status.createdAt).getTime()+estimateMinutes*60_000):null;
+   const canContactUnlockSupport=status?.status==='ready'||status?.status==='failed';
+   const unlockMessage=status?.isUnlocked
+     ? 'Your APK is unlocked and ready. Download it below.'
+     : status?.status==='failed'
+       ? 'This build did not complete, so no payment is due for it. Contact support if you need help with this PIN.'
+       : downloadFeeUsd>0
+         ? status?.status==='ready'
+           ? `A one-time $${downloadFeeUsd.toFixed(2)} server maintenance and cloud hosting fee is required to cover the cost of running and storing builds. Follow the payment instructions below, then contact support on WhatsApp with your PIN. We unlock the final APK after payment is confirmed.`
+           : `Your APK is still being built. When it is ready, a one-time $${downloadFeeUsd.toFixed(2)} server maintenance and cloud hosting fee will be required to unlock the final download. Please wait until the build is ready before paying.`
+         : status?.status==='ready'
+           ? 'Your APK is ready. There is no mandatory download fee currently; contact support to request the download unlock.'
+           : 'Your APK is still being built. You can return with your PIN when it is ready to continue to the download steps.';
    return <PublicFrame ads={!status}><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
      {!status&&<AdPlacementBlock placement="content"/>}
     {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your six-digit PIN is your access key</small></div></div>
@@ -585,12 +635,23 @@ function StatusPage() {
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
       {status.status==='building'&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</b><p>This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary, so you can leave and check again with your PIN.</p></>:<><b>This build is taking longer than the estimate</b><p>Recent builds take about {estimateMinutes} minutes, but that is not a guarantee. Your PIN remains valid for 73 hours; check again shortly.</p></>}</div></div>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.errorMessage}</div>}
-       <div className={`unlock-panel ${status.isUnlocked?'unlocked':''}`}><div><b>{status.isUnlocked?'Your app is ready to download':status.status==='ready'?'Your download is ready to unlock':'Your download is not unlocked yet'}</b><p>{status.isUnlocked?'Install your APK on an Android device and share it with your customers.':status.status==='ready'&&config.data?config.data.downloadFeeUsd>0?`A one-time $${config.data.downloadFeeUsd.toFixed(2)} download and handling fee applies. Follow the payment instructions below, then contact support with your PIN.`:'Your app is ready. Contact support to request download access.':'Your APK will appear here when the build is complete.'}</p>{status.status==='ready'&&<small className="field-help" data-testid="notice-download-retention">Your PIN and related app files expire 2 hours after your most recent successful download. Save the APK to your device.</small>}</div>{status.isUnlocked&&status.status==='ready'&&<button className="btn-primary" onClick={doDownload} disabled={download.isFetching} data-testid="button-download-app"><ArrowDownToLine size={16}/>{download.isFetching?'Preparing…':'Download APK'}</button>}</div>
+        <div className={`unlock-panel ${status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">
+          <div className="unlock-panel-copy">
+            <b>{status.isUnlocked?'Your app is ready to download':status.status==='ready'?'Unlock your final APK download':status.status==='failed'?'Build not completed':'Your app is being prepared'}</b>
+            <p data-testid="notice-download-fee">{unlockMessage}</p>
+            {status.status==='ready'&&<small className="field-help" data-testid="notice-download-retention">Your PIN and related app files expire 2 hours after your most recent successful download. Save the APK to your device.</small>}
+          </div>
+          {status.isUnlocked&&status.status==='ready'
+            ? <button className="btn-primary" onClick={doDownload} disabled={download.isFetching} data-testid="button-download-app"><ArrowDownToLine size={16}/>{download.isFetching?'Preparing…':'Download APK'}</button>
+            : canContactUnlockSupport&&unlockContacts.length>0
+              ? <div className="unlock-panel-actions">{unlockContacts.map((contact,index)=><a className="btn-quiet unlock-whatsapp-link" key={`${contact.phoneNumber}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate.replaceAll('{PIN}',status.pin).replaceAll('{APP_NAME}',status.appName))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-unlock-contact-${index}`}><WhatsAppMark/>{status.status==='ready'?'WhatsApp to unlock':'WhatsApp support'}<ExternalLink size={14}/></a>)}</div>
+              : canContactUnlockSupport&&!unlockContacts.length
+                ? <small className="field-help" data-testid="empty-unlock-contact">No download-support WhatsApp contact is configured.</small>
+                : null}
+        </div>
       {status.status==='ready'&&!status.isUnlocked&&<section className="payment-instructions" data-testid="section-payment-instructions">
-        <div className="payment-instructions-heading"><span className="eyebrow">UNLOCK YOUR DOWNLOAD</span><h3>Payment instructions</h3><p>After sending payment, message support with your app name and six-digit PIN. Your download will unlock after it is confirmed.</p></div>
+         <div className="payment-instructions-heading"><span className="eyebrow">UNLOCK YOUR DOWNLOAD</span><h3>Payment instructions</h3><p>After sending payment, use the WhatsApp support button above with your app name and six-digit PIN. Your download unlocks only after payment is confirmed by the admin.</p></div>
         {config.isLoading?<div className="payment-loading">Loading available payment methods…</div>:config.isError?<LoadError retry={()=>config.refetch()} message="Payment instructions could not be loaded."/>:config.data?.paymentMethods.length?<div className="payment-method-grid">{config.data.paymentMethods.map((method,index)=><article className="payment-method-card" key={`${method.currencyName}-${index}`} data-testid={`public-payment-method-${index}`}><div><b>{method.currencyName}</b>{method.extraDetails&&<p>{method.extraDetails}</p>}</div>{method.qrUrl&&<img src={method.qrUrl} alt={`${method.currencyName} payment QR code`} loading="lazy"/>}</article>)}</div>:<p className="payment-empty" data-testid="empty-public-payment-methods">No payment methods are configured yet. Please contact support before sending any payment.</p>}
-        {unlockContacts.length>0&&<div className="unlock-contact-list">{unlockContacts.map((contact,index)=><a className="btn-primary" key={`${contact.phoneNumber}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate.replaceAll('{PIN}',status.pin).replaceAll('{APP_NAME}',status.appName))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer" data-testid={`link-unlock-contact-${index}`}>Contact {contact.labelName}<ExternalLink size={15}/></a>)}</div>}
-        {!unlockContacts.length&&!config.isLoading&&!config.isError&&<p className="payment-empty" data-testid="empty-unlock-contact">No download-support contact is configured. Please try again later.</p>}
       </section>}
       {download.isError&&<LoadError retry={doDownload} message={errorMessage(download.error)}/>}
       <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Created {new Date(status.createdAt).toLocaleDateString()}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span></div>

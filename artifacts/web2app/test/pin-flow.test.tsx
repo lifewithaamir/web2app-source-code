@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     googleTagId: null,
     activeAds: [],
     paymentMethods: [],
-    contacts: [],
+    contacts: [] as { category: string; labelName: string; phoneNumber: string; messageTemplate: string }[],
   },
   configError: false,
   captcha: { id: 'mock-captcha', imageDataUrl: 'data:image/png;base64,AA==' },
@@ -196,6 +196,7 @@ function stubLogoImagePreparation() {
 
 beforeEach(() => {
   mocks.configError = false;
+  mocks.config.downloadFeeUsd = 5;
   mocks.config.playStoreOfferUsd = 0;
   mocks.config.activeAds = [];
   mocks.config.contacts = [];
@@ -424,6 +425,9 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('option-theme-emerald-pro').classList.contains('selected')).toBe(true);
     expect(screen.getByTestId('theme-live-preview').getAttribute('data-theme-id')).toBe('emerald-pro');
     expect(screen.getByTestId('theme-live-preview').textContent).toContain('Emerald Pro');
+    expect(screen.getByTestId('theme-phone-screen').getAttribute('data-theme-id')).toBe('emerald-pro');
+    await user.click(screen.getByTestId('button-preview-splash'));
+    expect(screen.getByTestId('theme-phone-screen').getAttribute('data-preview-mode')).toBe('splash');
     await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
@@ -546,6 +550,36 @@ describe('customer PIN return flow', () => {
     expect(estimate.textContent).toContain(`Estimated ready around ${expectedTime}`);
     expect(estimate.textContent).toContain('recent builds take about 25 minutes');
     expect(estimate.textContent).toContain('Queue and build times can vary');
+  });
+
+  it('explains the maintenance fee and opens the configured WhatsApp unlock contact', async () => {
+    mocks.config.contacts = [{
+      category: 'unlock_download',
+      labelName: 'Download support',
+      phoneNumber: '+1 (555) 123-4567',
+      messageTemplate: 'Hi, help me unlock {APP_NAME}; PIN {PIN}.',
+    }];
+    mocks.nextStatus = { ...readyUnlockedBuild, isUnlocked: false };
+    goTo('/status');
+    render(<App />);
+
+    await userEvent.type(screen.getByTestId('input-pin'), '482913');
+    await userEvent.type(screen.getByTestId('input-status-captcha'), '1234');
+    await userEvent.click(screen.getByTestId('button-access-status'));
+
+    const notice = await screen.findByTestId('notice-download-fee');
+    expect(notice.textContent).toContain('$5.00');
+    expect(notice.textContent).toContain('server maintenance');
+    expect(notice.textContent).toContain('cloud hosting');
+    expect(notice.textContent).toContain('final APK');
+
+    const whatsapp = screen.getByTestId('link-unlock-contact-0') as HTMLAnchorElement;
+    const whatsappUrl = new URL(whatsapp.href);
+    expect(whatsappUrl.host).toBe('wa.me');
+    expect(whatsappUrl.pathname).toBe('/15551234567');
+    expect(whatsappUrl.searchParams.get('text')).toBe(
+      'Hi, help me unlock Northside Bakery; PIN 482913.',
+    );
   });
 
   it('accepts the saved PIN and reaches the ready, unlocked APK download state without downloading', async () => {
