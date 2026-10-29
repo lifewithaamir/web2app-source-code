@@ -180,9 +180,7 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
     const base = (siteUrl || 'https://webtoappcloud.com').replace(/\/+$/, '');
     const pathname = location.split(/[?#]/, 1)[0] || '/';
     const canonical = new URL(pathname, `${base}/`).toString();
-    const socialTitle = pathname === '/'
-      ? 'Turn Your Website into an Android App | WebToApp Cloud'
-      : title;
+    const socialTitle = title;
     set('description', description);
     set('robots', noindex ? 'noindex, nofollow, noarchive' : 'index, follow');
     set('og:title', socialTitle, true);
@@ -290,8 +288,8 @@ function Home() {
   const trackContact = useRecordContactClick();
   useHealthCheck();
   usePageMeta(
-    'WebToApp Cloud — Free Web to App Converter | Build, Convert, Launch',
-    'Turn your website URL into an Android app. Choose an app name, theme, logo and languages, then track the build and download your APK with a private PIN.',
+    'WebToAppCloud - Convert Web to App Easily',
+    'Turn your website into an Android app with WebToAppCloud. Choose a theme, logo, and languages, then submit a build request and track progress using your PIN.',
     false,
     cfg.data?.siteUrl,
   );

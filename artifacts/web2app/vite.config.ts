@@ -48,7 +48,8 @@ const homepageStructuredData = {
     {
       "@type": "Organization",
       "@id": `${configuredSiteUrl}/#organization`,
-      name: "WebToApp Cloud",
+      name: "WebToAppCloud",
+      alternateName: "WebToApp Cloud",
       url: configuredSiteUrl,
       logo: {
         "@type": "ImageObject",
@@ -61,16 +62,18 @@ const homepageStructuredData = {
       "@type": "WebSite",
       "@id": `${configuredSiteUrl}/#website`,
       url: configuredSiteUrl,
-      name: "WebToApp Cloud",
+      name: "WebToAppCloud",
+      alternateName: "WebToApp Cloud",
       inLanguage: "en",
       publisher: { "@id": `${configuredSiteUrl}/#organization` },
     },
     {
       "@type": ["WebApplication", "SoftwareApplication"],
       "@id": `${configuredSiteUrl}/#web-application`,
-      name: "WebToApp Cloud",
+      name: "WebToAppCloud",
+      alternateName: "WebToApp Cloud",
       url: configuredSiteUrl,
-      description: "Turn a website URL into a branded Android app, then track its build and download using a private PIN.",
+      description: "Web to App Cloud service converting websites to applications.",
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       publisher: { "@id": `${configuredSiteUrl}/#organization` },
@@ -89,21 +92,33 @@ const homepageStructuredData = {
   ],
 };
 
-const robotsTxt = `User-agent: *
-Allow: /
-Disallow: /admin
+const crawlerAgents = [
+  "Googlebot",
+  "Bingbot",
+  "Google-Extended",
+  "GPTBot",
+  "OAI-SearchBot",
+  "PerplexityBot",
+  "*",
+] as const;
+const robotsTxt = `${crawlerAgents
+  .map(
+    (agent) =>
+      `User-agent: ${agent}\nAllow: /\nDisallow: /admin\nDisallow: /api\n`,
+  )
+  .join("\n")}\nSitemap: ${configuredSiteUrl}/sitemap.xml\n`;
 
-Sitemap: ${configuredSiteUrl}/sitemap.xml
-`;
-
+// Keep this list limited to canonical, indexable customer-facing pages.
+// /status is intentionally noindex; admin and API paths are private/non-page routes.
+const publicSitemapPaths = ["/", "/create"] as const;
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>${configuredSiteUrl}/</loc>
-  </url>
-  <url>
-    <loc>${configuredSiteUrl}/create</loc>
-  </url>
+${publicSitemapPaths
+  .map((pathname) => {
+    const url = new URL(pathname, `${configuredSiteUrl}/`).toString();
+    return `  <url>\n    <loc>${url}</loc>\n  </url>`;
+  })
+  .join("\n")}
 </urlset>
 `;
 
