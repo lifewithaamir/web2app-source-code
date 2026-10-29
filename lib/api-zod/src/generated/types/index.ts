@@ -33,6 +33,7 @@ export * from './contact';
 export * from './contactCategory';
 export * from './contactClickInput';
 export * from './contactInput';
+export * from './downloadAvailability';
 export * from './failBuildBody';
 export * from './failBuildParams';
 export * from './healthStatus';

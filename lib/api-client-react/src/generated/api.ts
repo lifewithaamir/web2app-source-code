@@ -41,6 +41,7 @@ import type {
   Contact,
   ContactClickInput,
   ContactInput,
+  DownloadAvailability,
   FailBuildBody,
   FailBuildParams,
   HealthStatus,
@@ -910,6 +911,77 @@ export const useAccessAppStatus = <TError = ErrorType<void>,
       return useMutation(getAccessAppStatusMutationOptions(options));
     }
 
+export const getLogoutAppSessionUrl = () => {
+
+
+
+
+  return `/api/apps/logout`
+}
+
+/**
+ * @summary Revoke the current app PIN session
+ */
+export const logoutAppSession = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getLogoutAppSessionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getLogoutAppSessionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutAppSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof logoutAppSession>>, TError,void, TContext> => {
+
+const mutationKey = ['logoutAppSession'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof logoutAppSession>>, void> = () => {
+
+
+          return  logoutAppSession(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LogoutAppSessionMutationResult = NonNullable<Awaited<ReturnType<typeof logoutAppSession>>>
+
+    export type LogoutAppSessionMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Revoke the current app PIN session
+ */
+export const useLogoutAppSession = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutAppSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof logoutAppSession>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getLogoutAppSessionMutationOptions(options));
+    }
+
 export const getGetCurrentAppStatusUrl = () => {
 
 
@@ -975,6 +1047,83 @@ export function useGetCurrentAppStatus<TData = Awaited<ReturnType<typeof getCurr
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetCurrentAppStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCheckCurrentAppDownloadAvailabilityUrl = () => {
+
+
+
+
+  return `/api/apps/current/download/availability`
+}
+
+/**
+ * @summary Check whether the current unlocked APK can be downloaded
+ */
+export const checkCurrentAppDownloadAvailability = async ( options?: Parameters<typeof customFetch>[1]): Promise<DownloadAvailability> => {
+
+  return customFetch<DownloadAvailability>(getCheckCurrentAppDownloadAvailabilityUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCheckCurrentAppDownloadAvailabilityQueryKey = () => {
+    return [
+    `/api/apps/current/download/availability`
+    ] as const;
+    }
+
+
+export const getCheckCurrentAppDownloadAvailabilityQueryOptions = <TData = Awaited<ReturnType<typeof checkCurrentAppDownloadAvailability>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof checkCurrentAppDownloadAvailability>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCheckCurrentAppDownloadAvailabilityQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof checkCurrentAppDownloadAvailability>>> = ({ signal }) => checkCurrentAppDownloadAvailability({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof checkCurrentAppDownloadAvailability>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type CheckCurrentAppDownloadAvailabilityQueryResult = NonNullable<Awaited<ReturnType<typeof checkCurrentAppDownloadAvailability>>>
+export type CheckCurrentAppDownloadAvailabilityQueryError = ErrorType<void>
+
+
+/**
+ * @summary Check whether the current unlocked APK can be downloaded
+ */
+
+export function useCheckCurrentAppDownloadAvailability<TData = Awaited<ReturnType<typeof checkCurrentAppDownloadAvailability>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof checkCurrentAppDownloadAvailability>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getCheckCurrentAppDownloadAvailabilityQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -241,6 +241,12 @@ export const AccessAppStatusResponse = zod.object({
 
 
 /**
+ * @summary Revoke the current app PIN session
+ */
+export const LogoutAppSessionResponse = zod.void()
+
+
+/**
  * @summary Get the status of the app associated with the current access cookie
  */
 export const GetCurrentAppStatusResponse = zod.object({
@@ -252,6 +258,14 @@ export const GetCurrentAppStatusResponse = zod.object({
   "expiresAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
   "errorMessage": zod.string().nullish()
+})
+
+
+/**
+ * @summary Check whether the current unlocked APK can be downloaded
+ */
+export const CheckCurrentAppDownloadAvailabilityResponse = zod.object({
+  "available": zod.literal(true)
 })
 
 

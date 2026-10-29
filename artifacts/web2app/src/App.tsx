@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   setBaseUrl, useHealthCheck, useGetPublicConfig, useCreateCaptcha, useRequestUploadUrl, useRecordContactClick,
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
+  useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useListAdminApps,
   useUpdateAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
@@ -259,7 +260,49 @@ function PublicTag({ tagId }: { tagId: string | null | undefined }) {
   return null;
 }
 function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+  const message = typeof error === 'string'
+    ? error.trim()
+    : error instanceof Error
+      ? error.message.trim()
+      : '';
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error &&
+    typeof error.status === 'number'
+      ? error.status
+      : undefined;
+
+  if (/failed to fetch|networkerror|fetch failed/i.test(message)) {
+    return "We couldn't connect to the server. Check your internet connection and try again.";
+  }
+  if (status === 404 && /apk|app file|download/i.test(message)) {
+    return "We couldn't find your APK file right now. Please contact support and share your PIN.";
+  }
+  if (status !== undefined && status >= 500) {
+    return "We couldn't complete that request. Please try again shortly.";
+  }
+  if (status === 404) {
+    return "We couldn't find that page or item. Please refresh and try again.";
+  }
+  if (/^HTTP\s+404\b/i.test(message)) {
+    return /apk|app file|download/i.test(message)
+      ? "We couldn't find your APK file right now. Please contact support and share your PIN."
+      : "We couldn't find that page or item. Please refresh and try again.";
+  }
+  if (/^HTTP\s+[45]\d{2}\b/i.test(message)) {
+    return "We couldn't complete that request. Please try again shortly.";
+  }
+  if (/^HTTP\s+\d{3}\b/i.test(message)) {
+    const cleaned = message.replace(/^HTTP\s+\d{3}(?:\s+[^:]+)?\s*:?\s*/i, '').trim();
+    if (cleaned && !/<(?:html|!doctype|script)\b/i.test(cleaned)) return cleaned;
+  }
+  if (/failed to parse response|internal server error|stack trace/i.test(message)) {
+    return "We couldn't complete that request. Please try again shortly.";
+  }
+  const cleanedMessage = message
+    .replace(/\bHTTP\s+\d{3}\b/gi, '')
+    .replace(/\b(?:statusCode|status code)\s*[:=]?\s*\d{3}\b/gi, '')
+    .trim();
+  return cleanedMessage || 'Something went wrong. Please try again.';
 }
 function isUnauthorizedApiError(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && error.status === 401;
@@ -482,7 +525,7 @@ function CreatePage() {
         } catch (error) {
           throw new Error(`Logo storage could not be reached. Your app request has not been sent. ${errorMessage(error)}`);
         }
-        if (!result.ok) throw new Error(`Logo storage rejected the upload (HTTP ${result.status}). Your app request has not been sent; please try again.`);
+        if (!result.ok) throw new Error("We couldn't upload your logo. Your app request hasn't been sent; please try again.");
         logoObjectKey=signed.objectKey;
         setLogo(signed.objectKey);
         setPendingLogo(null);
@@ -591,13 +634,22 @@ function CreatePage() {
 }
 
 function StatusPage() {
-  const cap = useCreateCaptcha(); const access = useAccessAppStatus(); const qc = useQueryClient();
+  const cap = useCreateCaptcha(); const access = useAccessAppStatus(); const logout = useLogoutAppSession(); const qc = useQueryClient();
+  const availability = useCheckCurrentAppDownloadAvailability({
+    query: {
+      enabled: false,
+      queryKey: ['apps', 'current', 'download', 'availability'],
+    },
+  });
   const config = useGetPublicConfig();
   const trackContact = useRecordContactClick();
   const [pin,setPin] = useState(''); const [answer,setAnswer] = useState(''); const [now,setNow] = useState(Date.now());
+  const [pinVerified,setPinVerified] = useState(false);
   const [downloadStarted,setDownloadStarted] = useState(false);
+  const [downloadRetentionUpdated,setDownloadRetentionUpdated] = useState(false);
+  const [downloadError,setDownloadError] = useState<string | null>(null);
   const current = useGetCurrentAppStatus({query:{enabled:false,queryKey:getGetCurrentAppStatusQueryKey()}});
-  const status=current.data;
+  const status=pinVerified ? current.data : undefined;
   usePageMeta(
     status ? `Download App #${status.pin} — WebToApp Cloud` : 'Build Status — WebToApp Cloud',
     status
@@ -607,7 +659,73 @@ function StatusPage() {
   );
   useEffect(()=>{cap.mutate();},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30_000);return()=>window.clearInterval(timer);},[]);
-   const submit = (e:FormEvent) => {e.preventDefault(); if (!cap.data)return; access.mutate({data:{pin,captchaId:cap.data.id,captchaAnswer:answer}},{onSuccess:()=>{setDownloadStarted(false);qc.invalidateQueries({queryKey:getGetCurrentAppStatusQueryKey()});current.refetch();setAnswer('');}});};
+  useEffect(() => {
+    if (!downloadStarted || downloadRetentionUpdated || !status) return;
+    const startingExpiry = new Date(status.expiresAt).getTime();
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      void current.refetch().then(({data}) => {
+        const refreshedExpiry = data ? new Date(data.expiresAt).getTime() : Number.NaN;
+        if (
+          Number.isFinite(refreshedExpiry) &&
+          Math.abs(refreshedExpiry - startingExpiry) > 1_500
+        ) {
+          setDownloadRetentionUpdated(true);
+          window.clearInterval(timer);
+        } else if (attempts >= 24) {
+          setDownloadRetentionUpdated(true);
+          window.clearInterval(timer);
+        }
+      });
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [downloadStarted, downloadRetentionUpdated, status?.expiresAt, current.refetch]);
+  const submit = (e:FormEvent) => {
+    e.preventDefault();
+    if (!cap.data) return;
+    access.mutate(
+      {data:{pin,captchaId:cap.data.id,captchaAnswer:answer}},
+      {onSuccess:()=>{
+        setPinVerified(true);
+        setDownloadStarted(false);
+        setDownloadRetentionUpdated(false);
+        setDownloadError(null);
+        qc.invalidateQueries({queryKey:getGetCurrentAppStatusQueryKey()});
+        current.refetch();
+        setAnswer('');
+      }},
+    );
+  };
+  const startDownload = async () => {
+    setDownloadStarted(false);
+    setDownloadRetentionUpdated(false);
+    setDownloadError(null);
+    try {
+      const result = await availability.refetch();
+      if (result.error) throw result.error;
+      if (!result.data?.available) {
+        throw new Error("We couldn't confirm that your APK is available. Please try again shortly.");
+      }
+      setDownloadStarted(true);
+      window.location.assign(`${API_BASE_URL}/api/apps/current/download`);
+    } catch (error) {
+      setDownloadError(errorMessage(error));
+    }
+  };
+  const checkAnotherPin = () => {
+    setPinVerified(false);
+    setPin('');
+    setAnswer('');
+    setDownloadStarted(false);
+    setDownloadRetentionUpdated(false);
+    setDownloadError(null);
+    access.reset();
+    qc.removeQueries({queryKey:getGetCurrentAppStatusQueryKey()});
+    logout.mutate(undefined);
+    cap.reset();
+    cap.mutate();
+  };
   const unlockContacts=config.data?.contacts.filter(contact=>contact.category==='unlock_download')||[];
    const downloadFeeUsd=config.data?.downloadFeeUsd ?? 5;
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
@@ -630,36 +748,37 @@ function StatusPage() {
       <label><span className="label">Six-digit PIN</span><input className="field pin-input font-mono" inputMode="numeric" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))} maxLength={6} required placeholder="— — — — — —" data-testid="input-pin"/></label>
       <Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setAnswer('');cap.mutate();}} disabled={cap.isPending}/>
       <label><span className="label">Enter the 4 characters shown</span><input className="field font-mono" inputMode="numeric" value={answer} onChange={e=>setAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} maxLength={4} required data-testid="input-status-captcha"/></label>
-      {access.isError&&(/(?:HTTP\s*)?401\b|PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the six digits or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
-      <button className="btn-primary submit-wide" disabled={access.isPending||pin.length!==6} data-testid="button-access-status">{access.isPending?'Checking PIN…':'View build status'} <ArrowRight size={16}/></button>
+       {access.isError&&(isUnauthorizedApiError(access.error)||/PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the six digits or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
+       <button className="btn-primary submit-wide" disabled={access.isPending||cap.isPending||pin.length!==6} data-testid="button-access-status">{access.isPending?'Checking PIN…':'View build status'} <ArrowRight size={16}/></button>
       <p className="form-footnote"><CircleHelp size={13}/> PIN not working? Check all six digits and refresh the security check.</p>
     </form> : <section className="status-result card-surface" data-testid="status-build-result">
       <div className="result-top"><div><div className="eyebrow">BUILD STATUS</div><h2 data-testid="text-status-app-name">{status.appName}</h2></div><span className={`status-pill status-${status.status}`} data-testid="status-build">{status.status==='ready'?<Check size={13}/>:<span className="status-dot"/>}{status.status}</span></div>
       <a href={status.websiteUrl} target="_blank" rel="noreferrer" className="site-link" data-testid="link-status-website">{status.websiteUrl}<ExternalLink size={14}/></a>
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
       {status.status==='building'&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</b><p>This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary, so you can leave and check again with your PIN.</p></>:<><b>This build is taking longer than the estimate</b><p>Recent builds take about {estimateMinutes} minutes, but that is not a guarantee. Your PIN remains valid for 73 hours; check again shortly.</p></>}</div></div>}
-      {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.errorMessage}</div>}
+      {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.status==='failed'?'We could not complete this build. Please contact support and share your PIN.':errorMessage(status.errorMessage)}</div>}
         <div className={`unlock-panel ${status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">
           <div className="unlock-panel-copy">
             <b>{status.isUnlocked?'Your app is ready to download':status.status==='ready'?'Unlock your final APK download':status.status==='failed'?'Build not completed':'Your app is being prepared'}</b>
             <p data-testid="notice-download-fee">{unlockMessage}</p>
             {status.status==='ready'&&<small className="field-help" data-testid="notice-download-retention">Your PIN and related app files expire 2 hours after your most recent successful download. Save the APK to your device.</small>}
           </div>
-          {status.isUnlocked&&status.status==='ready'
-            ? <a className="btn-primary" href={`${API_BASE_URL}/api/apps/current/download`} onClick={()=>setDownloadStarted(true)} data-testid="button-download-app"><ArrowDownToLine size={16}/>Download APK</a>
+           {status.isUnlocked&&status.status==='ready'
+             ? <a className="btn-primary" href={`${API_BASE_URL}/api/apps/current/download`} aria-busy={availability.isFetching} onClick={(event)=>{event.preventDefault();if(!availability.isFetching)void startDownload();}} data-testid="button-download-app"><ArrowDownToLine size={16}/>{availability.isFetching?'Checking APK…':'Download APK'}</a>
             : canContactUnlockSupport&&unlockContacts.length>0
               ? <div className="unlock-panel-actions">{unlockContacts.map((contact,index)=><a className="btn-quiet unlock-whatsapp-link" key={`${contact.phoneNumber}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate.replaceAll('{PIN}',status.pin).replaceAll('{APP_NAME}',status.appName))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-unlock-contact-${index}`}><WhatsAppMark/>{status.status==='ready'?'WhatsApp to unlock':'WhatsApp support'}<ExternalLink size={14}/></a>)}</div>
               : canContactUnlockSupport&&!unlockContacts.length
                 ? <small className="field-help" data-testid="empty-unlock-contact">No download-support WhatsApp contact is configured.</small>
                 : null}
         </div>
+       {downloadError&&<LoadError retry={()=>void startDownload()} message={downloadError}/>}
       {status.status==='ready'&&!status.isUnlocked&&<section className="payment-instructions" data-testid="section-payment-instructions">
          <div className="payment-instructions-heading"><span className="eyebrow">UNLOCK YOUR DOWNLOAD</span><h3>Payment instructions</h3><p>After sending payment, use the WhatsApp support button above with your app name and six-digit PIN. Your download unlocks only after payment is confirmed by the admin.</p></div>
         {config.isLoading?<div className="payment-loading">Loading available payment methods…</div>:config.isError?<LoadError retry={()=>config.refetch()} message="Payment instructions could not be loaded."/>:config.data?.paymentMethods.length?<div className="payment-method-grid">{config.data.paymentMethods.map((method,index)=><article className="payment-method-card" key={`${method.currencyName}-${index}`} data-testid={`public-payment-method-${index}`}><div><b>{method.currencyName}</b>{method.extraDetails&&<p>{method.extraDetails}</p>}</div>{method.qrUrl&&<img src={method.qrUrl} alt={`${method.currencyName} payment QR code`} loading="lazy"/>}</article>)}</div>:<p className="payment-empty" data-testid="empty-public-payment-methods">No payment methods are configured yet. Please contact support before sending any payment.</p>}
       </section>}
       {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/> Download started in your browser. Check its Downloads panel for progress.</p>}
       <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Created {new Date(status.createdAt).toLocaleDateString()}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span></div>
-      <button className="text-button" onClick={()=>{setDownloadStarted(false);qc.removeQueries({queryKey:getGetCurrentAppStatusQueryKey()});}} data-testid="button-check-another">Check another PIN</button>
+      <button className="text-button" onClick={checkAnotherPin} data-testid="button-check-another">Check another PIN</button>
     </section>}
    </main></PublicFrame>;
 }
@@ -927,6 +1046,32 @@ function AdminGoogleAds() {
 
 function Router() {
   const [location]=useLocation();
+  const qc = useQueryClient();
+  const previousLocation = useRef(location);
+  useEffect(() => {
+    const wasOnStatusPage = previousLocation.current === '/status';
+    previousLocation.current = location;
+    if (!wasOnStatusPage || location === '/status') return;
+    void fetch(`${API_BASE_URL}/api/apps/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+    }).catch(() => undefined);
+    qc.removeQueries({queryKey:getGetCurrentAppStatusQueryKey()});
+  }, [location, qc]);
+  useEffect(() => {
+    if (location !== '/status') return;
+    const endSessionOnExit = () => {
+      const url = `${API_BASE_URL}/api/apps/logout`;
+      if ('sendBeacon' in navigator) {
+        navigator.sendBeacon(url, new Blob([], {type:'text/plain'}));
+        return;
+      }
+      void fetch(url, {method:'POST', credentials:'include', keepalive:true}).catch(() => undefined);
+    };
+    window.addEventListener('pagehide', endSessionOnExit);
+    return () => window.removeEventListener('pagehide', endSessionOnExit);
+  }, [location]);
   return <ErrorBoundary resetKey={location}><Switch>
     <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>

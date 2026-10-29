@@ -148,27 +148,50 @@ function truncate(text: string, maxLength = 300): string {
   return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
-function buildErrorMessage(response: Response, data: unknown): string {
-  const prefix = `HTTP ${response.status} ${response.statusText}`;
+function fallbackErrorMessage(status: number): string {
+  if (status === 401) return "Your session has ended or the details were incorrect. Please try again.";
+  if (status === 403) return "This action is not available yet. Please contact support if you need help.";
+  if (status === 404) return "We couldn't find that page or item. Please refresh and try again.";
+  if (status === 409) return "This request cannot be completed yet. Please check again shortly.";
+  if (status === 413) return "The selected file is too large. Choose a smaller file and try again.";
+  if (status === 429) return "Too many attempts. Please wait a little before trying again.";
+  if (status >= 500) return "We couldn't complete that request. Please try again shortly.";
+  return "Please check the details and try again.";
+}
 
-  if (typeof data === "string") {
-    const text = data.trim();
-    return text ? `${prefix}: ${truncate(text)}` : prefix;
+function buildErrorMessage(response: Response, data: unknown): string {
+  const status = response.status;
+  const bodyMessage =
+    typeof data === "string"
+      ? data.trim()
+      : getStringField(data, "message") ??
+        getStringField(data, "error_description") ??
+        getStringField(data, "error") ??
+        getStringField(data, "detail") ??
+        getStringField(data, "title");
+
+  if (
+    status === 404 &&
+    bodyMessage &&
+    /apk|app file|download/i.test(bodyMessage) &&
+    /missing|not found|not available|no longer available|couldn't find|could not find/i.test(bodyMessage)
+  ) {
+    return "We couldn't find your APK file right now. Please contact support and share your PIN.";
+  }
+  if (status >= 500) return fallbackErrorMessage(status);
+  if (status === 401 || status === 403 || status === 404 || status === 409 || status === 413 || status === 429) {
+    return fallbackErrorMessage(status);
   }
 
-  const title = getStringField(data, "title");
-  const detail = getStringField(data, "detail");
-  const message =
-    getStringField(data, "message") ??
-    getStringField(data, "error_description") ??
-    getStringField(data, "error");
-
-  if (title && detail) return `${prefix}: ${title} — ${detail}`;
-  if (detail) return `${prefix}: ${detail}`;
-  if (message) return `${prefix}: ${message}`;
-  if (title) return `${prefix}: ${title}`;
-
-  return prefix;
+  if (
+    bodyMessage &&
+    !/^HTTP\s+\d{3}\b/i.test(bodyMessage) &&
+    !/<(?:html|!doctype|script)\b/i.test(bodyMessage) &&
+    !/\b(?:stack trace|database error|syntax error|internal server error)\b/i.test(bodyMessage)
+  ) {
+    return truncate(bodyMessage);
+  }
+  return fallbackErrorMessage(status);
 }
 
 export class ApiError<T = unknown> extends Error {
@@ -216,10 +239,7 @@ export class ResponseParseError extends Error {
     cause: unknown,
     requestInfo: { method: string; url: string },
   ) {
-    super(
-      `Failed to parse response from ${requestInfo.method} ${response.url || requestInfo.url} ` +
-        `(${response.status} ${response.statusText}) as JSON`,
-    );
+    super("We couldn't read the server response. Please try again.");
     Object.setPrototypeOf(this, new.target.prototype);
 
     this.status = response.status;

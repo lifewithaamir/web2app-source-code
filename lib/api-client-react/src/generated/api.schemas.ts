@@ -280,6 +280,10 @@ export interface AppStatus {
   errorMessage?: string | null;
 }
 
+export interface DownloadAvailability {
+  available: true;
+}
+
 export interface AdminLoginInput {
   /** @minLength 1 */
   loginId: string;

@@ -18,6 +18,7 @@ import {
   APP_COOKIE_NAME,
   APP_SESSION_MS,
   getAppForRequest,
+  readCookie,
 } from "../lib/auth";
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import { dispatchBuild, publicUrl } from "../lib/builds";
@@ -36,6 +37,7 @@ import {
   getStoredObjectSize,
   isValidObjectKey,
   readStoredObject,
+  storedObjectExists,
   verifyStoredObject,
   verifyStoredObjectSignature,
   type UploadMime,
@@ -368,6 +370,17 @@ router.post("/apps/access", async (req, res) => {
   res.json(AccessAppStatusResponse.parse(appStatus(app)));
 });
 
+router.post("/apps/logout", async (req, res): Promise<void> => {
+  const sessionToken = readCookie(req, APP_COOKIE_NAME);
+  if (sessionToken) {
+    await db
+      .delete(appSessionsTable)
+      .where(eq(appSessionsTable.tokenHash, tokenDigest(sessionToken)));
+  }
+  res.clearCookie(APP_COOKIE_NAME, sessionCookieOptions(0));
+  res.status(204).end();
+});
+
 router.get("/apps/current", async (req, res) => {
   const app = await getAppForRequest(req);
   if (!app) {
@@ -377,6 +390,45 @@ router.get("/apps/current", async (req, res) => {
   }
   res.json(appStatus(app));
 });
+
+router.get(
+  "/apps/current/download/availability",
+  async (req, res): Promise<void> => {
+    const app = await getAppForRequest(req);
+    if (!app) {
+      res.clearCookie(APP_COOKIE_NAME, sessionCookieOptions(0));
+      res.status(401).json({ message: "Your PIN session has ended. Enter your PIN again." });
+      return;
+    }
+    if (!app.isUnlocked) {
+      res.status(403).json({ message: "This download is not available yet." });
+      return;
+    }
+    if (app.status !== "ready" || !app.apkObjectKey) {
+      res.status(409).json({ message: "Your APK is still being prepared. Please check again shortly." });
+      return;
+    }
+
+    try {
+      const available = await storedObjectExists(app.apkObjectKey);
+      if (!available) {
+        res.status(404).json({
+          message: "We couldn't find your APK file right now. Please contact support and share your PIN.",
+        });
+        return;
+      }
+      res.json({ available: true });
+    } catch (error) {
+      logger.error(
+        { err: error, appRequestId: app.id },
+        "Could not check APK availability in storage",
+      );
+      res.status(503).json({
+        message: "We couldn't check your APK file right now. Please try again shortly.",
+      });
+    }
+  },
+);
 
 router.get("/apps/current/download", async (req, res) => {
   const app = await getAppForRequest(req);
@@ -429,7 +481,9 @@ router.get("/apps/current/download", async (req, res) => {
       failure.name === "NotFound" ||
       failure.$metadata?.httpStatusCode === 404;
     if (missing) {
-      res.status(404).json({ message: "The APK file is no longer available." });
+      res.status(404).json({
+        message: "We couldn't find your APK file right now. Please contact support and share your PIN.",
+      });
       return;
     }
     res.locals.systemLogCaptured = true;

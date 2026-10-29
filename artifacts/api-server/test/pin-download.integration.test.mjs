@@ -297,7 +297,7 @@ async function runLogoUploadPath(driver) {
 
   const signedUploadUrl = new URL(uploadTicket.data.uploadUrl, apiOrigin);
   if (driver === "local") {
-    assert.equal(signedUploadUrl.pathname, "/api/uploads/local");
+    assert.equal(signedUploadUrl.pathname, "/api/uploads/proxy");
   }
   let uploadResponse;
   if (driver === "local") {
@@ -467,6 +467,13 @@ async function runStorageHappyPath(driver) {
   assert.equal(unlocked.response.status, 200);
   assert.equal(unlocked.data.isUnlocked, true);
 
+  const availability = await requestJson("/api/apps/current/download/availability", {
+    ip,
+    cookie: appCookie,
+  });
+  assert.equal(availability.response.status, 200);
+  assert.deepEqual(availability.data, { available: true });
+
   const download = await fetch(new URL("/api/apps/current/download", apiOrigin), {
     headers: { cookie: appCookie, "x-forwarded-for": ip },
   });
@@ -480,6 +487,7 @@ async function runStorageHappyPath(driver) {
     Math.abs(downloadExpiry.appExpiresAt - downloadExpiry.sessionExpiresAt) < 1_000,
     "the PIN session should expire with the downloaded app record",
   );
+
   return { pin: created.pin, ip, appCookie, apkObjectKey: created.apkObjectKey };
 }
 
@@ -979,6 +987,22 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     );
     assert.equal(apkFromSecondary.status, 200, "another API instance should read the completed APK");
     assert.deepEqual(Buffer.from(await apkFromSecondary.arrayBuffer()), APK_BYTES);
+
+    const logout = await fetch(new URL("/api/apps/logout", secondaryOrigin), {
+      method: "POST",
+      headers: {
+        cookie: s3Build.appCookie,
+        "x-forwarded-for": s3Build.ip,
+      },
+    });
+    assert.equal(logout.status, 204, "the PIN session should be revocable");
+    const afterLogout = await fetch(new URL("/api/apps/current", secondaryOrigin), {
+      headers: {
+        cookie: s3Build.appCookie,
+        "x-forwarded-for": s3Build.ip,
+      },
+    });
+    assert.equal(afterLogout.status, 401, "a revoked PIN session must not access app status");
   } finally {
     globalThis.fetch = originalFetch;
   }

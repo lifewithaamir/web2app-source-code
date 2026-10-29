@@ -278,6 +278,42 @@ export async function getStoredObjectSize(objectKey: string): Promise<number | n
   }
 }
 
+export async function storedObjectExists(objectKey: string): Promise<boolean> {
+  if (!isValidObjectKey(objectKey)) return false;
+  if (storageDriver() === "local") {
+    try {
+      const file = await stat(localPath(objectKey));
+      return file.size > 0;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  const { bucket, client } = getS3Settings();
+  try {
+    const result = await client.send(
+      new HeadObjectCommand({ Bucket: bucket, Key: objectKey }),
+    );
+    return (result.ContentLength ?? 0) > 0;
+  } catch (error) {
+    const failure = error as {
+      code?: unknown;
+      name?: unknown;
+      $metadata?: { httpStatusCode?: unknown };
+    };
+    if (
+      failure.code === "NoSuchKey" ||
+      failure.name === "NoSuchKey" ||
+      failure.name === "NotFound" ||
+      failure.$metadata?.httpStatusCode === 404
+    ) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 export async function readStoredObject(objectKey: string): Promise<{
   body: Readable;
   contentType: string;

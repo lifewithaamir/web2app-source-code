@@ -265,6 +265,16 @@ paths:
                 $ref: "#/components/schemas/AppStatus"
         "401":
           description: Invalid PIN or challenge
+  /apps/logout:
+    post:
+      operationId: logoutAppSession
+      tags: [apps]
+      summary: Revoke the current app PIN session
+      security:
+        - appSession: []
+      responses:
+        "204":
+          description: App PIN session revoked and cookie cleared
   /apps/current:
     get:
       operationId: getCurrentAppStatus
@@ -281,6 +291,30 @@ paths:
                 $ref: "#/components/schemas/AppStatus"
         "401":
           description: App access expired
+  /apps/current/download/availability:
+    get:
+      operationId: checkCurrentAppDownloadAvailability
+      tags: [apps]
+      summary: Check whether the current unlocked APK can be downloaded
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: APK is available in configured storage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadAvailability"
+        "401":
+          description: App access expired
+        "403":
+          description: Download is still locked
+        "404":
+          description: APK is missing from storage
+        "409":
+          description: APK is not ready
+        "503":
+          description: Storage availability could not be checked
   /apps/current/download:
     get:
       operationId: downloadCurrentApp
@@ -302,6 +336,8 @@ paths:
           description: Download is still locked
         "409":
           description: APK is not ready
+        "404":
+          description: APK is missing from storage
   /admin/login:
     post:
       operationId: adminLogin
@@ -1049,6 +1085,13 @@ components:
         errorMessage:
           type: ["string", "null"]
       required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt]
+    DownloadAvailability:
+      type: object
+      properties:
+        available:
+          type: boolean
+          enum: [true]
+      required: [available]
     AdminLoginInput:
       type: object
       properties:

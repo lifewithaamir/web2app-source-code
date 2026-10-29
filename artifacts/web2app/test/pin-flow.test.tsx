@@ -30,6 +30,11 @@ const mocks = vi.hoisted(() => ({
   adminSystemLogsResult: { items: [], page: 1, pageSize: 20, total: 0 } as unknown,
   createRequest: vi.fn(),
   accessRequest: vi.fn(),
+  logoutRequest: vi.fn(),
+  downloadAvailabilityRequest: vi.fn(() => Promise.resolve({
+    data: { available: true },
+    error: null,
+  })),
   adminLogin: vi.fn(),
   downloadRequest: vi.fn(),
   uploadUrlRequest: vi.fn(),
@@ -78,6 +83,7 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       data: mocks.captcha,
       isPending: false,
       mutate: vi.fn(),
+      reset: vi.fn(),
     })),
     useRequestUploadUrl: vi.fn(() => ({ mutateAsync: mocks.uploadUrlRequest })),
     useRecordContactClick: vi.fn(() => ({ mutate: vi.fn() })),
@@ -100,11 +106,21 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isPending: false,
       isError: false,
       reset: vi.fn(),
-      mutate: (input: unknown, callbacks: { onSuccess: () => void }) => {
+      mutate: (input: unknown, callbacks: { onSuccess: (response?: unknown) => void }) => {
         mocks.accessRequest(input);
         mocks.currentStatus = mocks.nextStatus;
-        callbacks.onSuccess();
+        callbacks.onSuccess(mocks.currentStatus);
       },
+    })),
+    useLogoutAppSession: vi.fn(() => ({
+      isPending: false,
+      mutate: (input: unknown) => mocks.logoutRequest(input),
+    })),
+    useCheckCurrentAppDownloadAvailability: vi.fn(() => ({
+      data: { available: true },
+      isFetching: false,
+      refetch: () => mocks.downloadAvailabilityRequest(),
+      reset: vi.fn(),
     })),
     useGetCurrentAppStatus: vi.fn(() => ({
       data: mocks.currentStatus,
@@ -397,7 +413,7 @@ describe('customer PIN return flow', () => {
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect((await screen.findByTestId('error-logo-upload')).textContent).toContain(
-      'Logo storage rejected the upload (HTTP 500).',
+      "We couldn't upload your logo. Your app request hasn't been sent; please try again.",
     );
     expect(mocks.createRequest).not.toHaveBeenCalled();
     expect(screen.queryByTestId('text-created-pin')).toBeNull();
@@ -613,6 +629,33 @@ describe('customer PIN return flow', () => {
     await waitFor(() => {
       expect(document.title).toBe('Download App #482913 — WebToApp Cloud');
     });
+    const previousLogoutCalls = mocks.logoutRequest.mock.calls.length;
+    fireEvent.click(screen.getByTestId('button-check-another'));
+    expect(await screen.findByTestId('form-status-access')).toBeTruthy();
+    expect(mocks.logoutRequest.mock.calls.length).toBe(previousLogoutCalls + 1);
+    expect((screen.getByTestId('input-pin') as HTMLInputElement).value).toBe('');
+  });
+
+  it('shows a friendly APK error without exposing the HTTP status', async () => {
+    mocks.nextStatus = readyUnlockedBuild;
+    mocks.downloadAvailabilityRequest.mockResolvedValueOnce({
+      data: undefined,
+      error: Object.assign(new Error('The APK file is no longer available.'), { status: 404 }),
+    });
+    goTo('/status');
+    render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-pin'), { target: { value: '482913' } });
+    fireEvent.change(screen.getByTestId('input-status-captcha'), {
+      target: { value: '1234' },
+    });
+    fireEvent.click(screen.getByTestId('button-access-status'));
+    expect(await screen.findByTestId('status-build')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('button-download-app'));
+
+    const error = await screen.findByTestId('state-error');
+    expect(error.textContent).toContain("We couldn't find your APK file");
+    expect(error.textContent).not.toMatch(/HTTP|404/);
   });
 
   it('keeps admin sign-in at its dedicated route and includes the CAPTCHA check', async () => {
