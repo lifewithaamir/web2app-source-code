@@ -395,12 +395,16 @@ router.get("/apps/current/download", async (req, res) => {
   try {
     const object = await readStoredObject(app.apkObjectKey);
     res.setHeader("Content-Type", APK_MIME);
-    res.setHeader("Content-Length", String(object.contentLength ?? ""));
+    if (object.contentLength !== undefined && Number.isFinite(object.contentLength)) {
+      res.setHeader("Content-Length", String(object.contentLength));
+    }
     res.setHeader(
       "Content-Disposition",
       `attachment; filename="${app.appName.replace(/[^a-zA-Z0-9_-]/g, "_")}.apk"`,
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Accel-Buffering", "no");
     object.body.on("error", (error) => {
       res.locals.systemLogCaptured = true;
       logger.error({ err: error, pin: app.pin }, "APK download stream failed");
@@ -417,8 +421,20 @@ router.get("/apps/current/download", async (req, res) => {
       });
     });
     object.body.pipe(res);
-  } catch {
-    res.status(404).json({ message: "The APK file is no longer available." });
+  } catch (error) {
+    const failure = error as { code?: unknown; name?: unknown; $metadata?: { httpStatusCode?: unknown } };
+    const missing =
+      failure.code === "ENOENT" ||
+      failure.name === "NoSuchKey" ||
+      failure.name === "NotFound" ||
+      failure.$metadata?.httpStatusCode === 404;
+    if (missing) {
+      res.status(404).json({ message: "The APK file is no longer available." });
+      return;
+    }
+    res.locals.systemLogCaptured = true;
+    logger.error({ err: error, pin: app.pin }, "Could not retrieve the APK from storage");
+    res.status(503).json({ message: "The APK is ready, but storage could not serve it. Please try again shortly." });
   }
 });
 

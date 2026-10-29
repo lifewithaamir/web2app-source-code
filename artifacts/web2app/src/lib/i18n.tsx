@@ -66,17 +66,26 @@ function readSavedLanguage(): SiteLanguage {
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<SiteLanguage>(readSavedLanguage);
-  const [dictionary, setDictionary] = useState<MessageDictionary | null>(null);
+  const [initialLanguage] = useState(readSavedLanguage);
+  const [language, setLanguageState] = useState<SiteLanguage>(initialLanguage);
+  const [dictionary, setDictionary] = useState<MessageDictionary | null>(() =>
+    initialLanguage === 'en' ? {} : null,
+  );
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
-    setDictionary(null);
     setLoadFailed(false);
     const selected = SITE_LANGUAGES.find((item) => item.code === language);
     document.documentElement.lang = language;
     document.documentElement.dir = selected?.dir ?? 'ltr';
+    if (language === 'en') {
+      setDictionary({});
+      return () => {
+        current = false;
+      };
+    }
+    setDictionary(null);
     localeLoaders[language]()
       .then((module) => {
         if (current) setDictionary(module.default);

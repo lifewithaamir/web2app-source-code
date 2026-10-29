@@ -5,7 +5,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   setBaseUrl, useHealthCheck, useGetPublicConfig, useCreateCaptcha, useRequestUploadUrl, useRecordContactClick,
-  useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus, useDownloadCurrentApp,
+  useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useListAdminApps,
   useUpdateAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
@@ -28,7 +28,8 @@ import NotFound from '@/pages/not-found';
 import buildContract from '../../mobile/constants/app-build-contract.json';
 
 const client = new QueryClient();
-setBaseUrl(import.meta.env.VITE_API_BASE_URL?.trim() || null);
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') || '';
+setBaseUrl(API_BASE_URL || null);
 let activePublicAdSurfaces = 0;
 const languages = buildContract.languages.map(({ code, name }) => [code, name] as const);
 
@@ -508,7 +509,8 @@ function CreatePage() {
         <label><span className="label">App name</span><input className="field" data-testid="input-app-name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Northside Bakery"/></label>
           <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} required type="url" placeholder="https://yourbusiness.com"/></label>
       </div>
-      <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div>
+    <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div>
+         <div className="theme-preview-heading"><b>Theme preview</b><small>See how your selected theme looks on the app screen, icon, and splash screen.</small></div>
          <div className="theme-live-preview" data-testid="theme-live-preview" data-theme-id={selectedTheme.id} aria-live="polite">
            <div className="theme-preview-modes" role="group" aria-label="Choose a theme preview">
              <button type="button" className="theme-preview-mode" aria-pressed={previewMode==='app'} onClick={()=>setPreviewMode('app')} data-testid="button-preview-app">App screen</button>
@@ -593,8 +595,8 @@ function StatusPage() {
   const config = useGetPublicConfig();
   const trackContact = useRecordContactClick();
   const [pin,setPin] = useState(''); const [answer,setAnswer] = useState(''); const [now,setNow] = useState(Date.now());
+  const [downloadStarted,setDownloadStarted] = useState(false);
   const current = useGetCurrentAppStatus({query:{enabled:false,queryKey:getGetCurrentAppStatusQueryKey()}});
-  const download = useDownloadCurrentApp({query:{enabled:false,queryKey:['/api/apps/current/download']}});
   const status=current.data;
   usePageMeta(
     status ? `Download App #${status.pin} — WebToApp Cloud` : 'Build Status — WebToApp Cloud',
@@ -605,11 +607,7 @@ function StatusPage() {
   );
   useEffect(()=>{cap.mutate();},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30_000);return()=>window.clearInterval(timer);},[]);
-  const submit = (e:FormEvent) => {e.preventDefault(); if (!cap.data)return; access.mutate({data:{pin,captchaId:cap.data.id,captchaAnswer:answer}},{onSuccess:()=>{qc.invalidateQueries({queryKey:getGetCurrentAppStatusQueryKey()});current.refetch();setAnswer('');}});};
-  const doDownload = async () => {
-    const result = await download.refetch();
-    if (result.data) {const href=URL.createObjectURL(result.data);const a=document.createElement('a');a.href=href;a.download=`${current.data?.appName||'android-app'}.apk`;a.click();URL.revokeObjectURL(href);}
-  };
+   const submit = (e:FormEvent) => {e.preventDefault(); if (!cap.data)return; access.mutate({data:{pin,captchaId:cap.data.id,captchaAnswer:answer}},{onSuccess:()=>{setDownloadStarted(false);qc.invalidateQueries({queryKey:getGetCurrentAppStatusQueryKey()});current.refetch();setAnswer('');}});};
   const unlockContacts=config.data?.contacts.filter(contact=>contact.category==='unlock_download')||[];
    const downloadFeeUsd=config.data?.downloadFeeUsd ?? 5;
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
@@ -648,7 +646,7 @@ function StatusPage() {
             {status.status==='ready'&&<small className="field-help" data-testid="notice-download-retention">Your PIN and related app files expire 2 hours after your most recent successful download. Save the APK to your device.</small>}
           </div>
           {status.isUnlocked&&status.status==='ready'
-            ? <button className="btn-primary" onClick={doDownload} disabled={download.isFetching} data-testid="button-download-app"><ArrowDownToLine size={16}/>{download.isFetching?'Preparing…':'Download APK'}</button>
+            ? <a className="btn-primary" href={`${API_BASE_URL}/api/apps/current/download`} onClick={()=>setDownloadStarted(true)} data-testid="button-download-app"><ArrowDownToLine size={16}/>Download APK</a>
             : canContactUnlockSupport&&unlockContacts.length>0
               ? <div className="unlock-panel-actions">{unlockContacts.map((contact,index)=><a className="btn-quiet unlock-whatsapp-link" key={`${contact.phoneNumber}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate.replaceAll('{PIN}',status.pin).replaceAll('{APP_NAME}',status.appName))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-unlock-contact-${index}`}><WhatsAppMark/>{status.status==='ready'?'WhatsApp to unlock':'WhatsApp support'}<ExternalLink size={14}/></a>)}</div>
               : canContactUnlockSupport&&!unlockContacts.length
@@ -659,9 +657,9 @@ function StatusPage() {
          <div className="payment-instructions-heading"><span className="eyebrow">UNLOCK YOUR DOWNLOAD</span><h3>Payment instructions</h3><p>After sending payment, use the WhatsApp support button above with your app name and six-digit PIN. Your download unlocks only after payment is confirmed by the admin.</p></div>
         {config.isLoading?<div className="payment-loading">Loading available payment methods…</div>:config.isError?<LoadError retry={()=>config.refetch()} message="Payment instructions could not be loaded."/>:config.data?.paymentMethods.length?<div className="payment-method-grid">{config.data.paymentMethods.map((method,index)=><article className="payment-method-card" key={`${method.currencyName}-${index}`} data-testid={`public-payment-method-${index}`}><div><b>{method.currencyName}</b>{method.extraDetails&&<p>{method.extraDetails}</p>}</div>{method.qrUrl&&<img src={method.qrUrl} alt={`${method.currencyName} payment QR code`} loading="lazy"/>}</article>)}</div>:<p className="payment-empty" data-testid="empty-public-payment-methods">No payment methods are configured yet. Please contact support before sending any payment.</p>}
       </section>}
-      {download.isError&&<LoadError retry={doDownload} message={errorMessage(download.error)}/>}
+      {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/> Download started in your browser. Check its Downloads panel for progress.</p>}
       <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Created {new Date(status.createdAt).toLocaleDateString()}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span></div>
-      <button className="text-button" onClick={()=>{qc.removeQueries({queryKey:getGetCurrentAppStatusQueryKey()});}} data-testid="button-check-another">Check another PIN</button>
+      <button className="text-button" onClick={()=>{setDownloadStarted(false);qc.removeQueries({queryKey:getGetCurrentAppStatusQueryKey()});}} data-testid="button-check-another">Check another PIN</button>
     </section>}
    </main></PublicFrame>;
 }

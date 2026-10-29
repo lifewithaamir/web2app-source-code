@@ -425,6 +425,8 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('option-theme-emerald-pro').classList.contains('selected')).toBe(true);
     expect(screen.getByTestId('theme-live-preview').getAttribute('data-theme-id')).toBe('emerald-pro');
     expect(screen.getByTestId('theme-live-preview').textContent).toContain('Emerald Pro');
+    expect(screen.getByText('Theme preview')).toBeTruthy();
+    expect(screen.getByText(/selected theme looks on the app screen/)).toBeTruthy();
     expect(screen.getByTestId('theme-phone-screen').getAttribute('data-theme-id')).toBe('emerald-pro');
     await user.click(screen.getByTestId('button-preview-splash'));
     expect(screen.getByTestId('theme-phone-screen').getAttribute('data-preview-mode')).toBe('splash');
@@ -600,7 +602,10 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('notice-download-retention').textContent).toContain(
       'expire 2 hours after your most recent successful download',
     );
-    expect(screen.getByTestId('button-download-app').textContent).toContain('Download APK');
+    const downloadLink = screen.getByTestId('button-download-app') as HTMLAnchorElement;
+    expect(downloadLink.textContent).toContain('Download APK');
+    expect(downloadLink.tagName).toBe('A');
+    expect(downloadLink.getAttribute('href')).toBe('/api/apps/current/download');
     expect(mocks.accessRequest).toHaveBeenCalledWith({
       data: { pin: '482913', captchaId: 'mock-captcha', captchaAnswer: '1234' },
     });
