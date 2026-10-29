@@ -214,12 +214,14 @@ function AdPlacementBlock({ placement }: { placement: 'header'|'sidebar'|'conten
     const w = window as Window & { adsbygoogle?: unknown[] };
     for (const clientId of new Set(ads.map(unit => unit.clientId))) {
       const scriptId = 'webtoapp-adsense-loader-' + clientId;
-      if (document.getElementById(scriptId)) continue;
+      const scriptSrc = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(clientId);
+      const alreadyLoaded = Array.from(document.scripts).some(loadedScript => loadedScript.src === scriptSrc);
+      if (document.getElementById(scriptId) || alreadyLoaded) continue;
       const script = document.createElement('script');
       script.id = scriptId;
       script.async = true;
       script.crossOrigin = 'anonymous';
-      script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(clientId);
+      script.src = scriptSrc;
       document.head.appendChild(script);
     }
     ads.forEach(() => { try { (w.adsbygoogle = w.adsbygoogle || []).push({}); } catch { /* Ad blockers are expected. */ } });
