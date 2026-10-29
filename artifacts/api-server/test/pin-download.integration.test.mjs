@@ -199,19 +199,29 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
   const dispatch = globalThis.__capturedDispatches?.at(-1);
   assert.ok(dispatch, "app creation should dispatch a GitHub repository event");
   assert.equal(dispatch.event_type, "web2app_build");
+  assert.ok(
+    Object.keys(dispatch.client_payload).length <= 10,
+    "repository_dispatch client_payload must stay within GitHub's 10-property limit",
+  );
   assert.equal(dispatch.client_payload.pin, created.data.pin);
-  assert.equal(dispatch.client_payload.appName, appName);
-  assert.equal(dispatch.client_payload.websiteUrl, requestBody.websiteUrl);
-  assert.equal(dispatch.client_payload.themeColor, requestBody.themeColor);
-  assert.deepEqual(dispatch.client_payload.selectedLanguages, requestBody.selectedLanguages);
-  assert.equal(dispatch.client_payload.defaultLanguage, requestBody.defaultLanguage);
+  assert.equal(dispatch.client_payload.app.appName, appName);
+  assert.equal(dispatch.client_payload.app.websiteUrl, requestBody.websiteUrl);
+  assert.equal(dispatch.client_payload.app.themeColor, requestBody.themeColor);
+  assert.deepEqual(
+    dispatch.client_payload.app.selectedLanguages,
+    requestBody.selectedLanguages,
+  );
+  assert.equal(
+    dispatch.client_payload.app.defaultLanguage,
+    requestBody.defaultLanguage,
+  );
   assert.ok(
     Number.isFinite(Date.parse(dispatch.client_payload.buildRequestedAt)),
     "customer dispatch should include the request creation time for end-to-end timing",
   );
-  assert.ok(dispatch.client_payload.artifactUploadUrl);
-  assert.ok(dispatch.client_payload.completeUrl);
-  assert.ok(dispatch.client_payload.failedUrl);
+  assert.ok(dispatch.client_payload.callbacks.artifactUploadUrl);
+  assert.ok(dispatch.client_payload.callbacks.completeUrl);
+  assert.ok(dispatch.client_payload.callbacks.failedUrl);
   return {
     ...created.data,
     payload: dispatch.client_payload,
@@ -315,7 +325,7 @@ async function runLogoUploadPath(driver) {
     challenge,
   );
   assert.ok(
-    created.payload.logoUrl?.endsWith(`/api/files/${uploadTicket.data.objectKey}`),
+    created.payload.app.logoUrl?.endsWith(`/api/files/${uploadTicket.data.objectKey}`),
     "the build payload should reference the uploaded logo through the public file route",
   );
 
@@ -354,7 +364,7 @@ async function runStorageHappyPath(driver) {
   assert.equal(invalidAccess.response.status, 401);
   assert.equal(invalidAccess.data.message, "The PIN or verification code is invalid.");
 
-  const uploadUrl = new URL(created.payload.artifactUploadUrl);
+  const uploadUrl = new URL(created.payload.callbacks.artifactUploadUrl);
   let uploadResponse;
   if (driver === "local") {
     uploadResponse = await fetch(new URL(`${uploadUrl.pathname}${uploadUrl.search}`, apiOrigin), {
@@ -372,7 +382,7 @@ async function runStorageHappyPath(driver) {
   }
   assert.equal(uploadResponse.status, 200, `${driver} APK upload should succeed`);
 
-  const completed = await requestJson(callbackPath(created.payload.completeUrl), {
+  const completed = await requestJson(callbackPath(created.payload.callbacks.completeUrl), {
     method: "POST",
     ip,
   });
@@ -714,7 +724,7 @@ async function runFailedBuildPath() {
   clientIps.push(ip);
   trackRateLimitKeys(ip);
   const created = await createAppRequest(ip, "Failed integration build");
-  const failed = await requestJson(callbackPath(created.payload.failedUrl), {
+  const failed = await requestJson(callbackPath(created.payload.callbacks.failedUrl), {
     method: "POST",
     ip,
     body: { errorMessage: "The Android build failed. Review the GitHub Actions run for details." },
@@ -734,7 +744,7 @@ async function runRejectedUploadPath(driver) {
   trackRateLimitKeys(ip);
   const created = await createAppRequest(ip, `Rejected ${driver} APK`);
   const invalidBytes = Buffer.from("not an APK");
-  const uploadUrl = new URL(created.payload.artifactUploadUrl);
+  const uploadUrl = new URL(created.payload.callbacks.artifactUploadUrl);
   let uploadResponse;
   if (driver === "local") {
     uploadResponse = await fetch(new URL(`${uploadUrl.pathname}${uploadUrl.search}`, apiOrigin), {
@@ -751,7 +761,7 @@ async function runRejectedUploadPath(driver) {
       body: invalidBytes,
     });
     assert.equal(uploadResponse.status, 200, "S3 accepts the signed upload before callback verification");
-    const rejected = await requestJson(callbackPath(created.payload.completeUrl), {
+    const rejected = await requestJson(callbackPath(created.payload.callbacks.completeUrl), {
       method: "POST",
       ip,
     });
@@ -859,6 +869,16 @@ test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK
     "utf8",
   );
   assert.match(workflow, /repository_dispatch:[\s\S]*?types:[\s\S]*?- web2app_build/);
+  assert.match(
+    workflow,
+    /WEB2APP_BUILD_CONFIG: \$\{\{ toJson\(github\.event\.client_payload\.app\) \}\}/,
+  );
+  assert.match(
+    workflow,
+    /client_payload\.callbacks\.artifactUploadUrl/,
+  );
+  assert.match(workflow, /client_payload\.callbacks\.completeUrl/);
+  assert.match(workflow, /client_payload\.callbacks\.failedUrl/);
   assert.match(workflow, /name: Upload APK to the app request[\s\S]*?--upload-file "\$APK"[\s\S]*?"\$APK_UPLOAD_URL"/);
   assert.match(workflow, /name: Mark app request ready[\s\S]*?BUILD_COMPLETE_URL/);
   assert.match(workflow, /name: Mark app request failed[\s\S]*?BUILD_FAILED_URL/);

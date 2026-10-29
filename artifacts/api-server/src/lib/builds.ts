@@ -3,15 +3,19 @@ import { logger } from "./logger";
 export type BuildDispatchPayload = {
   pin: string;
   buildRequestedAt: string;
-  appName: string;
-  websiteUrl: string;
-  themeColor: string;
-  logoUrl: string | null;
-  selectedLanguages: string[];
-  defaultLanguage: string;
-  artifactUploadUrl: string;
-  completeUrl: string;
-  failedUrl: string;
+  app: {
+    appName: string;
+    websiteUrl: string;
+    themeColor: string;
+    logoUrl: string | null;
+    selectedLanguages: string[];
+    defaultLanguage: string;
+  };
+  callbacks: {
+    artifactUploadUrl: string;
+    completeUrl: string;
+    failedUrl: string;
+  };
 };
 
 function configuredPublicBaseUrl(): string | undefined {
@@ -51,6 +55,13 @@ export function publicUrlOrRelative(urlOrPath: string): string {
 }
 
 export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void> {
+  const payloadPropertyCount = Object.keys(payload).length;
+  if (payloadPropertyCount > 10) {
+    throw new Error(
+      `GitHub repository_dispatch accepts at most 10 top-level client_payload properties; received ${payloadPropertyCount}.`,
+    );
+  }
+
   const token =
     process.env.GITHUB_TOKEN ?? process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
   const repository =

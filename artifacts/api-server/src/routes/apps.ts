@@ -280,17 +280,21 @@ router.post("/apps", async (req, res) => {
     await dispatchBuild({
       pin: created.pin,
       buildRequestedAt: created.createdAt.toISOString(),
-      appName: created.appName,
-      websiteUrl: created.websiteUrl,
-      themeColor: created.themeColor,
-      logoUrl: created.logoObjectKey
-        ? publicUrl(`/api/files/${created.logoObjectKey}`)
-        : null,
-      selectedLanguages: created.selectedLanguages,
-      defaultLanguage: created.defaultLanguage,
-      artifactUploadUrl: publicUrl(uploadUrl),
-      completeUrl: publicUrl(`/api/internal/builds/${created.pin}/complete?token=${encodeURIComponent(uploadToken)}`),
-      failedUrl: publicUrl(`/api/internal/builds/${created.pin}/failed?token=${encodeURIComponent(uploadToken)}`),
+      app: {
+        appName: created.appName,
+        websiteUrl: created.websiteUrl,
+        themeColor: created.themeColor,
+        logoUrl: created.logoObjectKey
+          ? publicUrl(`/api/files/${created.logoObjectKey}`)
+          : null,
+        selectedLanguages: created.selectedLanguages,
+        defaultLanguage: created.defaultLanguage,
+      },
+      callbacks: {
+        artifactUploadUrl: publicUrl(uploadUrl),
+        completeUrl: publicUrl(`/api/internal/builds/${created.pin}/complete?token=${encodeURIComponent(uploadToken)}`),
+        failedUrl: publicUrl(`/api/internal/builds/${created.pin}/failed?token=${encodeURIComponent(uploadToken)}`),
+      },
     });
   } catch (error) {
     logger.error({ err: error, pin: created.pin }, "App build could not be dispatched");

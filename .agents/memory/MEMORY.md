@@ -9,6 +9,7 @@
 - [APK retention policy](apk-retention-policy.md) — preserve the 73-hour pre-download lease, then expire the PIN and related files two hours after the latest successful download.
 - [Admin access and session expiry](admin-login-access-id.md) — preserve single-ID plus CAPTCHA login; send expired sessions to homepage while `/admin` remains branded 404.
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.
+- [GitHub dispatch payload limit](github-dispatch-payload-limit.md) — keep repository_dispatch client payloads under 10 top-level properties; nest app config and callbacks.
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
 - [Northflank workspace builds](northflank-workspace-builds.md) — scope production builds to web/API and resolve React peer-type splits locally; don't downgrade shared types.
 - [Database portability](database-portability.md) — use DATABASE_URL across hosts, safely prepare external schemas, and keep Replit-managed database changes on its publish flow.

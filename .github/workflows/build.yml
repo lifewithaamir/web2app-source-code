@@ -14,10 +14,10 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     env:
-      WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload) }}
-      APK_UPLOAD_URL: ${{ github.event.client_payload.artifactUploadUrl }}
-      BUILD_COMPLETE_URL: ${{ github.event.client_payload.completeUrl }}
-      BUILD_FAILED_URL: ${{ github.event.client_payload.failedUrl }}
+      WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.app) }}
+      APK_UPLOAD_URL: ${{ github.event.client_payload.callbacks.artifactUploadUrl }}
+      BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
+      BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
 
     steps:
       - name: Capture customer runner start
@@ -71,7 +71,7 @@ jobs:
       - name: Upload APK to the app request
         if: github.event_name == 'repository_dispatch'
         env:
-          APK_UPLOAD_URL: ${{ github.event.client_payload.artifactUploadUrl }}
+          APK_UPLOAD_URL: ${{ github.event.client_payload.callbacks.artifactUploadUrl }}
         run: |
           APK="$(find artifacts/mobile/android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
           test -n "$APK"
@@ -91,7 +91,7 @@ jobs:
       - name: Mark app request ready
         if: github.event_name == 'repository_dispatch'
         env:
-          BUILD_COMPLETE_URL: ${{ github.event.client_payload.completeUrl }}
+          BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
         run: |
           curl --fail-with-body --show-error --retry 3 \
             --request POST \
@@ -100,7 +100,7 @@ jobs:
       - name: Mark app request failed
         if: failure() && github.event_name == 'repository_dispatch'
         env:
-          BUILD_FAILED_URL: ${{ github.event.client_payload.failedUrl }}
+          BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
         run: |
           curl --fail-with-body --show-error --retry 2 \
             --request POST \
