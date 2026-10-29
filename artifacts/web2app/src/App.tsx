@@ -776,11 +776,24 @@ function Router() {
 function App() {
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener(
+        'controllerchange',
+        () => window.location.reload(),
+        { once: true },
+      );
+    }
     const register = () => {
       navigator.serviceWorker
         .register(`${import.meta.env.BASE_URL}sw.js`, {
           scope: import.meta.env.BASE_URL,
+          updateViaCache: 'none',
         })
+        .then((registration) =>
+          registration.update().catch((error) => {
+            console.warn('Could not check for app updates.', error);
+          }),
+        )
         .catch((error) => console.warn('Offline support is unavailable.', error));
     };
     if (document.readyState === 'complete') {

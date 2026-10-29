@@ -1,4 +1,4 @@
-const CACHE_NAME = "web2app-shell-v1";
+const CACHE_NAME = "web2app-shell-v2";
 const SCOPE_URL = new URL(self.registration.scope);
 const SHELL_URLS = [
   new URL("./", SCOPE_URL).href,
