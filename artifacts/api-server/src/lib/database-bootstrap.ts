@@ -7,13 +7,22 @@ import { shouldSyncExternalDatabaseSchema } from "./database-bootstrap-policy";
 const SCHEMA_SYNC_TIMEOUT_MS = 90_000;
 const SCHEMA_LOCK_NAMESPACE = 1_466_124_609;
 const SCHEMA_LOCK_ID = 1_112_139_091;
+const MAX_SCHEMA_OUTPUT_CHARS = 6_000;
 
 type PushResult = {
   exitCode: number | null;
   signal: NodeJS.Signals | null;
   timedOut: boolean;
   spawnFailed: boolean;
+  output: string;
 };
+
+function redactDatabaseCredentials(value: string): string {
+  return value
+    .replace(/((?:postgres(?:ql)?):\/\/)[^/@\s"'<>]+@/gi, "$1[credentials-redacted]@")
+    .slice(-MAX_SCHEMA_OUTPUT_CHARS)
+    .trim();
+}
 
 function findWorkspaceRoot(startDirectory: string): string | null {
   let directory = path.resolve(startDirectory);
@@ -36,7 +45,11 @@ function runSchemaPush(
   return new Promise((resolve) => {
     let settled = false;
     let timedOut = false;
+    let output = "";
     let forceKillTimer: NodeJS.Timeout | undefined;
+    const captureOutput = (chunk: Buffer | string) => {
+      output = `${output}${String(chunk)}`.slice(-MAX_SCHEMA_OUTPUT_CHARS * 2);
+    };
 
     const child = spawn(
       "pnpm",
@@ -44,16 +57,18 @@ function runSchemaPush(
       {
         cwd: workspaceRoot,
         env,
-        stdio: "ignore",
+        stdio: ["ignore", "pipe", "pipe"],
       },
     );
+    child.stdout?.on("data", captureOutput);
+    child.stderr?.on("data", captureOutput);
 
     const finish = (result: PushResult) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
       if (forceKillTimer) clearTimeout(forceKillTimer);
-      resolve(result);
+      resolve({ ...result, output: redactDatabaseCredentials(output) });
     };
 
     const timeout = setTimeout(() => {
@@ -70,6 +85,7 @@ function runSchemaPush(
         signal: null,
         timedOut,
         spawnFailed: true,
+        output: "",
       });
     });
 
@@ -79,6 +95,7 @@ function runSchemaPush(
         signal,
         timedOut,
         spawnFailed: false,
+        output: "",
       });
     });
   });
@@ -145,13 +162,21 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
         signal: result.signal,
         timedOut: result.timedOut,
         spawnFailed: result.spawnFailed,
+        schemaPushOutput: result.output || undefined,
       },
       "External database schema check failed; API will remain running and use the configured DATABASE_URL.",
     );
     return false;
   } catch (error) {
+    const errorMessage =
+      error instanceof Error
+        ? redactDatabaseCredentials(error.message)
+        : "Unknown database connection error.";
     logger.error(
-      { errorType: error instanceof Error ? error.name : "unknown" },
+      {
+        errorType: error instanceof Error ? error.name : "unknown",
+        errorMessage,
+      },
       "External database schema check could not connect; API will remain running and use the configured DATABASE_URL.",
     );
     return false;

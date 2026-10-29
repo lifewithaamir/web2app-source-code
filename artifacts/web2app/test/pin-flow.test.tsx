@@ -422,6 +422,8 @@ describe('customer PIN return flow', () => {
     await user.click(screen.getByTestId('language-option-ar').querySelector('input')!);
     await user.selectOptions(screen.getByTestId('select-default-language'), 'ar');
     expect(screen.getByTestId('option-theme-emerald-pro').classList.contains('selected')).toBe(true);
+    expect(screen.getByTestId('theme-live-preview').getAttribute('data-theme-id')).toBe('emerald-pro');
+    expect(screen.getByTestId('theme-live-preview').textContent).toContain('Emerald Pro');
     await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');

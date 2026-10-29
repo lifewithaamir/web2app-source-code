@@ -126,6 +126,38 @@ export async function writeLocalUpload(
   }
 }
 
+export async function writeStoredImage(
+  objectKey: string,
+  contentType: UploadMime,
+  bytes: Buffer,
+): Promise<void> {
+  if (
+    !isValidObjectKey(objectKey) ||
+    !contentType.startsWith("image/") ||
+    bytes.length === 0 ||
+    !matchesFileSignature(contentType, bytes)
+  ) {
+    throw new Error("The uploaded image content does not match its declared type.");
+  }
+
+  if (storageDriver() === "local") {
+    await mkdir(localStorageRoot(), { recursive: true });
+    await writeFile(localPath(objectKey), bytes, { flag: "wx" });
+    return;
+  }
+
+  const { bucket, client } = getS3Settings();
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      Body: bytes,
+      ContentLength: bytes.length,
+      ContentType: contentType,
+    }),
+  );
+}
+
 export async function writeLocalUploadStream(
   objectKey: string,
   contentType: UploadMime,

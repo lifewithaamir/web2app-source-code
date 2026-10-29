@@ -34,9 +34,9 @@ import {
 } from "../lib/security";
 import {
   createObjectKey,
-  createUploadUrl,
   isSupportedMime,
   readStoredObject,
+  writeStoredImage,
   writeLocalUploadStream,
   type UploadMime,
   type UploadPurpose,
@@ -216,13 +216,9 @@ router.post(
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
     let result: ReturnType<typeof RequestUploadUrlResponse.parse>;
     try {
-      const uploadUrl = await createUploadUrl({
-        objectKey,
-        contentType: input.contentType as UploadMime,
-        token,
-      });
+      const uploadUrl = `/api/uploads/proxy?token=${encodeURIComponent(token)}`;
       result = RequestUploadUrlResponse.parse({
-        uploadUrl: publicUrlOrRelative(uploadUrl),
+        uploadUrl,
         objectKey,
         publicUrl: publicUrlOrRelative(`/api/files/${objectKey}`),
       });
@@ -254,6 +250,100 @@ router.post(
     res.json(result);
   },
 );
+
+router.put("/uploads/proxy", async (req, res) => {
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  if (token.length < 32 || token.length > 128) {
+    res.status(401).json({ message: "Upload token is invalid." });
+    return;
+  }
+  const tokenHash = tokenDigest(token);
+  const [ticket] = await db
+    .select()
+    .from(uploadTicketsTable)
+    .where(
+      and(
+        eq(uploadTicketsTable.tokenHash, tokenHash),
+        gt(uploadTicketsTable.expiresAt, new Date()),
+        isNull(uploadTicketsTable.uploadedAt),
+      ),
+    )
+    .limit(1);
+  if (!ticket || (ticket.purpose !== "app_logo" && ticket.purpose !== "payment_qr")) {
+    res.status(401).json({ message: "Upload token expired or is not valid for an image." });
+    return;
+  }
+
+  const contentType = String(req.headers["content-type"] ?? "").split(";")[0] as UploadMime;
+  if (contentType !== ticket.contentType || !isSupportedMime(contentType)) {
+    res.status(400).json({ message: "The uploaded file type does not match the request." });
+    return;
+  }
+
+  const declaredLength = Number(req.headers["content-length"]);
+  if (
+    !Number.isSafeInteger(declaredLength) ||
+    declaredLength <= 0 ||
+    declaredLength > LOGO_LIMIT ||
+    declaredLength !== ticket.sizeBytes
+  ) {
+    res.status(413).json({ message: "The uploaded file is larger than allowed." });
+    return;
+  }
+
+  const rate = await allowRequest(
+    `upload-token:${tokenHash}`,
+    3,
+    30 * 60 * 1000,
+    30 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    res.status(429).json({ message: "Upload token has been temporarily rate limited." });
+    return;
+  }
+
+  const chunks: Buffer[] = [];
+  let sizeBytes = 0;
+  try {
+    for await (const chunk of req) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      sizeBytes += bytes.length;
+      if (sizeBytes > LOGO_LIMIT) {
+        res.status(413).json({ message: "The uploaded file is larger than allowed." });
+        return;
+      }
+      chunks.push(bytes);
+    }
+  } catch (error) {
+    res.locals.systemLogCaptured = true;
+    logger.error({ err: error, purpose: ticket.purpose }, "Could not read uploaded image");
+    res.status(400).json({ message: "The uploaded image could not be read." });
+    return;
+  }
+  if (sizeBytes !== ticket.sizeBytes) {
+    res.status(400).json({ message: "Uploaded file size does not match the request." });
+    return;
+  }
+
+  try {
+    await writeStoredImage(ticket.objectKey, contentType, Buffer.concat(chunks, sizeBytes));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("content does not match")) {
+      res.status(400).json({ message: "The uploaded image is not a valid image of that type." });
+      return;
+    }
+    res.locals.systemLogCaptured = true;
+    logger.error({ err: error, purpose: ticket.purpose }, "Could not store uploaded image");
+    res.status(503).json({ message: "Image storage is temporarily unavailable. Please try again." });
+    return;
+  }
+
+  await db
+    .update(uploadTicketsTable)
+    .set({ uploadedAt: new Date() })
+    .where(eq(uploadTicketsTable.tokenHash, tokenHash));
+  res.json({ success: true });
+});
 
 router.put("/uploads/local", async (req, res) => {
   const token = typeof req.query.token === "string" ? req.query.token : "";

@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
 
-import { validateStorageConfiguration } from "../src/lib/storage.ts";
+import {
+  validateStorageConfiguration,
+  writeStoredImage,
+} from "../src/lib/storage.ts";
 
 const storageVariables = [
   "FILE_STORAGE_DRIVER",
@@ -59,4 +66,33 @@ test("local storage and fully configured S3 storage pass startup validation", ()
     },
     () => assert.doesNotThrow(() => validateStorageConfiguration()),
   );
+});
+
+test("stores browser-uploaded images on the API host and rejects invalid image bytes", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "web2app-upload-test-"));
+  const previousDriver = process.env.FILE_STORAGE_DRIVER;
+  const previousDirectory = process.env.FILE_STORAGE_LOCAL_DIR;
+  const image = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+  const objectKey = `${randomUUID()}.png`;
+
+  process.env.FILE_STORAGE_DRIVER = "local";
+  process.env.FILE_STORAGE_LOCAL_DIR = directory;
+  try {
+    await writeStoredImage(objectKey, "image/png", image);
+    assert.deepEqual(
+      await readFile(path.join(directory, objectKey)),
+      image,
+      "the API storage helper should persist the validated image",
+    );
+    await assert.rejects(
+      writeStoredImage(`${randomUUID()}.png`, "image/png", Buffer.from("not an image")),
+      /content does not match/,
+    );
+  } finally {
+    if (previousDriver === undefined) delete process.env.FILE_STORAGE_DRIVER;
+    else process.env.FILE_STORAGE_DRIVER = previousDriver;
+    if (previousDirectory === undefined) delete process.env.FILE_STORAGE_LOCAL_DIR;
+    else process.env.FILE_STORAGE_LOCAL_DIR = previousDirectory;
+    await rm(directory, { recursive: true, force: true });
+  }
 });

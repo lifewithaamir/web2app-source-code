@@ -518,6 +518,16 @@ body {
 .theme-option b { max-width:100%;padding-right:16px;font-size:11px;line-height:1.25; }
 .theme-swatches { display:flex;align-items:flex-end;justify-content:space-between;width:32px;height:28px;padding:5px;border:1px solid rgba(34,56,70,.12);border-radius:8px; }
 .theme-swatches i { display:block;width:8px;height:8px;border-radius:50%; }
+.theme-live-preview { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;margin-top:10px;padding:10px 12px;border:1px solid #e0e9e7;border-radius:12px;background:#f8fbfa; }
+.theme-live-sample { min-width:0;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid;border-radius:10px; }
+.theme-live-mark { flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;color:#fff;font-size:12px;font-weight:800; }
+.theme-live-copy { min-width:0;display:grid;gap:3px; }
+.theme-live-copy b { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px; }
+.theme-live-copy small { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.72;font-size:10px; }
+.theme-live-action { flex:none;padding:7px 10px;border-radius:8px;color:#fff;font-size:10px;font-weight:800; }
+.theme-live-caption { display:grid;gap:4px;min-width:93px; }
+.theme-live-caption b { color:#365665;font-size:11px; }
+.theme-live-caption small { color:#82939a;font-size:10px; }
 .back-link { display:inline-flex;align-items:center;gap:7px;color:#688095;font-size:12px;font-weight:800;margin-bottom:25px; }
 .back-link:hover { color:var(--blue); }
 .page-home-link { padding:9px 13px;margin-bottom:18px;border:1px solid #d7e4e7;border-radius:10px;background:#fff;color:#2c6f98;box-shadow:0 3px 10px rgba(35,70,88,.04); }
@@ -859,6 +869,8 @@ td>small { display:block;margin-top:4px; }
   .form-wrap { padding-top:20px;padding-bottom:42px; }
   .theme-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .theme-option { min-height:59px;padding:7px; }
+  .theme-live-preview { grid-template-columns:minmax(0,1fr);gap:8px; }
+  .theme-live-caption { grid-template-columns:auto 1fr;align-items:center;gap:8px; }
   .form-intro h1 { font-size:38px; }
   .builder-form { padding:22px 17px;gap:18px; }
   .field-grid { grid-template-columns:1fr; }
