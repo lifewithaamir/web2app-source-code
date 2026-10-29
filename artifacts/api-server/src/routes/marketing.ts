@@ -41,7 +41,19 @@ function settingsResponse(
   };
 }
 
-function adUnitResponse(row: typeof adUnitsTable.$inferSelect) {
+type AdminAdUnitRow = Pick<
+  typeof adUnitsTable.$inferSelect,
+  | "id"
+  | "name"
+  | "placement"
+  | "clientId"
+  | "slotId"
+  | "format"
+  | "responsive"
+  | "isActive"
+>;
+
+function adUnitResponse(row: AdminAdUnitRow) {
   return {
     id: row.id,
     name: row.name,
@@ -104,7 +116,19 @@ router.put("/admin/site-settings", requireAdmin, async (req, res) => {
 });
 
 router.get("/admin/ad-units", requireAdmin, async (_req, res) => {
-  const rows = await db.select().from(adUnitsTable).orderBy(desc(adUnitsTable.id));
+  const rows = await db
+    .select({
+      id: adUnitsTable.id,
+      name: adUnitsTable.name,
+      placement: adUnitsTable.placement,
+      clientId: adUnitsTable.clientId,
+      slotId: adUnitsTable.slotId,
+      format: adUnitsTable.format,
+      responsive: adUnitsTable.responsive,
+      isActive: adUnitsTable.isActive,
+    })
+    .from(adUnitsTable)
+    .orderBy(desc(adUnitsTable.id));
   res.json(ListAdminAdUnitsResponse.parse(rows.map(adUnitResponse)));
 });
 

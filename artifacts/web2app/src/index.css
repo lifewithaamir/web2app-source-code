@@ -994,3 +994,43 @@ td>small { display:block;margin-top:4px; }
   .theme-preview-caption b { font-size:11px; }
   .theme-preview-caption small { font-size:9px; }
 }
+
+.site-language-picker {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:36px;
+  padding:0 9px;
+  border:1px solid #d8e2e0;
+  border-radius:9px;
+  color:#496273;
+  background:#fff;
+}
+.site-language-picker select {
+  max-width:150px;
+  min-width:92px;
+  border:0;
+  outline:0;
+  color:inherit;
+  background:transparent;
+  font-family:inherit;
+  font-size:12px;
+  font-weight:600;
+  cursor:pointer;
+}
+.admin-top-actions { display:flex;align-items:center;gap:14px; }
+.admin-login-brand .site-language-picker { margin-left:auto; }
+.language-loading { min-height:100vh;background:#f8f6ef; }
+.language-load-error { min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;background:#f8f6ef;color:#435969; }
+html[dir="rtl"] .public-page,
+html[dir="rtl"] .admin-layout,
+html[dir="rtl"] .not-found-page { direction:rtl; }
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] input[inputmode="numeric"],
+html[dir="rtl"] .font-mono { direction:ltr;text-align:left; }
+@media (max-width:700px) {
+  .public-nav .site-language-picker { margin-top:8px;justify-content:flex-start; }
+  .admin-top-actions { gap:7px; }
+  .admin-top-actions .site-language-picker { padding:0 6px; }
+  .admin-top-actions .site-language-picker select { min-width:72px;max-width:100px; }
+}

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
+import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from '@/lib/i18n';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
 import buildContract from '../../mobile/constants/app-build-contract.json';
@@ -87,17 +88,19 @@ function Brand({ small = false }: { small?: boolean }) {
 }
 function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
-  return <><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
+  return <><LocalizedTree><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
     <Brand/>
     <button className="icon-button mobile-menu" aria-label="Toggle navigation" data-testid="button-menu" onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
     <nav className={`public-nav ${open ? 'nav-open' : ''}`}>
       <Link href="/#how" data-testid="link-how">How it works</Link>
       <Link href="/status" data-testid="link-status">Check a build</Link>
       <Link href="/create" className="nav-cta" data-testid="link-start">Start a build <ArrowRight size={15}/></Link>
+      <SiteLanguageSelect/>
     </nav>
-  </header></div>{ads&&<AdPlacementBlock placement="header"/>}</>;
+  </header></div></LocalizedTree>{ads&&<AdPlacementBlock placement="header"/>}</>;
 }
 function Footer({ ads = false }: { ads?: boolean }) {
+  const { t } = useLanguage();
   const cfg=useGetPublicConfig();
   const trackContact=useRecordContactClick();
   const contacts=cfg.data?.contacts||[];
@@ -105,7 +108,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
   return (
     <>
       {ads && <AdPlacementBlock placement="footer" />}
-      <footer className="site-footer" data-testid="footer-public">
+      <LocalizedTree><footer className="site-footer" data-testid="footer-public">
         <div className="footer shell">
           <div className={`footer-main ${contacts.length ? "" : "footer-main-no-support"}`}>
             <div className="footer-brand">
@@ -140,24 +143,25 @@ function Footer({ ads = false }: { ads?: boolean }) {
             )}
           </div>
           <div className="footer-bottom">
-            <span>© {year} WebToApp Cloud. All rights reserved.</span>
+            <span>© {year} WebToApp Cloud. {t('All rights reserved.')}</span>
             <span className="footer-credit">
               Developed by <strong>CH Aamir Habib</strong>
             </span>
             <span className="footer-right">Built for a good first launch.</span>
           </div>
         </div>
-      </footer>
+      </footer></LocalizedTree>
     </>
   );
 }
 function PublicFrame({ children, ads = false }: { children: ReactNode; ads?: boolean }) {
-  return <div className="public-page"><PublicHeader ads={ads}/>{children}<Footer ads={ads}/></div>;
+  return <div className="public-page"><PublicHeader ads={ads}/><LocalizedTree>{children}</LocalizedTree><Footer ads={ads}/></div>;
 }
 function usePageMeta(title: string, description: string, noindex = false, siteUrl?: string) {
+  const { t, language } = useLanguage();
   const [location] = useLocation();
   useEffect(() => {
-    document.title = title;
+    document.title = t(title);
     const set = (name: string, content: string, property = false) => {
       const selector = property ? `meta[property="${name}"]` : `meta[name="${name}"]`;
       let node = document.head.querySelector<HTMLMetaElement>(selector);
@@ -181,7 +185,7 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
     const pathname = location.split(/[?#]/, 1)[0] || '/';
     const canonical = new URL(pathname, `${base}/`).toString();
     const socialTitle = title;
-    set('description', description);
+    set('description', t(description));
     set('robots', noindex ? 'noindex, nofollow, noarchive' : 'index, follow');
     set('og:title', socialTitle, true);
     set('og:description', description, true);
@@ -203,7 +207,7 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
     setLink('canonical', canonical);
     setLink('alternate', canonical, 'en');
     setLink('alternate', canonical, 'x-default');
-  }, [title, description, noindex, siteUrl, location]);
+  }, [title, description, noindex, siteUrl, location, language, t]);
 }
 function AdPlacementBlock({ placement }: { placement: 'header'|'sidebar'|'content'|'footer' }) {
   const { data } = useGetPublicConfig();
@@ -260,13 +264,13 @@ function isUnauthorizedApiError(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && error.status === 401;
 }
 function LoadError({ retry, message }: { retry: () => void; message?: string }) {
-  return <div className="error-box" role="alert" data-testid="state-error">{message || 'We could not load this right now.'} <button className="inline-retry" onClick={retry} data-testid="button-retry"><RefreshCw size={13}/> Try again</button></div>;
+  return <LocalizedTree><div className="error-box" role="alert" data-testid="state-error">{message || 'We could not load this right now.'} <button className="inline-retry" onClick={retry} data-testid="button-retry"><RefreshCw size={13}/> Try again</button></div></LocalizedTree>;
 }
 function Captcha({ image, onRefresh, disabled }: { image?: string; onRefresh: () => void; disabled?: boolean }) {
-  return <div className="captcha-line">
+  return <LocalizedTree><div className="captcha-line">
     <div className="captcha-image" data-testid="captcha-image">{image ? <img src={image} alt="Security check"/> : <span>Loading check…</span>}</div>
     <button type="button" className="captcha-refresh" onClick={onRefresh} disabled={disabled} aria-label="Refresh security check" data-testid="button-refresh-captcha"><RefreshCw size={16}/></button>
-  </div>;
+  </div></LocalizedTree>;
 }
 
 function GooglePlayMark() {
@@ -669,11 +673,11 @@ function AdminLogin() {
   useEffect(()=>{if(session.data?.authenticated)go('/admin/dashboard');},[session.data]);
   useEffect(()=>{cap.mutate();},[]);
   const submit=(e:FormEvent)=>{e.preventDefault();if(!cap.data)return;login.mutate({data:{loginId,captchaId:cap.data.id,captchaAnswer}},{onSuccess:()=>{session.refetch();go('/admin/dashboard');},onError:()=>{setCaptchaAnswer('');cap.mutate();}});};
-  return <div className="admin-login-page"><div className="admin-login-brand"><Brand/><span>OPERATIONS CONSOLE</span></div><div className="admin-login-card card-surface page-enter"><div className="admin-lock"><LockKeyhole/></div><div className="eyebrow">AUTHORIZED ACCESS ONLY</div><h1>Welcome back.</h1><p>Sign in to manage app requests and service settings.</p>
+  return <LocalizedTree><div className="admin-login-page"><div className="admin-login-brand"><Brand/><span>OPERATIONS CONSOLE</span><SiteLanguageSelect/></div><div className="admin-login-card card-surface page-enter"><div className="admin-lock"><LockKeyhole/></div><div className="eyebrow">AUTHORIZED ACCESS ONLY</div><h1>Welcome back.</h1><p>Sign in to manage app requests and service settings.</p>
      <form onSubmit={submit} className="login-form"><label><span className="label">Login ID</span><span className="admin-access-id-field"><input className="field" type={showLoginId?'text':'password'} autoComplete="off" required value={loginId} onChange={e=>setLoginId(e.target.value)} placeholder="Your private access ID" data-testid="input-admin-login-id"/><button type="button" aria-label={showLoginId?'Hide login ID':'Show login ID'} onClick={()=>setShowLoginId(!showLoginId)} data-testid="button-toggle-login-id">{showLoginId?<EyeOff size={16}/>:<Eye size={16}/>}</button></span><small className="field-help">Enter the same ID configured in Replit Secrets. Short IDs are accepted but less secure.</small></label>
       <div className="admin-captcha-row"><Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setCaptchaAnswer('');cap.mutate();}} disabled={cap.isPending}/><label><span className="label">Four-digit security check</span><input className="field font-mono" inputMode="numeric" autoComplete="off" required maxLength={4} value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="0000" data-testid="input-admin-captcha"/></label></div>
       {login.isError&&<LoadError retry={()=>login.reset()} message={errorMessage(login.error)}/>}<button className="btn-primary submit-wide" disabled={login.isPending||!cap.data} data-testid="button-admin-login">{login.isPending?'Signing in…':'Sign in'} <ArrowRight size={16}/></button></form>
-    <div className="session-note"><ShieldCheck size={15}/> Admin sessions expire after 15 minutes of inactivity.</div><Link href="/" className="back-link" data-testid="link-admin-home"><ArrowLeft size={15}/> Return to WebToApp Cloud</Link></div></div>;
+    <div className="session-note"><ShieldCheck size={15}/> Admin sessions expire after 15 minutes of inactivity.</div><Link href="/" className="back-link" data-testid="link-admin-home"><ArrowLeft size={15}/> Return to WebToApp Cloud</Link></div></div></LocalizedTree>;
 }
 
 function AdminGate({children}: {children:ReactNode}) {
@@ -709,7 +713,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
   },[session.data?.authenticated]);
    const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='logs'?'System Logs':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
-  return <div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
+  return <LocalizedTree><div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
     <Link href="/admin/dashboard" className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
     <Link href="/admin/apps" className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
     <Link href="/admin/logs" className={active==='logs'?'active':''} data-testid="link-admin-logs"><FileText size={18}/> Logs</Link>
@@ -717,7 +721,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
      <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
   </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:()=>{session.refetch();go('/admin/login');}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button><small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
-      <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><span className="admin-live"><i/> SYSTEM READY</span></header><main className="admin-content">{children}</main></div></div>;
+      <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -909,7 +913,7 @@ function AdminGoogleAds() {
   const deleteUnit=(item:AdminAdUnit)=>{if(confirm(`Delete the ad unit “${item.name}”?`))remove.mutate({id:item.id},{onSuccess:()=>{qc.invalidateQueries({queryKey:getListAdminAdUnitsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
   return <AdminGate><AdminShell active="ads"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC MONETIZATION</div><h1>Google AdSense units</h1><p>Manage validated ad placements. Only active units appear on public pages.</p></div><button className="btn-primary" onClick={()=>begin()} data-testid="button-add-ad-unit"><Plus size={16}/> Add ad unit</button></div>
     <div className="ad-placement-summary">{(['header','sidebar','content','footer'] as const).map(place=><div key={place}><span>{place}</span><b>{query.data?.filter(unit=>unit.placement===place&&unit.isActive).length??'—'}</b><small>active</small></div>)}</div>
-    {query.isLoading?<div className="settings-skeleton"><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()} message="Ad units could not be loaded."/>:!query.data?.length?<div className="settings-empty card-surface" data-testid="empty-ad-units"><span><Megaphone/></span><div><b>No ad units configured</b><p>Add a validated AdSense snippet to begin serving ads in public placements.</p></div></div>:<div className="settings-list">{query.data.map(unit=><article className="setting-row card-surface ad-setting-row" key={unit.id} data-testid={`ad-unit-${unit.id}`}><div className="setting-kind"><span className={`active-dot ${unit.isActive?'':'inactive'}`}/><div><b>{unit.name}</b><small>{unit.placement} placement · {unit.clientId} · slot {unit.slotId} · {unit.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>begin(unit)} aria-label={`Edit ${unit.name}`} data-testid={`button-edit-ad-${unit.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>deleteUnit(unit)} aria-label={`Delete ${unit.name}`} data-testid={`button-delete-ad-${unit.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
+    {query.isLoading?<div className="settings-skeleton"><i/><i/><i/></div>:query.isError?<LoadError retry={()=>isUnauthorizedApiError(query.error)?window.location.assign(`${import.meta.env.BASE_URL}admin/login`):query.refetch()} message={isUnauthorizedApiError(query.error)?'Admin session expired. Sign in again to load ad units.':`Ad units could not be loaded. ${errorMessage(query.error)}`}/>:!query.data?.length?<div className="settings-empty card-surface" data-testid="empty-ad-units"><span><Megaphone/></span><div><b>No ad units configured</b><p>Add a validated AdSense snippet to begin serving ads in public placements.</p></div></div>:<div className="settings-list">{query.data.map(unit=><article className="setting-row card-surface ad-setting-row" key={unit.id} data-testid={`ad-unit-${unit.id}`}><div className="setting-kind"><span className={`active-dot ${unit.isActive?'':'inactive'}`}/><div><b>{unit.name}</b><small>{unit.placement} placement · {unit.clientId} · slot {unit.slotId} · {unit.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>begin(unit)} aria-label={`Edit ${unit.name}`} data-testid={`button-edit-ad-${unit.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>deleteUnit(unit)} aria-label={`Delete ${unit.name}`} data-testid={`button-delete-ad-${unit.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
     {(create.isError||update.isError||remove.isError)&&<div className="error-box admin-action-error" role="alert" data-testid="state-ad-unit-error">The ad unit could not be saved or removed. Check the validated AdSense snippet and try again.</div>}
     {open&&<div className="modal-backdrop" role="presentation" onClick={reset}><div className="settings-modal card-surface" role="dialog" aria-modal="true" aria-labelledby="ad-modal-title" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">ADSENSE UNIT</div><h2 id="ad-modal-title">{editing?'Edit ad unit':'Add ad unit'}</h2></div><button className="icon-button" onClick={reset} aria-label="Close dialog" data-testid="button-close-ad-modal"><X/></button></div>
       <form onSubmit={save} className="settings-form"><label><span className="label">Unit name</span><input className="field" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} placeholder="Homepage content placement" data-testid="input-ad-name"/></label>
@@ -933,7 +937,8 @@ function Router() {
     <Route path="/admin" component={NotFound}/><Route component={NotFound}/>
   </Switch></ErrorBoundary>;
 }
-function App() {
+function AppContent() {
+  const { ready, loadFailed, setLanguage } = useLanguage();
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
     if (navigator.serviceWorker.controller) {
@@ -963,6 +968,11 @@ function App() {
     window.addEventListener('load', register, { once: true });
     return () => window.removeEventListener('load', register);
   }, []);
+  if (!ready && loadFailed) return <div className="language-load-error" role="alert"><p>Could not load the selected language.</p><button className="btn-quiet" onClick={()=>setLanguage('en')}>Use English</button></div>;
+  if (!ready) return <div className="language-loading" aria-busy="true"/>;
   return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/,'')}><Router/></WouterRouter><Toaster/></TooltipProvider></QueryClientProvider>;
+}
+function App() {
+  return <LanguageProvider><AppContent/></LanguageProvider>;
 }
 export default App;
