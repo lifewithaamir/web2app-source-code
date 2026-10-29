@@ -647,9 +647,7 @@ describe('customer PIN return flow', () => {
     goTo('/admin/apps');
     render(<App />);
 
-    fireEvent.change(await screen.findByTestId('select-app-status'), {
-      target: { value: 'queue' },
-    });
+    fireEvent.click(await screen.findByTestId('button-tab-build-queue'));
 
     await waitFor(() => {
       expect(mocks.adminAppsQueryArgs.at(-1)).toMatchObject({
@@ -658,7 +656,15 @@ describe('customer PIN return flow', () => {
         queueOnly: true,
       });
     });
+    expect(screen.getByTestId('button-tab-build-queue').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTestId('select-app-status')).toBeNull();
     expect(screen.getByTestId('text-queue-number-111111').textContent).toBe('#1');
     expect(screen.getByTestId('text-queue-number-222222').textContent).toBe('#2');
+
+    fireEvent.click(screen.getByTestId('button-tab-all-apps'));
+    await waitFor(() => {
+      expect(mocks.adminAppsQueryArgs.at(-1)).toMatchObject({ page: 1, pageSize: 10 });
+      expect(mocks.adminAppsQueryArgs.at(-1)).not.toHaveProperty('queueOnly');
+    });
   });
 });

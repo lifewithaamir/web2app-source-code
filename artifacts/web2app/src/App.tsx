@@ -667,11 +667,54 @@ function AdminApps() {
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
   const submitPinSearch=(event:FormEvent)=>{event.preventDefault();if(pinInput.length!==6)return;setPage(1);setPinFilter(pinInput);};
   const clearPinSearch=()=>{setPage(1);setPinInput('');setPinFilter('');};
-  return <AdminGate><AdminShell active="apps"><div className="admin-page-heading"><div><div className="eyebrow">CUSTOMER BUILDS</div><h1>App requests</h1><p>Review build status and manage download access.</p></div><button className="btn-quiet" onClick={()=>query.refetch()} data-testid="button-refresh-apps"><RefreshCw size={15}/> Refresh</button></div>
-    <div className="table-toolbar"><div className="table-count">{result?`${result.total} ${queueOnly?'active build':'request'}${result.total===1?'':'s'}`:'Loading requests'}</div><div className="table-toolbar-controls"><form className="pin-search-form" onSubmit={submitPinSearch} role="search"><Search size={15}/><input type="search" inputMode="numeric" value={pinInput} onChange={e=>setPinInput(e.target.value.replace(/\D/g,'').slice(0,6))} placeholder="Search six-digit PIN" aria-label="Search app requests by PIN" data-testid="input-search-app-pin"/><button type="submit" disabled={pinInput.length!==6} data-testid="button-search-app-pin">Search</button>{pinFilter&&<button type="button" className="pin-search-clear" onClick={clearPinSearch} aria-label="Clear PIN search" data-testid="button-clear-app-pin">Clear</button>}</form><label className="filter-select"><select value={status} onChange={e=>{setPage(1);setStatus(e.target.value);}} aria-label="Filter by status" data-testid="select-app-status"><option value="">All requests · newest first</option><option value="queue">Build queue · oldest first</option><option value="queued">Queued</option><option value="building">Building</option><option value="ready">Ready</option><option value="failed">Failed</option></select></label></div></div>
-    <div className="table-card card-surface">{query.isLoading?<div className="table-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?<div className="empty-state"><div className="empty-icon"><AppWindow/></div><h3>{pinFilter?'No matching request':queueOnly?'The build queue is empty':'No requests here yet'}</h3><p>{pinFilter?`No app request matches PIN ${pinFilter}.`:queueOnly?'There are no active builds waiting or running right now.':'When customers request an app, their build details will appear here.'}</p></div>:<div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>CREATED</th><th>DOWNLOAD</th><th/></tr></thead><tbody>{result.items.map(app=><tr key={app.pin} data-testid={`row-app-${app.pin}`}>{queueOnly&&<td className="font-mono" data-testid={`text-queue-number-${app.pin}`}>{app.queueNumber===null||app.queueNumber===undefined?'—':`#${app.queueNumber}`}</td>}<td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small></td><td><a href={app.websiteUrl} target="_blank" rel="noreferrer" className="table-link">{app.websiteUrl}<ExternalLink size={12}/></a></td><td><span className={`status-pill status-${app.status}`}>{app.status}</span></td><td>{new Date(app.createdAt).toLocaleDateString()}</td><td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td><td><button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button></td></tr>)}</tbody></table></div>}</div>
+  return <AdminGate><AdminShell active="apps">
+    <div className="admin-page-heading">
+      <div><div className="eyebrow">CUSTOMER BUILDS</div><h1>App requests</h1><p>Review build status and manage download access.</p></div>
+      <button className="btn-quiet" onClick={()=>query.refetch()} data-testid="button-refresh-apps"><RefreshCw size={15}/> Refresh</button>
+    </div>
+    <div className="admin-request-tabs" role="group" aria-label="App request views">
+      <button type="button" className={`admin-request-tab ${!queueOnly?'is-active':''}`} aria-pressed={!queueOnly} onClick={()=>{setPage(1);setStatus('');}} data-testid="button-tab-all-apps">
+        <span>All requests</span><small>Newest first</small>
+      </button>
+      <button type="button" className={`admin-request-tab ${queueOnly?'is-active':''}`} aria-pressed={queueOnly} onClick={()=>{setPage(1);setStatus('queue');}} data-testid="button-tab-build-queue">
+        <span>Build queue</span><small>Waiting and building · oldest first</small>
+      </button>
+    </div>
+    <div className="table-toolbar">
+      <div className="table-count">{result?`${result.total} ${queueOnly?'active build':'request'}${result.total===1?'':'s'}`:'Loading requests'}</div>
+      <div className="table-toolbar-controls">
+        <form className="pin-search-form" onSubmit={submitPinSearch} role="search">
+          <Search size={15}/>
+          <input type="search" inputMode="numeric" value={pinInput} onChange={e=>setPinInput(e.target.value.replace(/\D/g,'').slice(0,6))} placeholder="Search six-digit PIN" aria-label="Search app requests by PIN" data-testid="input-search-app-pin"/>
+          <button type="submit" disabled={pinInput.length!==6} data-testid="button-search-app-pin">Search</button>
+          {pinFilter&&<button type="button" className="pin-search-clear" onClick={clearPinSearch} aria-label="Clear PIN search" data-testid="button-clear-app-pin">Clear</button>}
+        </form>
+        {!queueOnly&&<label className="filter-select"><select value={status} onChange={e=>{setPage(1);setStatus(e.target.value);}} aria-label="Filter by status" data-testid="select-app-status">
+          <option value="">All requests · newest first</option><option value="queued">Queued</option><option value="building">Building</option><option value="ready">Ready</option><option value="failed">Failed</option>
+        </select></label>}
+      </div>
+    </div>
+    {queueOnly&&<p className="queue-order-note">Waiting and building requests are ordered first-in, first-out. Queue numbers show each request’s current position.</p>}
+    <div className="table-card card-surface">
+      {query.isLoading?<div className="table-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
+        <div className="empty-state"><div className="empty-icon"><AppWindow/></div><h3>{pinFilter?'No matching request':queueOnly?'The build queue is empty':'No requests here yet'}</h3><p>{pinFilter?`No app request matches PIN ${pinFilter}.`:queueOnly?'There are no active builds waiting or running right now.':'When customers request an app, their build details will appear here.'}</p></div>:
+        <div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>CREATED</th><th>DOWNLOAD</th><th/></tr></thead>
+          <tbody>{result.items.map(app=><tr key={app.pin} data-testid={`row-app-${app.pin}`}>
+            {queueOnly&&<td className="font-mono" data-testid={`text-queue-number-${app.pin}`}>{app.queueNumber===null||app.queueNumber===undefined?'—':`#${app.queueNumber}`}</td>}
+            <td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small></td>
+            <td><a href={app.websiteUrl} target="_blank" rel="noreferrer" className="table-link">{app.websiteUrl}<ExternalLink size={12}/></a></td>
+            <td><span className={`status-pill status-${app.status}`}>{app.status}</span></td>
+            <td>{new Date(app.createdAt).toLocaleDateString()}</td>
+            <td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td>
+            <td><button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button></td>
+          </tr>)}</tbody>
+        </table></div>}
+    </div>
     {update.isError&&<div className="error-box admin-action-error" data-testid="state-lock-error">Could not update download access. Please retry the action.</div>}
-    <div className="pagination"><span>{result?`Page ${result.page} of ${Math.max(1,Math.ceil(result.total/result.pageSize))}`:'—'}</span><div><button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button><button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=Math.ceil(result.total/result.pageSize)} aria-label="Next page" data-testid="button-page-next"><ChevronRight size={16}/></button></div></div>
+    <div className="pagination"><span>{result?`Page ${result.page} of ${Math.max(1,Math.ceil(result.total/result.pageSize))}`:'—'}</span><div>
+      <button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button>
+      <button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=Math.ceil(result.total/result.pageSize)} aria-label="Next page" data-testid="button-page-next"><ChevronRight size={16}/></button>
+    </div></div>
   </AdminShell></AdminGate>;
 }
 
