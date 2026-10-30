@@ -409,7 +409,8 @@ router.put("/uploads/local", async (req, res) => {
       maxBytes,
     );
   } catch (error) {
-    const tooLarge = error instanceof Error && error.message.includes("Upload exceeds");
+    const tooLarge =
+      error instanceof Error && error.message.includes("Upload exceeds");
     res.status(tooLarge ? 413 : 400).json({
       message: tooLarge
         ? "The uploaded file is larger than allowed."

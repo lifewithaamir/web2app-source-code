@@ -4,6 +4,7 @@ import {
   deleteStoredObject,
   isValidObjectKey,
   listStoredObjects,
+  verifyObjectStorageOperations,
   type StoredObjectInfo,
 } from "./storage";
 
@@ -468,7 +469,22 @@ export async function syncStorageCapacity(): Promise<void> {
 }
 
 export function startStorageCapacityWorker(): void {
-  void syncStorageCapacity();
+  void (async () => {
+    try {
+      const verified = await verifyObjectStorageOperations();
+      if (verified) {
+        logger.info(
+          "Object storage upload, download, and delete check succeeded",
+        );
+      }
+    } catch (error) {
+      logger.error(
+        { err: error },
+        "Object storage upload, download, or delete check failed",
+      );
+    }
+    await syncStorageCapacity();
+  })();
   const timer = setInterval(() => void syncStorageCapacity(), STORAGE_CHECK_INTERVAL_MS);
   timer.unref();
   logger.info(

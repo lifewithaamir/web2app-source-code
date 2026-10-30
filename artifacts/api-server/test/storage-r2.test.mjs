@@ -53,4 +53,14 @@ test("storage accepts the R2_* environment variable names", async () => {
     "webtoapp-test.r2-test-account.r2.cloudflarestorage.com",
   );
   assert.equal(credentialScope?.[2], "auto");
+
+  const imageUploadUrl = await createUploadUrl({
+    objectKey: "f4a23777-1da8-4af6-93c5-7cc3eaa50f0e.png",
+    contentType: "image/png",
+    token: "test-r2-upload-token",
+  });
+  assert.equal(
+    imageUploadUrl,
+    "/api/uploads/proxy?token=test-r2-upload-token",
+  );
 });

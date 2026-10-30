@@ -79,6 +79,42 @@ export function validateStorageConfiguration(): void {
   }
 }
 
+export async function verifyObjectStorageOperations(): Promise<boolean> {
+  if (storageDriver() === "local") return false;
+
+  const { bucket, client } = getS3Settings();
+  const objectKey = `webtoapp-healthchecks/${randomUUID()}.txt`;
+  const expectedBody = Buffer.from("webtoapp-storage-check");
+  let uploaded = false;
+
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: objectKey,
+        Body: expectedBody,
+        ContentType: "text/plain",
+      }),
+    );
+    uploaded = true;
+
+    const object = await client.send(
+      new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
+    );
+    const body = await object.Body?.transformToByteArray();
+    if (!body || !Buffer.from(body).equals(expectedBody)) {
+      throw new Error("Object storage returned unexpected test object contents.");
+    }
+    return true;
+  } finally {
+    if (uploaded) {
+      await client.send(
+        new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }),
+      );
+    }
+  }
+}
+
 function localPath(objectKey: string): string {
   if (!isValidObjectKey(objectKey)) {
     throw new Error("Invalid object key.");
@@ -99,6 +135,9 @@ export async function createUploadUrl(args: {
   contentType: UploadMime;
   token: string;
 }): Promise<string> {
+  if (args.contentType.startsWith("image/")) {
+    return `/api/uploads/proxy?token=${encodeURIComponent(args.token)}`;
+  }
   if (storageDriver() === "local") {
     return `/api/uploads/local?token=${encodeURIComponent(args.token)}`;
   }
