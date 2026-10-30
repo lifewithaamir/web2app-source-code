@@ -15,6 +15,7 @@ export const MAX_STORAGE_LIMIT_BYTES = 1_000_000_000_000;
 const STORAGE_LOCK_NAMESPACE = 73_001;
 const STORAGE_LOCK_ID = 1;
 const STORAGE_CHECK_INTERVAL_MS = 5 * 60 * 1_000;
+let initialStorageCheckLogged = false;
 
 export type StorageUsageSnapshot = {
   limitBytes: number;
@@ -429,6 +430,17 @@ export async function updateStorageLimitBytes(
 export async function syncStorageCapacity(): Promise<void> {
   try {
     const snapshot = await getStorageUsageSnapshot();
+    if (!initialStorageCheckLogged) {
+      initialStorageCheckLogged = true;
+      logger.info(
+        {
+          usedBytes: snapshot.usedBytes,
+          reservedBytes: snapshot.reservedBytes,
+          limitBytes: snapshot.limitBytes,
+        },
+        "Initial object-storage usage scan succeeded",
+      );
+    }
     if (snapshot.evictedApps > 0) {
       logger.warn(
         {
