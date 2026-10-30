@@ -75,6 +75,11 @@ jobs:
         run: |
           APK="$(find artifacts/mobile/android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
           test -n "$APK"
+          APK_SIZE="$(stat -c%s "$APK")"
+          if [ "$APK_SIZE" -gt 125829120 ]; then
+            echo "APK exceeds the 120 MiB upload limit ($APK_SIZE bytes)." >&2
+            exit 1
+          fi
           curl --fail-with-body --show-error --retry 3 \
             --request PUT \
             --header 'Content-Type: application/vnd.android.package-archive' \

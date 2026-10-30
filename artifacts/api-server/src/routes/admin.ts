@@ -18,9 +18,12 @@ import {
   ListAdminSystemLogsResponse,
   ListContactsResponse,
   ListPaymentMethodsResponse,
+  GetAdminStorageUsageResponse,
   UpdateAdminAppBody,
   UpdateAdminAppParams,
   UpdateAdminAppResponse,
+  UpdateAdminStorageLimitBody,
+  UpdateAdminStorageLimitResponse,
   UpdateContactBody,
   UpdateContactParams,
   UpdateContactResponse,
@@ -54,6 +57,12 @@ import {
 } from "../lib/security";
 import { deleteStoredObject, verifyStoredObject } from "../lib/storage";
 import { logger } from "../lib/logger";
+import {
+  getStorageUsageSnapshot,
+  StorageCapacityError,
+  updateStorageLimitBytes,
+  STORAGE_GB_BYTES,
+} from "../lib/storage-capacity";
 
 const router: IRouter = Router();
 const queueAlias = sql.identifier("queue_requests");
@@ -168,6 +177,54 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
       playStoreInquiries: Number(playStore[0]?.value ?? 0),
     }),
   );
+});
+
+function adminStorageUsagePayload(snapshot: Awaited<ReturnType<typeof getStorageUsageSnapshot>>) {
+  return {
+    limitBytes: snapshot.limitBytes,
+    usedBytes: snapshot.usedBytes,
+    reservedBytes: snapshot.reservedBytes,
+    availableBytes: snapshot.availableBytes,
+    isOverLimit: snapshot.isOverLimit,
+    checkedAt: snapshot.checkedAt,
+    lastError: snapshot.lastError,
+    evictedApps: snapshot.evictedApps,
+  };
+}
+
+router.get("/admin/storage", requireAdmin, async (_req, res) => {
+  try {
+    const snapshot = await getStorageUsageSnapshot();
+    res.json(GetAdminStorageUsageResponse.parse(adminStorageUsagePayload(snapshot)));
+  } catch (error) {
+    logger.error({ err: error }, "Admin could not read object storage usage");
+    res.status(503).json({
+      message:
+        error instanceof StorageCapacityError
+          ? error.message
+          : "Storage usage is temporarily unavailable.",
+    });
+  }
+});
+
+router.put("/admin/storage", requireAdmin, async (req, res) => {
+  const input = UpdateAdminStorageLimitBody.parse(req.body);
+  try {
+    const snapshot = await updateStorageLimitBytes(
+      Math.round(input.limitGb * STORAGE_GB_BYTES),
+    );
+    res.json(
+      UpdateAdminStorageLimitResponse.parse(adminStorageUsagePayload(snapshot)),
+    );
+  } catch (error) {
+    logger.error({ err: error }, "Admin could not update the storage limit");
+    res.status(503).json({
+      message:
+        error instanceof StorageCapacityError
+          ? error.message
+          : "Storage limit could not be updated right now.",
+    });
+  }
 });
 
 router.get("/admin/apps", requireAdmin, async (req, res) => {

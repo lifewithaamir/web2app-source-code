@@ -171,6 +171,12 @@ export async function allowOncePerWindow(
   return { allowed: true };
 }
 
+export async function releaseOncePerWindow(key: string): Promise<void> {
+  await db
+    .delete(rateLimitsTable)
+    .where(eq(rateLimitsTable.keyHash, keyedDigest(key)));
+}
+
 export function sessionCookieOptions(maxAgeMs: number) {
   const configuredSameSite = process.env.COOKIE_SAME_SITE?.toLowerCase();
   const sameSite: "lax" | "strict" | "none" =

@@ -338,6 +338,80 @@ export const GetAdminDashboardResponse = zod.object({
 
 
 /**
+ * @summary Get storage usage and the automatic cleanup limit
+ */
+export const getAdminStorageUsageResponseLimitBytesMin = 100000000;
+export const getAdminStorageUsageResponseLimitBytesMultipleOf = 1;
+
+export const getAdminStorageUsageResponseUsedBytesMin = 0;
+export const getAdminStorageUsageResponseUsedBytesMultipleOf = 1;
+
+export const getAdminStorageUsageResponseReservedBytesMin = 0;
+export const getAdminStorageUsageResponseReservedBytesMultipleOf = 1;
+
+export const getAdminStorageUsageResponseAvailableBytesMin = 0;
+export const getAdminStorageUsageResponseAvailableBytesMultipleOf = 1;
+
+export const getAdminStorageUsageResponseEvictedAppsMin = 0;
+export const getAdminStorageUsageResponseEvictedAppsMultipleOf = 1;
+
+
+
+export const GetAdminStorageUsageResponse = zod.object({
+  "limitBytes": zod.number().min(getAdminStorageUsageResponseLimitBytesMin).multipleOf(getAdminStorageUsageResponseLimitBytesMultipleOf),
+  "usedBytes": zod.number().min(getAdminStorageUsageResponseUsedBytesMin).multipleOf(getAdminStorageUsageResponseUsedBytesMultipleOf),
+  "reservedBytes": zod.number().min(getAdminStorageUsageResponseReservedBytesMin).multipleOf(getAdminStorageUsageResponseReservedBytesMultipleOf),
+  "availableBytes": zod.number().min(getAdminStorageUsageResponseAvailableBytesMin).multipleOf(getAdminStorageUsageResponseAvailableBytesMultipleOf),
+  "isOverLimit": zod.boolean(),
+  "checkedAt": zod.coerce.date(),
+  "lastError": zod.string().nullable(),
+  "evictedApps": zod.number().min(getAdminStorageUsageResponseEvictedAppsMin).multipleOf(getAdminStorageUsageResponseEvictedAppsMultipleOf)
+})
+
+
+/**
+ * @summary Update the automatic storage cleanup limit
+ */
+export const updateAdminStorageLimitBodyLimitGbMin = 0.1;
+export const updateAdminStorageLimitBodyLimitGbMax = 1000;
+export const updateAdminStorageLimitBodyLimitGbMultipleOf = 0.1;
+
+
+
+export const UpdateAdminStorageLimitBody = zod.object({
+  "limitGb": zod.number().min(updateAdminStorageLimitBodyLimitGbMin).max(updateAdminStorageLimitBodyLimitGbMax).multipleOf(updateAdminStorageLimitBodyLimitGbMultipleOf)
+})
+
+export const updateAdminStorageLimitResponseLimitBytesMin = 100000000;
+export const updateAdminStorageLimitResponseLimitBytesMultipleOf = 1;
+
+export const updateAdminStorageLimitResponseUsedBytesMin = 0;
+export const updateAdminStorageLimitResponseUsedBytesMultipleOf = 1;
+
+export const updateAdminStorageLimitResponseReservedBytesMin = 0;
+export const updateAdminStorageLimitResponseReservedBytesMultipleOf = 1;
+
+export const updateAdminStorageLimitResponseAvailableBytesMin = 0;
+export const updateAdminStorageLimitResponseAvailableBytesMultipleOf = 1;
+
+export const updateAdminStorageLimitResponseEvictedAppsMin = 0;
+export const updateAdminStorageLimitResponseEvictedAppsMultipleOf = 1;
+
+
+
+export const UpdateAdminStorageLimitResponse = zod.object({
+  "limitBytes": zod.number().min(updateAdminStorageLimitResponseLimitBytesMin).multipleOf(updateAdminStorageLimitResponseLimitBytesMultipleOf),
+  "usedBytes": zod.number().min(updateAdminStorageLimitResponseUsedBytesMin).multipleOf(updateAdminStorageLimitResponseUsedBytesMultipleOf),
+  "reservedBytes": zod.number().min(updateAdminStorageLimitResponseReservedBytesMin).multipleOf(updateAdminStorageLimitResponseReservedBytesMultipleOf),
+  "availableBytes": zod.number().min(updateAdminStorageLimitResponseAvailableBytesMin).multipleOf(updateAdminStorageLimitResponseAvailableBytesMultipleOf),
+  "isOverLimit": zod.boolean(),
+  "checkedAt": zod.coerce.date(),
+  "lastError": zod.string().nullable(),
+  "evictedApps": zod.number().min(updateAdminStorageLimitResponseEvictedAppsMin).multipleOf(updateAdminStorageLimitResponseEvictedAppsMultipleOf)
+})
+
+
+/**
  * @summary Get public site settings, including the Play Store offer
  */
 export const getAdminSiteSettingsResponsePlayStoreOfferUsdMin = 0;

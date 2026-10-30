@@ -46,13 +46,15 @@ function localStorageRoot(): string {
 }
 
 function getS3Settings() {
-  const bucket = process.env.S3_BUCKET;
-  const accessKeyId = process.env.S3_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
-  const endpoint = process.env.S3_ENDPOINT || undefined;
+  const bucket = process.env.R2_BUCKET_NAME || process.env.S3_BUCKET;
+  const accessKeyId =
+    process.env.R2_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY_ID;
+  const secretAccessKey =
+    process.env.R2_SECRET_ACCESS_KEY || process.env.S3_SECRET_ACCESS_KEY;
+  const endpoint = process.env.R2_ENDPOINT || process.env.S3_ENDPOINT || undefined;
   if (!bucket || !accessKeyId || !secretAccessKey) {
     throw new Error(
-      "S3 storage is selected but S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are not configured.",
+      "S3-compatible storage is selected but the R2_* or S3_* bucket and credential variables are not configured.",
     );
   }
   const isCloudflareR2 = endpoint
@@ -61,7 +63,9 @@ function getS3Settings() {
   return {
     bucket,
     client: new S3Client({
-      region: isCloudflareR2 ? "auto" : process.env.S3_REGION ?? "us-east-1",
+      region: isCloudflareR2
+        ? "auto"
+        : process.env.R2_REGION || process.env.S3_REGION || "us-east-1",
       endpoint,
       forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
       credentials: { accessKeyId, secretAccessKey },

@@ -680,6 +680,27 @@ body {
 .admin-page-heading h1 { font:600 31px 'Space Grotesk',sans-serif;letter-spacing:-.05em;margin:7px 0 5px; }
 .admin-page-heading p { color:#7b8a91;font-size:11px;margin:0; }
 .admin-page-heading .btn-quiet { font-size:11px;padding:10px 13px; }
+.storage-capacity-card,.storage-limit-card { padding:24px;margin-bottom:16px; }
+.storage-capacity-heading { display:flex;align-items:center;justify-content:space-between;gap:16px; }
+.storage-capacity-heading h2,.storage-limit-card h2 { margin:6px 0 0;font:600 24px 'Space Grotesk',sans-serif;letter-spacing:-.04em;color:#183247; }
+.storage-state { border-radius:999px;padding:7px 11px;background:#eaf5ef;color:#34765d;font-size:10px;font-weight:700; }
+.storage-state.is-over { background:#fff0eb;color:#a84d35; }
+.storage-meter { height:12px;border-radius:999px;background:#e9eff1;overflow:hidden;margin:22px 0 12px; }
+.storage-meter span { display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#4d9a7b,#3182c4);transition:width .3s ease; }
+.storage-state.is-over~.storage-meter span { background:#c65b47; }
+.storage-capacity-stats { display:flex;flex-wrap:wrap;gap:12px 24px;color:#7b8a91;font-size:11px;margin-bottom:12px; }
+.storage-capacity-stats b { color:#31485a;margin-left:4px; }
+.storage-capacity-card>small { color:#8a989d;font-size:10px; }
+.storage-limit-card p,.storage-policy-note p { color:#75858c;font-size:12px;line-height:1.7;max-width:760px; }
+.storage-limit-card .storage-limit-warning { color:#a56536;background:#fff6e9;border:1px solid #f0dfc4;border-radius:10px;padding:10px 12px; }
+.storage-limit-form { max-width:500px;margin-top:18px; }
+.storage-limit-form label { display:block;color:#536977;font-size:11px;font-weight:700;margin-bottom:7px; }
+.storage-limit-form>div { display:flex;gap:10px; }
+.storage-limit-form input { width:160px;border:1px solid #d8e2e6;border-radius:11px;padding:11px 12px;color:#183247;background:#fff; }
+.storage-limit-form .btn-primary { white-space:nowrap; }
+.storage-warning { margin:14px 0 0;color:#a84d35;background:#fff2ee;border:1px solid #f0d4cc;border-radius:10px;padding:10px 12px;font-size:11px; }
+.storage-policy-note { padding:12px 3px;color:#536977;font-size:11px; }
+.storage-policy-note p { margin:5px 0 0; }
 .metrics-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px; }
 .metric-card { border:1px solid #e0e5df;background:#fff;border-radius:15px;padding:17px 18px;min-height:124px; }
 .metric-card>span { color:#788b91;font-size:10px;font-weight:800; }

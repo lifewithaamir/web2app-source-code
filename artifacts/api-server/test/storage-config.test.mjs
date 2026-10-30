@@ -15,6 +15,13 @@ const storageVariables = [
   "S3_BUCKET",
   "S3_ACCESS_KEY_ID",
   "S3_SECRET_ACCESS_KEY",
+  "S3_ENDPOINT",
+  "S3_REGION",
+  "R2_BUCKET_NAME",
+  "R2_ACCESS_KEY_ID",
+  "R2_SECRET_ACCESS_KEY",
+  "R2_ENDPOINT",
+  "R2_REGION",
 ];
 
 function withStorageVariables(values, callback) {
@@ -48,7 +55,7 @@ test("S3 startup validation names missing bucket and credentials", () => {
   withStorageVariables({ FILE_STORAGE_DRIVER: "s3" }, () => {
     assert.throws(
       () => validateStorageConfiguration(),
-      /S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are not configured/,
+      /R2_\* or S3_\* bucket and credential variables are not configured/,
     );
   });
 });

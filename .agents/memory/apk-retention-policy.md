@@ -5,6 +5,8 @@ description: Defines app request and file retention before and after the custome
 
 Keep an app request available for up to 73 hours before a successful APK download. After each completed download, reset its expiry to two hours from completion; if the customer downloads again before expiry, the two-hour window starts again. Expiry invalidates the PIN/session and removes the app request, APK, logo, build upload, and associated upload-ticket data.
 
+Storage-capacity cleanup is an explicit exception: when the adjustable object-storage cap is reached, an APK may be deleted early and its PIN invalidated. Prefer apps with a recorded successful download first (oldest successful download first), then the oldest apps that have not been downloaded.
+
 **Why:** The user wants to reduce storage use after customers retrieve their APK while retaining the existing pre-download request window.
 
-**How to apply:** Preserve the 73-hour pre-download lease and the two-hour post-download window together. Only count completed successful downloads; cleanup should retry stored-object failures and must not leave related unexpired upload tickets behind.
+**How to apply:** Preserve the 73-hour pre-download lease and the two-hour post-download window during normal operation. Only count completed successful downloads; capacity pressure may shorten the lease, and cleanup should retry stored-object failures and remove related uploads.

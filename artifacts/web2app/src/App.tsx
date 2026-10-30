@@ -13,13 +13,14 @@ import {
   getGetCurrentAppStatusQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
-  useListAdminSystemLogs,
+   useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
+   getGetAdminStorageUsageQueryKey,
 } from '@workspace/api-client-react';
 import type { AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cloud, Copy,
   ExternalLink, Globe2, LockKeyhole, Menu, RefreshCw, ShieldCheck, Smartphone, UploadCloud,
-  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone, FileText,
+  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone, FileText, HardDrive,
 } from 'lucide-react';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
@@ -828,17 +829,18 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     reset();
     return()=>{clearTimeout(timer);events.forEach(event=>window.removeEventListener(event,reset));};
   },[session.data?.authenticated]);
-   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='logs'?'System Logs':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
+   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='logs'?'System Logs':active==='storage'?'Storage usage':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
   return <LocalizedTree><div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
     <Link href="/admin/dashboard" className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
     <Link href="/admin/apps" className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
+     <Link href="/admin/storage" className={active==='storage'?'active':''} data-testid="link-admin-storage"><HardDrive size={18}/> Storage</Link>
     <Link href="/admin/logs" className={active==='logs'?'active':''} data-testid="link-admin-logs"><FileText size={18}/> Logs</Link>
     <Link href="/admin/settings" className={active==='settings'?'active':''} data-testid="link-admin-settings"><Settings2 size={18}/> Settings</Link>
      <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
   </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:()=>{session.refetch();go('/admin/login');}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button><small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
-      <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
+       <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -850,6 +852,56 @@ function AdminDashboard() {
   ]:[];
   return <AdminGate><AdminShell active="dashboard"><div className="admin-page-heading"><div><div className="eyebrow">THE DAY, IN VIEW</div><h1>Operations overview</h1><p>A live read on app builds and customer activity.</p></div><button className="btn-quiet" onClick={()=>query.refetch()} data-testid="button-refresh-dashboard"><RefreshCw size={15}/> Refresh</button></div>
     {query.isLoading?<div className="dashboard-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:<><div className="metrics-grid">{rows.map(([label,value,note],i)=><article className={`metric-card ${i===2?'metric-focus':''}`} key={label as string} data-testid={`metric-${String(label).toLowerCase().replaceAll(' ','-')}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</div><div className="admin-lower-grid"><section className="admin-welcome card-surface"><div className="welcome-cloud"><Cloud size={45}/></div><div className="eyebrow">BUILT AROUND CLARITY</div><h2>Keep every build moving.</h2><p>Review customer requests, track progress, and unlock downloads when they’re ready.</p><Link href="/admin/apps" className="btn-primary" data-testid="link-dashboard-apps">Manage app requests <ArrowRight size={15}/></Link></section><section className="quick-links card-surface"><div className="eyebrow">QUICK ACCESS</div><Link href="/admin/apps" data-testid="link-quick-apps"><span className="quick-icon"><AppWindow size={18}/></span><div><b>App requests</b><small>Review, lock or unlock downloads</small></div><ArrowRight size={16}/></Link><Link href="/admin/settings" data-testid="link-quick-settings"><span className="quick-icon"><Settings2 size={18}/></span><div><b>Service settings</b><small>Payment methods and contacts</small></div><ArrowRight size={16}/></Link></section></div></>}
+  </AdminShell></AdminGate>;
+}
+function formatStorageGb(bytes:number) {
+  return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
+}
+function AdminStorage() {
+  const query=useGetAdminStorageUsage({query:{queryKey:getGetAdminStorageUsageQueryKey(),refetchInterval:60_000}});
+  const update=useUpdateAdminStorageLimit();
+  const qc=useQueryClient();
+  const [limitGb,setLimitGb]=useState('');
+  const data=query.data;
+  useEffect(()=>{
+    if(data) setLimitGb((data.limitBytes/1_000_000_000).toFixed(1));
+  },[data?.limitBytes]);
+  const usagePercent=data?Math.min(100,Math.round(((data.usedBytes+data.reservedBytes)/data.limitBytes)*100)):0;
+  const saveLimit=(event:FormEvent)=>{
+    event.preventDefault();
+    const value=Number(limitGb);
+    if(!Number.isFinite(value)||value<0.1||value>1000)return;
+    if(data&&value*1_000_000_000<data.usedBytes+data.reservedBytes&&!window.confirm('This limit is below current usage. Saving may immediately delete APKs and invalidate their PINs, starting with already-downloaded apps. Continue?'))return;
+    update.mutate({data:{limitGb:value}},{onSuccess:(saved)=>{
+      qc.setQueryData(getGetAdminStorageUsageQueryKey(),saved);
+    }});
+  };
+  return <AdminGate><AdminShell active="storage">
+    <div className="admin-page-heading">
+      <div><div className="eyebrow">OBJECT STORAGE</div><h1>Storage usage</h1><p>Monitor bucket space and adjust automatic APK cleanup.</p></div>
+      <button className="btn-quiet" onClick={()=>query.refetch()} disabled={query.isFetching} data-testid="button-refresh-storage"><RefreshCw size={15}/> Refresh</button>
+    </div>
+    {query.isLoading?<div className="dashboard-skeleton"><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:data&&<>
+      <section className="card-surface storage-capacity-card" data-testid="storage-capacity-summary">
+        <div className="storage-capacity-heading"><div><div className="eyebrow">CURRENT USAGE</div><h2>{formatStorageGb(data.usedBytes)}</h2></div><span className={`storage-state ${data.isOverLimit?'is-over':''}`}>{data.isOverLimit?'Over limit':'Within limit'}</span></div>
+        <div className="storage-meter" role="progressbar" aria-label="Storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usagePercent}><span style={{width:`${usagePercent}%`}}/></div>
+        <div className="storage-capacity-stats"><span>Limit <b>{formatStorageGb(data.limitBytes)}</b></span><span>Upload reservations <b>{formatStorageGb(data.reservedBytes)}</b></span><span>Available <b>{formatStorageGb(data.availableBytes)}</b></span></div>
+        <small>Includes all objects in the dedicated bucket. Last checked {new Date(data.checkedAt).toLocaleString()}.</small>
+        {data.lastError&&<p className="storage-warning" role="status">{data.lastError}</p>}
+        {data.evictedApps>0&&<p className="storage-warning" role="status">{data.evictedApps} older app file(s) were removed to stay within this limit.</p>}
+      </section>
+      <section className="card-surface storage-limit-card">
+        <div className="eyebrow">AUTOMATIC CLEANUP</div><h2>Storage limit</h2>
+        <p>Default: 9.5 GB. Change this value here if your Cloudflare plan allowance changes; it is saved in the database and does not require a code edit.</p>
+        <p className="storage-limit-warning">If you lower the limit below current usage, existing APKs may be deleted early and their PINs invalidated. Downloaded apps are removed first.</p>
+        <form onSubmit={saveLimit} className="storage-limit-form">
+          <label htmlFor="storage-limit-gb">Maximum bucket size (GB)</label>
+          <div><input id="storage-limit-gb" type="number" min="0.1" max="1000" step="0.1" value={limitGb} onChange={event=>setLimitGb(event.target.value)} required data-testid="input-storage-limit"/><button className="btn-primary" disabled={update.isPending} data-testid="button-save-storage-limit">{update.isPending?'Saving…':'Save limit'} <Check size={15}/></button></div>
+        </form>
+        {update.isError&&<p className="storage-warning" role="alert">The storage limit could not be saved. Refresh the page and try again.</p>}
+      </section>
+      <section className="storage-policy-note"><b>When the limit is reached</b><p>The system removes APKs with a successful download first, starting with the oldest download. It then removes the oldest APKs that have not been downloaded. Their PINs stop working immediately; the normal 2-hour and 73-hour retention windows may be shortened to protect storage.</p></section>
+    </>}
   </AdminShell></AdminGate>;
 }
 function AdminApps() {
@@ -1075,6 +1127,7 @@ function Router() {
   return <ErrorBoundary resetKey={location}><Switch>
     <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
+    <Route path="/admin/storage" component={AdminStorage}/>
     <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>
     <Route path="/admin/video-settings" component={AdminVideoSettings}/><Route path="/admin/google-ads" component={AdminGoogleAds}/>
     <Route path="/admin" component={NotFound}/><Route component={NotFound}/>

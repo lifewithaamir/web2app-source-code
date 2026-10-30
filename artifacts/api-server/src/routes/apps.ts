@@ -28,6 +28,7 @@ import {
   allowRequest,
   allowOncePerWindow,
   clientAddress,
+  releaseOncePerWindow,
   tokenDigest,
   verifyCaptcha,
   sessionCookieOptions,
@@ -280,6 +281,10 @@ router.post("/apps", async (req, res) => {
     });
   } catch (error) {
     await db.delete(appRequestsTable).where(eq(appRequestsTable.id, created.id));
+    res.clearCookie(APP_COOKIE_NAME, sessionCookieOptions(0));
+    await releaseOncePerWindow(`app-create-daily:${ip}`).catch((releaseError) =>
+      logger.warn({ err: releaseError }, "Could not release the daily request limit after a storage error"),
+    );
     if (error instanceof StorageCapacityError) {
       res.status(507).json({
         message:

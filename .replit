@@ -26,3 +26,8 @@ channel = "stable-25_05"
 
 [userenv.production]
 GITHUB_REPOSITORY = "webtoappcloud/webtoappcloud"
+
+[userenv.shared]
+R2_BUCKET_NAME = "webtoappcloud"
+R2_ENDPOINT = "https://a3a354dcca4d279a7696ac29a659f38e.r2.cloudflarestorage.com"
+R2_REGION = "auto"

@@ -31,6 +31,7 @@ import type {
   AdminSession,
   AdminSiteSettings,
   AdminSiteSettingsInput,
+  AdminStorageUsage,
   AdminSystemLogPage,
   AppAccessInput,
   AppRequestCreated,
@@ -52,6 +53,7 @@ import type {
   PaymentMethodInput,
   PublicConfig,
   SuccessResponse,
+  UpdateAdminStorageLimit,
   UploadLocalObjectParams,
   UploadRequest,
   UploadResponse
@@ -1510,6 +1512,154 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
 
 
 
+
+export const getGetAdminStorageUsageUrl = () => {
+
+
+
+
+  return `/api/admin/storage`
+}
+
+/**
+ * @summary Get storage usage and the automatic cleanup limit
+ */
+export const getAdminStorageUsage = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminStorageUsage> => {
+
+  return customFetch<AdminStorageUsage>(getGetAdminStorageUsageUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminStorageUsageQueryKey = () => {
+    return [
+    `/api/admin/storage`
+    ] as const;
+    }
+
+
+export const getGetAdminStorageUsageQueryOptions = <TData = Awaited<ReturnType<typeof getAdminStorageUsage>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminStorageUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminStorageUsageQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminStorageUsage>>> = ({ signal }) => getAdminStorageUsage({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminStorageUsage>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminStorageUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminStorageUsage>>>
+export type GetAdminStorageUsageQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get storage usage and the automatic cleanup limit
+ */
+
+export function useGetAdminStorageUsage<TData = Awaited<ReturnType<typeof getAdminStorageUsage>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminStorageUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminStorageUsageQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminStorageLimitUrl = () => {
+
+
+
+
+  return `/api/admin/storage`
+}
+
+/**
+ * @summary Update the automatic storage cleanup limit
+ */
+export const updateAdminStorageLimit = async (updateAdminStorageLimit: UpdateAdminStorageLimit, options?: Parameters<typeof customFetch>[1]): Promise<AdminStorageUsage> => {
+
+  return customFetch<AdminStorageUsage>(getUpdateAdminStorageLimitUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateAdminStorageLimit)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminStorageLimitMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminStorageLimit>>, TError,{data: BodyType<UpdateAdminStorageLimit>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminStorageLimit>>, TError,{data: BodyType<UpdateAdminStorageLimit>}, TContext> => {
+
+const mutationKey = ['updateAdminStorageLimit'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminStorageLimit>>, {data: BodyType<UpdateAdminStorageLimit>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminStorageLimit(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminStorageLimitMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminStorageLimit>>>
+    export type UpdateAdminStorageLimitMutationBody = BodyType<UpdateAdminStorageLimit>
+    export type UpdateAdminStorageLimitMutationError = ErrorType<void>
+
+    /**
+ * @summary Update the automatic storage cleanup limit
+ */
+export const useUpdateAdminStorageLimit = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminStorageLimit>>, TError,{data: BodyType<UpdateAdminStorageLimit>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminStorageLimit>>,
+        TError,
+        {data: BodyType<UpdateAdminStorageLimit>},
+        TContext
+      > => {
+      return useMutation(getUpdateAdminStorageLimitMutationOptions(options));
+    }
 
 export const getGetAdminSiteSettingsUrl = () => {
 

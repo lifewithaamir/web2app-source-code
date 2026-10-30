@@ -407,6 +407,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminDashboard"
+  /admin/storage:
+    get:
+      operationId: getAdminStorageUsage
+      tags: [admin]
+      summary: Get storage usage and the automatic cleanup limit
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Current object-storage usage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStorageUsage"
+        "503":
+          description: Storage inventory is temporarily unavailable
+    put:
+      operationId: updateAdminStorageLimit
+      tags: [admin]
+      summary: Update the automatic storage cleanup limit
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAdminStorageLimit"
+      responses:
+        "200":
+          description: Updated storage limit and usage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStorageUsage"
+        "400":
+          description: Invalid storage limit
+        "503":
+          description: Storage inventory is temporarily unavailable
   /admin/site-settings:
     get:
       operationId: getAdminSiteSettings
@@ -1146,6 +1185,46 @@ components:
         playStoreInquiries:
           type: number
       required: [dailyVisitors, returningVisitors, totalApps, buildsInProgress, readyApps, unlockedApps, playStoreInquiries]
+    AdminStorageUsage:
+      type: object
+      properties:
+        limitBytes:
+          type: number
+          minimum: 100000000
+          multipleOf: 1
+        usedBytes:
+          type: number
+          minimum: 0
+          multipleOf: 1
+        reservedBytes:
+          type: number
+          minimum: 0
+          multipleOf: 1
+        availableBytes:
+          type: number
+          minimum: 0
+          multipleOf: 1
+        isOverLimit:
+          type: boolean
+        checkedAt:
+          type: string
+          format: date-time
+        lastError:
+          type: ["string", "null"]
+        evictedApps:
+          type: number
+          minimum: 0
+          multipleOf: 1
+      required: [limitBytes, usedBytes, reservedBytes, availableBytes, isOverLimit, checkedAt, lastError, evictedApps]
+    UpdateAdminStorageLimit:
+      type: object
+      properties:
+        limitGb:
+          type: number
+          minimum: 0.1
+          maximum: 1000
+          multipleOf: 0.1
+      required: [limitGb]
     AdminApp:
       type: object
       properties:

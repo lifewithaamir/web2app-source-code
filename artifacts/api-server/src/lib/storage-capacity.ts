@@ -15,7 +15,6 @@ export const MAX_STORAGE_LIMIT_BYTES = 1_000_000_000_000;
 const STORAGE_LOCK_NAMESPACE = 73_001;
 const STORAGE_LOCK_ID = 1;
 const STORAGE_CHECK_INTERVAL_MS = 5 * 60 * 1_000;
-const APP_PRE_DOWNLOAD_LIFETIME_HOURS = 73;
 
 export type StorageUsageSnapshot = {
   limitBytes: number;
@@ -49,6 +48,14 @@ type PendingReservation = {
   sizeBytes: number;
 };
 
+type StorageClient = {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: any[],
+  ): Promise<{ rows: T[]; rowCount: number | null }>;
+  release(): void;
+};
+
 type EvictionCandidate = {
   id: number;
   objectKey: string;
@@ -56,7 +63,6 @@ type EvictionCandidate = {
 };
 
 type LockedUsage = {
-  objects: StoredObjectInfo[];
   objectMap: Map<string, StoredObjectInfo>;
   usedBytes: number;
   reservedBytes: number;
@@ -73,9 +79,7 @@ function asSafeBytes(value: unknown): number {
   return parsed;
 }
 
-async function ensureSettingsRow(client: {
-  query: <T = unknown>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
-}): Promise<void> {
+async function ensureSettingsRow(client: StorageClient): Promise<void> {
   await client.query(
     `INSERT INTO web2app_storage_settings (id, limit_bytes, used_bytes, reserved_bytes)
      VALUES (1, $1, 0, 0)
@@ -84,9 +88,7 @@ async function ensureSettingsRow(client: {
   );
 }
 
-async function getLimitBytes(client: {
-  query: <T = unknown>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
-}): Promise<number> {
+async function getLimitBytes(client: StorageClient): Promise<number> {
   const result = await client.query<{ limitBytes: string | number }>(
     `SELECT limit_bytes AS "limitBytes"
        FROM web2app_storage_settings
@@ -97,16 +99,14 @@ async function getLimitBytes(client: {
   return asSafeBytes(value);
 }
 
-async function listReservations(client: {
-  query: <T = unknown>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
-}): Promise<PendingReservation[]> {
+async function listReservations(client: StorageClient): Promise<PendingReservation[]> {
   const result = await client.query<PendingReservation>(
     `SELECT object_key AS "objectKey", size_bytes AS "sizeBytes"
        FROM web2app_upload_tickets
       WHERE uploaded_at IS NULL
         AND expires_at > CURRENT_TIMESTAMP`,
   );
-  return result.rows.map((row) => ({
+  return result.rows.map((row: PendingReservation) => ({
     objectKey: row.objectKey,
     sizeBytes: asSafeBytes(row.sizeBytes),
   }));
@@ -123,25 +123,8 @@ function calculateReservedBytes(
   );
 }
 
-export function orderPressureEvictionCandidates<
-  T extends { lastSuccessfulDownloadAt: Date | null; createdAt: Date },
->(candidates: T[]): T[] {
-  return [...candidates].sort((a, b) => {
-    if (a.lastSuccessfulDownloadAt && !b.lastSuccessfulDownloadAt) return -1;
-    if (!a.lastSuccessfulDownloadAt && b.lastSuccessfulDownloadAt) return 1;
-    const aOrder = a.lastSuccessfulDownloadAt ?? a.createdAt;
-    const bOrder = b.lastSuccessfulDownloadAt ?? b.createdAt;
-    return aOrder.getTime() - bOrder.getTime();
-  });
-}
-
 async function nextEvictionCandidate(
-  client: {
-    query: <T = unknown>(
-      text: string,
-      values?: unknown[],
-    ) => Promise<{ rows: T[] }>;
-  },
+  client: StorageClient,
   objectKeys: string[],
   excludedIds: number[],
 ): Promise<EvictionCandidate | null> {
@@ -166,9 +149,7 @@ async function nextEvictionCandidate(
 }
 
 async function setSnapshot(
-  client: {
-    query: <T = unknown>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
-  },
+  client: StorageClient,
   usage: {
     limitBytes: number;
     usedBytes: number;
@@ -213,9 +194,7 @@ async function setSnapshot(
 }
 
 async function currentUsage(
-  client: {
-    query: <T = unknown>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
-  },
+  client: StorageClient,
 ): Promise<LockedUsage> {
   const [objects, limitBytes, reservations] = await Promise.all([
     listStoredObjects(),
@@ -229,7 +208,6 @@ async function currentUsage(
     new Set(objectMap.keys()),
   );
   return {
-    objects,
     objectMap,
     usedBytes,
     reservedBytes,
@@ -240,12 +218,7 @@ async function currentUsage(
 }
 
 async function enforceLocked(
-  client: {
-    query: <T = unknown>(
-      text: string,
-      values?: unknown[],
-    ) => Promise<{ rows: T[]; rowCount?: number | null }>;
-  },
+  client: StorageClient,
   additionalBytes = 0,
 ): Promise<{ usage: LockedUsage; snapshot: StorageUsageSnapshot }> {
   await ensureSettingsRow(client);
@@ -336,7 +309,7 @@ async function enforceLocked(
 }
 
 async function withStorageLock<T>(
-  callback: (client: Awaited<ReturnType<typeof pool.connect>>) => Promise<T>,
+  callback: (client: StorageClient) => Promise<T>,
   busyMessage: string,
 ): Promise<T> {
   const client = await pool.connect();

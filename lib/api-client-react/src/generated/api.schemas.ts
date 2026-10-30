@@ -319,6 +319,31 @@ export interface AdminDashboard {
   playStoreInquiries: number;
 }
 
+export interface AdminStorageUsage {
+  /** @minimum 100000000 */
+  limitBytes: number;
+  /** @minimum 0 */
+  usedBytes: number;
+  /** @minimum 0 */
+  reservedBytes: number;
+  /** @minimum 0 */
+  availableBytes: number;
+  isOverLimit: boolean;
+  checkedAt: string;
+  /** @nullable */
+  lastError: string | null;
+  /** @minimum 0 */
+  evictedApps: number;
+}
+
+export interface UpdateAdminStorageLimit {
+  /**
+     * @minimum 0.1
+     * @maximum 1000
+     */
+  limitGb: number;
+}
+
 export interface AdminApp {
   pin: string;
   appName: string;

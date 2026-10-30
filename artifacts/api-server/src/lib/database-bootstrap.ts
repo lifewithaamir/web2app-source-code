@@ -148,6 +148,30 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
     ]);
     lockAcquired = true;
 
+    try {
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS web2app_storage_settings (
+           id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+           limit_bytes bigint NOT NULL DEFAULT 9500000000,
+           used_bytes bigint NOT NULL DEFAULT 0,
+           reserved_bytes bigint NOT NULL DEFAULT 0,
+           checked_at timestamptz,
+           last_error text,
+           updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+         )`,
+      );
+      await client.query(
+        `ALTER TABLE web2app_app_requests
+           ADD COLUMN IF NOT EXISTS last_successful_download_at timestamptz`,
+      );
+      logger.info("Storage capacity settings and download history schema are ready.");
+    } catch (error) {
+      logger.warn(
+        { err: error },
+        "Could not prepare storage capacity schema directly; continuing with the full Drizzle schema check.",
+      );
+    }
+
     const result = await runSchemaPush(workspaceRoot, process.env);
     if (result.exitCode === 0) {
       logger.info(
