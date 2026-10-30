@@ -19,6 +19,10 @@ import {
   ListContactsResponse,
   ListPaymentMethodsResponse,
   GetAdminStorageUsageResponse,
+  GenerateAdminPlayStorePackageBody,
+  GenerateAdminPlayStorePackageResponse,
+  ListAdminPlayStoreRequestsQueryParams,
+  ListAdminPlayStoreRequestsResponse,
   UpdateAdminAppBody,
   UpdateAdminAppParams,
   UpdateAdminAppResponse,
@@ -55,9 +59,17 @@ import {
   tokenDigest,
   verifyCaptcha,
 } from "../lib/security";
-import { deleteStoredObject, verifyStoredObject } from "../lib/storage";
-import { logger } from "../lib/logger";
 import {
+  createObjectKey,
+  createUploadUrl,
+  isValidObjectKey,
+  readStoredObject,
+  type UploadMime,
+} from "../lib/storage";
+import { logger } from "../lib/logger";
+import { dispatchPlayStoreBuild, publicUrl, publicUrlOrRelative } from "../lib/builds";
+import {
+  createUploadTicketWithCapacity,
   getStorageUsageSnapshot,
   StorageCapacityError,
   updateStorageLimitBytes,
@@ -67,6 +79,8 @@ import {
 const router: IRouter = Router();
 const queueAlias = sql.identifier("queue_requests");
 const appsTableIdentifier = sql.identifier("web2app_app_requests");
+const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
+const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
 
 router.post("/admin/login", async (req, res) => {
   const input = AdminLoginBody.parse(req.body);
@@ -294,6 +308,296 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
     }),
   );
 });
+
+function playStoreProfileExpiry(
+  createdAt: Date,
+  storedExpiry: Date | null,
+): Date {
+  return storedExpiry ?? new Date(createdAt.getTime() + 14 * 24 * 60 * 60 * 1000);
+}
+
+function adminPlayStoreRequestPayload(app: {
+  pin: string;
+  appName: string;
+  websiteUrl: string;
+  themeColor: string;
+  logoRatio: string;
+  logoObjectKey: string | null;
+  selectedLanguages: string[];
+  defaultLanguage: string;
+  status: string;
+  expiresAt: Date;
+  createdAt: Date;
+  playStoreProfileExpiresAt: Date | null;
+  playStoreStatus: string;
+  playStoreApplicationId: string | null;
+  playStorePackageError: string | null;
+  playStorePackageGeneratedAt: Date | null;
+  playStorePackageRemovedEarlyAt: Date | null;
+}) {
+  return {
+    pin: app.pin,
+    appName: app.appName,
+    websiteUrl: app.websiteUrl,
+    themeColor: app.themeColor,
+    logoRatio: app.logoRatio,
+    logoUrl: app.logoObjectKey
+      ? publicUrlOrRelative(`/api/admin/playstore-requests/${app.pin}/logo`)
+      : null,
+    selectedLanguages: app.selectedLanguages,
+    defaultLanguage: app.defaultLanguage,
+    status: app.status,
+    customerExpiresAt: app.expiresAt.toISOString(),
+    profileExpiresAt: playStoreProfileExpiry(
+      app.createdAt,
+      app.playStoreProfileExpiresAt,
+    ).toISOString(),
+    packageStatus: app.playStoreStatus,
+    applicationId: app.playStoreApplicationId ?? `com.webtoappcloud.apps.app${app.pin}`,
+    packageError: app.playStorePackageError,
+    packageGeneratedAt: app.playStorePackageGeneratedAt?.toISOString() ?? null,
+    packageRemovedEarlyAt: app.playStorePackageRemovedEarlyAt?.toISOString() ?? null,
+  };
+}
+
+const retainedPlayStoreProfile = sql`COALESCE(
+  ${appRequestsTable.playStoreProfileExpiresAt},
+  ${appRequestsTable.createdAt} + INTERVAL '14 days'
+) > CURRENT_TIMESTAMP`;
+
+router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
+  const params = ListAdminPlayStoreRequestsQueryParams.parse(req.query);
+  const page = Math.max(1, Math.floor(params.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize ?? 20)));
+  const filters = retainedPlayStoreProfile;
+  const [rows, totalRows] = await Promise.all([
+    db
+      .select()
+      .from(appRequestsTable)
+      .where(filters)
+      .orderBy(desc(appRequestsTable.createdAt), desc(appRequestsTable.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ value: count() }).from(appRequestsTable).where(filters),
+  ]);
+  res.json(
+    ListAdminPlayStoreRequestsResponse.parse({
+      items: rows.map(adminPlayStoreRequestPayload),
+      page,
+      pageSize,
+      total: Number(totalRows[0]?.value ?? 0),
+    }),
+  );
+});
+
+router.get("/admin/playstore-requests/:pin/logo", requireAdmin, async (req, res) => {
+  const pin = String(req.params.pin);
+  const [app] = await db
+    .select({ logoObjectKey: appRequestsTable.logoObjectKey })
+    .from(appRequestsTable)
+    .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
+    .limit(1);
+  if (!app?.logoObjectKey) {
+    res.status(404).json({ message: "The retained app logo is no longer available." });
+    return;
+  }
+  try {
+    const object = await readStoredObject(app.logoObjectKey);
+    res.setHeader("Content-Type", object.contentType);
+    if (object.contentLength !== undefined) {
+      res.setHeader("Content-Length", String(object.contentLength));
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    object.body.pipe(res);
+  } catch {
+    res.status(404).json({ message: "The retained app logo is no longer available." });
+  }
+});
+
+router.post(
+  "/admin/playstore-requests/:pin/generate",
+  requireAdmin,
+  async (req, res) => {
+    const pin = String(req.params.pin);
+    const input = GenerateAdminPlayStorePackageBody.parse(req.body);
+    const [app] = await db
+      .select()
+      .from(appRequestsTable)
+      .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
+      .limit(1);
+    if (!app) {
+      res.status(404).json({ message: "This app profile is no longer retained." });
+      return;
+    }
+    if (app.playStoreStatus === "ready" && app.playStorePackageObjectKey) {
+      res.json(
+        GenerateAdminPlayStorePackageResponse.parse(
+          adminPlayStoreRequestPayload(app),
+        ),
+      );
+      return;
+    }
+    if (app.playStoreStatus === "building") {
+      res.status(409).json({ message: "This Play Store package is already being prepared." });
+      return;
+    }
+
+    const buildToken = randomBytes(32).toString("hex");
+    const tokenHash = tokenDigest(buildToken);
+    const objectKey = createObjectKey(PLAY_STORE_PACKAGE_MIME);
+    const uploadExpiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    try {
+      await createUploadTicketWithCapacity({
+        tokenHash,
+        objectKey,
+        contentType: PLAY_STORE_PACKAGE_MIME,
+        sizeBytes: PLAY_STORE_PACKAGE_LIMIT,
+        purpose: "play_store_package",
+        expiresAt: uploadExpiresAt,
+      });
+    } catch (error) {
+      if (error instanceof StorageCapacityError) {
+        res.status(507).json({ message: "Object storage is full. Older stored app files are being cleared." });
+        return;
+      }
+      logger.error({ err: error, pin }, "Could not reserve storage for a Play Store package");
+      res.status(503).json({ message: "Package storage is temporarily unavailable." });
+      return;
+    }
+
+    const [updated] = await db
+      .update(appRequestsTable)
+      .set({
+        playStoreStatus: "building",
+        playStoreApplicationId: input.applicationId,
+        playStorePackageObjectKey: objectKey,
+        playStorePackageError: null,
+        playStorePackageGeneratedAt: null,
+        playStorePackageRemovedEarlyAt: null,
+        playStoreBuildTokenHash: tokenHash,
+      })
+      .where(
+        and(
+          eq(appRequestsTable.id, app.id),
+          eq(appRequestsTable.playStoreStatus, app.playStoreStatus),
+          retainedPlayStoreProfile,
+        ),
+      )
+      .returning();
+    if (!updated) {
+      await db.delete(uploadTicketsTable).where(eq(uploadTicketsTable.tokenHash, tokenHash));
+      res.status(409).json({ message: "This app profile changed. Refresh the list and try again." });
+      return;
+    }
+
+    try {
+      const packageUploadUrl = await createUploadUrl({
+        objectKey,
+        contentType: PLAY_STORE_PACKAGE_MIME,
+        token: buildToken,
+      });
+      const logoUrl = app.logoObjectKey
+        ? publicUrl(
+            `/api/internal/playstore-requests/${encodeURIComponent(pin)}/logo?token=${encodeURIComponent(buildToken)}`,
+          )
+        : null;
+      await dispatchPlayStoreBuild({
+        pin,
+        buildRequestedAt: new Date().toISOString(),
+        playStore: {
+          appName: app.appName,
+          websiteUrl: app.websiteUrl,
+          themeColor: app.themeColor,
+          logoRatio: app.logoRatio,
+          logoUrl,
+          selectedLanguages: app.selectedLanguages,
+          defaultLanguage: app.defaultLanguage,
+          applicationId: input.applicationId,
+        },
+        callbacks: {
+          packageUploadUrl: publicUrlOrRelative(packageUploadUrl),
+          completeUrl: publicUrl(
+            `/api/internal/playstore-requests/${encodeURIComponent(pin)}/complete?token=${encodeURIComponent(buildToken)}`,
+          ),
+          failedUrl: publicUrl(
+            `/api/internal/playstore-requests/${encodeURIComponent(pin)}/failed?token=${encodeURIComponent(buildToken)}`,
+          ),
+        },
+      });
+    } catch (error) {
+      logger.error({ err: error, pin }, "Play Store package build could not be dispatched");
+      await db
+        .update(appRequestsTable)
+        .set({
+          playStoreStatus: "failed",
+          playStorePackageObjectKey: null,
+          playStorePackageError: "The package build could not be started. Check the server and GitHub Actions settings.",
+          playStoreBuildTokenHash: null,
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreBuildTokenHash, tokenHash),
+          ),
+        );
+      await db.delete(uploadTicketsTable).where(eq(uploadTicketsTable.tokenHash, tokenHash));
+      res.status(503).json({ message: "The Play Store package could not be started. Please retry shortly." });
+      return;
+    }
+
+    res.json(
+      GenerateAdminPlayStorePackageResponse.parse(
+        adminPlayStoreRequestPayload(updated),
+      ),
+    );
+  },
+);
+
+router.get(
+  "/admin/playstore-requests/:pin/download",
+  requireAdmin,
+  async (req, res) => {
+    const pin = String(req.params.pin);
+    const [app] = await db
+      .select({
+        appName: appRequestsTable.appName,
+        packageKey: appRequestsTable.playStorePackageObjectKey,
+        status: appRequestsTable.playStoreStatus,
+      })
+      .from(appRequestsTable)
+      .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
+      .limit(1);
+    if (
+      !app ||
+      app.status !== "ready" ||
+      !app.packageKey ||
+      !isValidObjectKey(app.packageKey)
+    ) {
+      res.status(404).json({ message: "The Play Store package is not available." });
+      return;
+    }
+    try {
+      const object = await readStoredObject(app.packageKey);
+      res.setHeader("Content-Type", "application/zip");
+      if (object.contentLength !== undefined) {
+        res.setHeader("Content-Length", String(object.contentLength));
+      }
+      const safeName = app.appName.replace(/[^a-zA-Z0-9_-]/g, "_") || "app";
+      res.setHeader("Content-Disposition", `attachment; filename="${safeName}-play-store.zip"`);
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      object.body.on("error", (error) => {
+        logger.error({ err: error, pin }, "Play Store package download stream failed");
+        if (!res.headersSent) res.status(500).end();
+        else res.destroy(error);
+      });
+      object.body.pipe(res);
+    } catch {
+      res.status(404).json({ message: "The Play Store package is no longer available." });
+    }
+  },
+);
 
 router.get("/admin/logs", requireAdmin, async (req, res) => {
   const params = ListAdminSystemLogsQueryParams.parse(req.query);

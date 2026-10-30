@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { and, count, eq, gt, inArray, lt, lte, or } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   AccessAppStatusBody,
@@ -36,6 +36,7 @@ import {
 import {
   createObjectKey,
   createUploadUrl,
+  deleteStoredObject,
   getStoredObjectSize,
   isValidObjectKey,
   readStoredObject,
@@ -52,8 +53,11 @@ import {
 const router: IRouter = Router();
 const APP_LIFETIME_MS = 73 * 60 * 60 * 1000;
 const APP_DOWNLOAD_RETENTION_MS = 2 * 60 * 60 * 1000;
+const PLAY_STORE_PROFILE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const BUILD_UPLOAD_LIMIT = 120 * 1024 * 1024;
+const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
 const APK_MIME: UploadMime = "application/vnd.android.package-archive";
+const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
 const allowedLanguages = new Set([
   "en", "de", "fr", "es", "it", "nl", "pt", "pl", "tr", "ar", "ur", "ru", "zh", "ja", "ko",
 ]);
@@ -231,6 +235,9 @@ router.post("/apps", async (req, res) => {
   }
 
   const expiresAt = new Date(Date.now() + APP_LIFETIME_MS);
+  const playStoreProfileExpiresAt = new Date(
+    Date.now() + PLAY_STORE_PROFILE_RETENTION_MS,
+  );
   let created: typeof appRequestsTable.$inferSelect | undefined;
   for (let attempt = 0; attempt < 12 && !created; attempt += 1) {
     const pin = newPin();
@@ -242,11 +249,13 @@ router.post("/apps", async (req, res) => {
           appName,
           websiteUrl,
           themeColor: input.themeColor,
+          logoRatio: input.logoRatio,
           logoObjectKey: input.logoObjectKey ?? null,
           selectedLanguages: input.selectedLanguages,
           defaultLanguage: input.defaultLanguage,
           status: "building",
           expiresAt,
+          playStoreProfileExpiresAt,
         })
         .returning();
       created = app;
@@ -603,6 +612,154 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
     .update(appRequestsTable)
     .set({ status: "failed", buildError: message, buildUploadObjectKey: null })
     .where(eq(appRequestsTable.id, build.app.id));
+  res.json({ success: true });
+});
+
+async function findPlayStoreBuild(pin: string, token: string) {
+  if (token.length < 32 || token.length > 128) return null;
+  const tokenHash = tokenDigest(token);
+  const [app] = await db
+    .select()
+    .from(appRequestsTable)
+    .where(
+      and(
+        eq(appRequestsTable.pin, pin),
+        eq(appRequestsTable.playStoreStatus, "building"),
+        eq(appRequestsTable.playStoreBuildTokenHash, tokenHash),
+        sql`COALESCE(
+          ${appRequestsTable.playStoreProfileExpiresAt},
+          ${appRequestsTable.createdAt} + INTERVAL '14 days'
+        ) > CURRENT_TIMESTAMP`,
+      ),
+    )
+    .limit(1);
+  if (!app?.playStorePackageObjectKey) return null;
+  const [ticket] = await db
+    .select()
+    .from(uploadTicketsTable)
+    .where(
+      and(
+        eq(uploadTicketsTable.tokenHash, tokenHash),
+        eq(uploadTicketsTable.objectKey, app.playStorePackageObjectKey),
+        eq(uploadTicketsTable.purpose, "play_store_package"),
+        gt(uploadTicketsTable.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return ticket ? { app, ticket, tokenHash } : null;
+}
+
+router.get("/internal/playstore-requests/:pin/logo", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const tokenHash = tokenDigest(token);
+  const [app] = await db
+    .select({
+      id: appRequestsTable.id,
+      logoObjectKey: appRequestsTable.logoObjectKey,
+    })
+    .from(appRequestsTable)
+    .where(
+      and(
+        eq(appRequestsTable.pin, pin),
+        eq(appRequestsTable.playStoreStatus, "building"),
+        eq(appRequestsTable.playStoreBuildTokenHash, tokenHash),
+        sql`COALESCE(
+          ${appRequestsTable.playStoreProfileExpiresAt},
+          ${appRequestsTable.createdAt} + INTERVAL '14 days'
+        ) > CURRENT_TIMESTAMP`,
+      ),
+    )
+    .limit(1);
+  if (!app || !app.logoObjectKey || token.length < 32) {
+    res.status(401).json({ message: "The package build link is invalid or expired." });
+    return;
+  }
+  try {
+    const object = await readStoredObject(app.logoObjectKey);
+    res.setHeader("Content-Type", object.contentType);
+    if (object.contentLength !== undefined) {
+      res.setHeader("Content-Length", String(object.contentLength));
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    object.body.pipe(res);
+  } catch {
+    res.status(404).json({ message: "The saved app logo is no longer available." });
+  }
+});
+
+router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const build = await findPlayStoreBuild(pin, token);
+  if (!build) {
+    res.status(401).json({ message: "The package build link is invalid or expired." });
+    return;
+  }
+  const actualSize = await getStoredObjectSize(build.ticket.objectKey);
+  if (
+    !actualSize ||
+    actualSize > PLAY_STORE_PACKAGE_LIMIT ||
+    !(await verifyStoredObject(build.ticket.objectKey, PLAY_STORE_PACKAGE_LIMIT, true)) ||
+    !(await verifyStoredObjectSignature(build.ticket.objectKey, PLAY_STORE_PACKAGE_MIME))
+  ) {
+    res.status(409).json({ message: "The uploaded Play Store package could not be verified." });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(uploadTicketsTable)
+      .set({ sizeBytes: actualSize, uploadedAt: new Date() })
+      .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
+    await tx
+      .update(appRequestsTable)
+      .set({
+        playStoreStatus: "ready",
+        playStorePackageError: null,
+        playStorePackageGeneratedAt: new Date(),
+        playStoreBuildTokenHash: null,
+      })
+      .where(
+        and(
+          eq(appRequestsTable.id, build.app.id),
+          eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
+        ),
+      );
+  });
+  res.json({ success: true });
+});
+
+router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const build = await findPlayStoreBuild(pin, token);
+  if (!build) {
+    res.status(401).json({ message: "The package build link is invalid or expired." });
+    return;
+  }
+  try {
+    await deleteStoredObject(build.ticket.objectKey);
+  } catch (error) {
+    logger.warn({ err: error, pin }, "Could not remove a failed Play Store package upload");
+  }
+  await db
+    .update(appRequestsTable)
+    .set({
+      playStoreStatus: "failed",
+      playStorePackageError:
+        "The package could not be prepared. Check the private GitHub Actions run for details.",
+      playStoreBuildTokenHash: null,
+    })
+    .where(
+      and(
+        eq(appRequestsTable.id, build.app.id),
+        eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
+      ),
+    );
+  await db
+    .delete(uploadTicketsTable)
+    .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
   res.json({ success: true });
 });
 

@@ -521,6 +521,7 @@ async function runExpiredRequestPath() {
   await pool.query(
     `UPDATE web2app_app_requests
         SET expires_at = NOW() - INTERVAL '1 second',
+            play_store_profile_expires_at = NOW() - INTERVAL '1 second',
             logo_object_key = $2,
             github_artifact_id = NULL
       WHERE pin = $1`,
@@ -576,6 +577,68 @@ async function runExpiredRequestPath() {
     [created.pin],
   );
   await pool.query("DELETE FROM web2app_app_requests WHERE pin = $1", [created.pin]);
+}
+
+async function runPlayStoreProfileRetentionPath() {
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  const created = await createAppRequest(ip, "Retained Play Store profile");
+  const session = await accessPin(ip, created.pin);
+  assert.equal(session.response.status, 200, "the customer PIN should work before expiry");
+  const logoObjectKey = `${randomUUID()}.png`;
+  const packageObjectKey = `${randomUUID()}.zip`;
+  const logoBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const packageBytes = Buffer.from("PK\u0003\u0004 Play Store package fixture");
+  s3Objects.set(logoObjectKey, { bytes: logoBytes, contentType: "image/png" });
+  s3Objects.set(created.apkObjectKey, {
+    bytes: Buffer.from("expired customer APK"),
+    contentType: "application/vnd.android.package-archive",
+  });
+  s3Objects.set(packageObjectKey, {
+    bytes: packageBytes,
+    contentType: "application/zip",
+  });
+  objectKeys.add(logoObjectKey);
+  objectKeys.add(packageObjectKey);
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET status = 'ready',
+            expires_at = NOW() - INTERVAL '1 second',
+            play_store_profile_expires_at = NOW() + INTERVAL '2 days',
+            logo_object_key = $2,
+            apk_object_key = $3,
+            play_store_status = 'ready',
+            play_store_package_object_key = $4
+      WHERE pin = $1`,
+    [created.pin, logoObjectKey, created.apkObjectKey, packageObjectKey],
+  );
+
+  const { cleanupExpiredRequests } = await import(
+    `${pathToFileURL(new URL("../dist/expiry-cleanup.mjs", import.meta.url).pathname)}?retention-test=${randomUUID()}`
+  );
+  const cleanupResult = await cleanupExpiredRequests();
+  assert.equal(cleanupResult.skipped, false);
+  const retained = await pool.query(
+    `SELECT expires_at, play_store_profile_expires_at, logo_object_key,
+            apk_object_key, play_store_package_object_key, play_store_status
+       FROM web2app_app_requests WHERE pin = $1`,
+    [created.pin],
+  );
+  assert.equal(retained.rowCount, 1, "the app profile should remain during its 14-day admin window");
+  assert.equal(retained.rows[0].logo_object_key, logoObjectKey);
+  assert.equal(retained.rows[0].apk_object_key, null, "expired customer APK should be removed");
+  assert.equal(retained.rows[0].play_store_package_object_key, packageObjectKey);
+  assert.equal(retained.rows[0].play_store_status, "ready");
+  assert.equal(s3Objects.has(created.apkObjectKey), false);
+  assert.equal(s3Objects.has(logoObjectKey), true);
+  assert.equal(s3Objects.has(packageObjectKey), true);
+  const expiredAccess = await accessPin(ip, created.pin);
+  assert.equal(expiredAccess.response.status, 401, "customer access must expire independently");
+
+  await pool.query("DELETE FROM web2app_app_requests WHERE pin = $1", [created.pin]);
+  s3Objects.delete(logoObjectKey);
+  s3Objects.delete(packageObjectKey);
 }
 
 async function runAdminAppsSearchPath(ip) {
@@ -996,6 +1059,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     await runAdminPaymentQrUploadPath();
     const s3Build = await runStorageHappyPath("s3");
     await runExpiredRequestPath();
+    await runPlayStoreProfileRetentionPath();
     await runFailedBuildPath();
     await runRejectedUploadPath("local");
     await runRejectedUploadPath("s3");

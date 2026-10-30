@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AppRequestInputLogoRatio } from './appRequestInputLogoRatio';
 import type { LanguageCode } from './languageCode';
 
 export interface AppRequestInput {
@@ -21,6 +22,7 @@ export interface AppRequestInput {
      * @nullable
      */
   logoObjectKey?: string | null;
+  logoRatio?: AppRequestInputLogoRatio;
   /** @minItems 1 */
   selectedLanguages: LanguageCode[];
   defaultLanguage: LanguageCode;

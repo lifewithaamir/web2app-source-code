@@ -65,6 +65,8 @@ type EvictionCandidate = {
   id: number;
   objectKey: string;
   expiresAt: Date;
+  objectType: "apk" | "playstore";
+  playStoreStatus?: string | null;
 };
 
 type LockedUsage = {
@@ -135,18 +137,38 @@ async function nextEvictionCandidate(
 ): Promise<EvictionCandidate | null> {
   if (!objectKeys.length) return null;
   const result = await client.query<EvictionCandidate>(
-    `SELECT id,
-            apk_object_key AS "objectKey",
-            expires_at AS "expiresAt"
-       FROM web2app_app_requests
-      WHERE status = 'ready'
-        AND apk_object_key = ANY($1::text[])
-        AND expires_at > CURRENT_TIMESTAMP
-        AND NOT (id = ANY($2::integer[]))
-      ORDER BY
-        CASE WHEN last_successful_download_at IS NOT NULL THEN 0 ELSE 1 END,
-        COALESCE(last_successful_download_at, created_at) ASC,
-        id ASC
+    `SELECT id, object_key AS "objectKey", expires_at AS "expiresAt",
+            object_type AS "objectType", play_store_status AS "playStoreStatus"
+       FROM (
+         SELECT id,
+                apk_object_key AS object_key,
+                expires_at,
+                'apk'::text AS object_type,
+                 NULL::text AS play_store_status,
+                CASE WHEN last_successful_download_at IS NOT NULL THEN 0 ELSE 1 END AS cleanup_group,
+                COALESCE(last_successful_download_at, created_at) AS cleanup_at
+           FROM web2app_app_requests
+          WHERE status = 'ready'
+            AND apk_object_key = ANY($1::text[])
+            AND expires_at > CURRENT_TIMESTAMP
+         UNION ALL
+         SELECT id,
+                play_store_package_object_key AS object_key,
+                 COALESCE(play_store_profile_expires_at, created_at + INTERVAL '14 days') AS expires_at,
+                'playstore'::text AS object_type,
+                 play_store_status,
+                0 AS cleanup_group,
+                COALESCE(play_store_package_generated_at, created_at) AS cleanup_at
+           FROM web2app_app_requests
+           WHERE play_store_status IN ('ready', 'failed')
+            AND play_store_package_object_key = ANY($1::text[])
+             AND COALESCE(play_store_profile_expires_at, created_at + INTERVAL '14 days') > CURRENT_TIMESTAMP
+       ) AS candidates
+      WHERE NOT (id = ANY($2::integer[]))
+      ORDER BY CASE object_type WHEN 'apk' THEN 0 ELSE 1 END,
+               cleanup_group,
+               cleanup_at ASC,
+               id ASC
       LIMIT 1`,
     [objectKeys, excludedIds],
   );
@@ -167,7 +189,7 @@ async function setSnapshot(
   const lastError =
     usage.error ??
     (isOverLimit
-      ? "Storage is above the configured limit; no more eligible APKs are available to remove."
+      ? "Storage is above the configured limit; no more eligible app files or packages are available to remove."
       : null);
   await client.query(
     `UPDATE web2app_storage_settings
@@ -247,15 +269,30 @@ async function enforceLocked(
     }
 
     const expiredAt = new Date();
-    const marked = await client.query<{ expiresAt: Date }>(
-      `UPDATE web2app_app_requests
-          SET expires_at = $2
-        WHERE id = $1
-          AND expires_at > CURRENT_TIMESTAMP
-          AND status = 'ready'
-      RETURNING expires_at AS "expiresAt"`,
-      [candidate.id, expiredAt],
-    );
+    const marked =
+      candidate.objectType === "apk"
+        ? await client.query<{ expiresAt: Date }>(
+            `UPDATE web2app_app_requests
+                SET expires_at = $2
+              WHERE id = $1
+                AND expires_at > CURRENT_TIMESTAMP
+                AND status = 'ready'
+                AND apk_object_key = $3
+            RETURNING expires_at AS "expiresAt"`,
+            [candidate.id, expiredAt, candidate.objectKey],
+          )
+        : await client.query<{ expiresAt: Date }>(
+            `UPDATE web2app_app_requests
+                SET play_store_package_object_key = NULL,
+                    play_store_status = 'removed_early',
+                    play_store_package_removed_early_at = $2
+              WHERE id = $1
+                AND COALESCE(play_store_profile_expires_at, created_at + INTERVAL '14 days') > CURRENT_TIMESTAMP
+                AND play_store_status = $4
+                AND play_store_package_object_key = $3
+            RETURNING COALESCE(play_store_profile_expires_at, created_at + INTERVAL '14 days') AS "expiresAt"`,
+            [candidate.id, expiredAt, candidate.objectKey, candidate.playStoreStatus],
+          );
     if (!marked.rowCount) {
       excludedIds.push(candidate.id);
       continue;
@@ -264,19 +301,33 @@ async function enforceLocked(
     try {
       await deleteStoredObject(candidate.objectKey);
     } catch (error) {
-      await client
-        .query(
-          `UPDATE web2app_app_requests
-              SET expires_at = $2
-            WHERE id = $1
-              AND expires_at = $3`,
-          [candidate.id, candidate.expiresAt, marked.rows[0]?.expiresAt],
-        )
-        .catch(() => undefined);
+      if (candidate.objectType === "apk") {
+        await client
+          .query(
+            `UPDATE web2app_app_requests
+                SET expires_at = $2
+              WHERE id = $1 AND expires_at = $3 AND apk_object_key = $4`,
+            [candidate.id, candidate.expiresAt, marked.rows[0]?.expiresAt, candidate.objectKey],
+          )
+          .catch(() => undefined);
+      } else {
+        await client
+          .query(
+            `UPDATE web2app_app_requests
+                SET play_store_package_object_key = $2,
+                    play_store_status = $3,
+                    play_store_package_removed_early_at = NULL
+              WHERE id = $1
+                AND play_store_package_object_key IS NULL
+                AND play_store_status = 'removed_early'`,
+            [candidate.id, candidate.objectKey, candidate.playStoreStatus ?? "ready"],
+          )
+          .catch(() => undefined);
+      }
       excludedIds.push(candidate.id);
       logger.warn(
         { appRequestId: candidate.id, err: error },
-        "Could not remove an APK during storage pressure cleanup",
+        "Could not remove an app file during storage pressure cleanup",
       );
       continue;
     }
@@ -291,7 +342,9 @@ async function enforceLocked(
         usedBytes: usage.usedBytes,
         limitBytes: usage.limitBytes,
       },
-      "Removed an APK early to stay within the configured storage limit",
+      candidate.objectType === "apk"
+        ? "Removed an APK early to stay within the configured storage limit"
+        : "Removed a Play Store package early to stay within the configured storage limit",
     );
   }
 

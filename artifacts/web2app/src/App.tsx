@@ -13,8 +13,9 @@ import {
   getGetCurrentAppStatusQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
-   useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
-   getGetAdminStorageUsageQueryKey,
+    useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
+    useListAdminPlayStoreRequests, useGenerateAdminPlayStorePackage,
+    getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
 } from '@workspace/api-client-react';
 import type { AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
 import {
@@ -538,13 +539,35 @@ function CreatePage() {
       }
     }
     const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
+    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
     submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt,status:created.status,queueNumber:created.queueNumber,estimatedWaitMinutes:created.estimatedWaitMinutes})});
   };
   if (complete) {
     const isQueued=complete.status!=='failed'&&complete.queueNumber!==null&&complete.estimatedWaitMinutes!==null;
     const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
-      return <PublicFrame><main className="form-wrap shell page-enter"><div className="success-card card-surface"><div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>Your build has a PIN.</h1><p>Save this six-digit PIN. Use it with the security check to return to your build; you do not need an account.</p><div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div><button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button><div className="success-expiry">Request available until {new Date(complete.expiresAt).toLocaleDateString()}</div><div className="build-guidance" data-testid="notice-build-estimate"><Clock size={17}/><div>{isQueued?<><b>Your app is in the build queue.</b><p>You’re number {complete.queueNumber} in line. We estimate your app will be ready in about {complete.estimatedWaitMinutes} minutes. Save your PIN and come back after that time to check progress and continue to the download steps when it’s ready.</p><small>Actual queue and build times can vary, so this is an estimate—not a guaranteed finish time.</small></>:<><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status for updates or contact support if it remains failed.</p></>}</div></div><Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link><Link href="/" className="back-link" data-testid="link-home">Back to home</Link></div></main></PublicFrame>;
+    const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
+    const rawPublishingMessage=publishingContact?.messageTemplate
+      .replaceAll('{PIN}',complete.pin)
+      .replaceAll('{APP_NAME}',name.trim())
+      .replaceAll('{URL}',url.trim())??`Hello, I would like help publishing ${name.trim()} on Google Play.`;
+    const publishingMessage=rawPublishingMessage.includes(complete.pin)
+      ? rawPublishingMessage
+      : `${rawPublishingMessage}\nPIN: ${complete.pin}`;
+    const publishingHref=publishingContact
+      ? `https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(publishingMessage)}`
+      : null;
+    return <PublicFrame><main className="form-wrap shell page-enter"><div className="success-card card-surface">
+      <div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>Your build has a PIN.</h1>
+      <p>Thank you for visiting WebToApp Cloud. Save this six-digit PIN. Use it with the security check to return to your build; you do not need an account.</p>
+      <div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div>
+      <button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button>
+      <div className="success-expiry">Customer build access until {new Date(complete.expiresAt).toLocaleDateString()}</div>
+      <div className="build-guidance" data-testid="notice-build-estimate"><Clock size={17}/><div>{isQueued?<><b>Your app is in the build queue.</b><p>You’re number {complete.queueNumber} in line. We estimate your app will be ready in about {complete.estimatedWaitMinutes} minutes. Save your PIN and return after that time. Choose “I have a PIN” to check progress and download your APK when it is ready.</p><small>Queue and build times can vary, so this is an estimate—not a guaranteed finish time.</small></>:<><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status or contact support if it remains failed.</p></>}</div></div>
+      <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days so we can prepare a Google Play package if you ask. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
+      {publishingHref&&<a className="btn-quiet playstore-publishing-cta" href={publishingHref} target="_blank" rel="noreferrer noopener" data-testid="link-created-playstore-contact"><GooglePlayMark/><WhatsAppMark/> Ask about Google Play publishing <ExternalLink size={14}/></a>}
+      <Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link>
+      <Link href="/" className="back-link" data-testid="link-home">Back to home</Link>
+    </div></main></PublicFrame>;
   }
   return <PublicFrame ads><PublicTag tagId={cfg.data?.googleTagId}/><AdPlacementBlock placement="content"/><main className="form-wrap create-form-wrap shell page-enter"><div className="form-intro"><Link href="/" className="back-link page-home-link" data-testid="link-back-home"><ArrowLeft size={16}/> Back to home</Link><div className="eyebrow">NEW ANDROID BUILD</div><h1>Let’s make it <em>yours.</em></h1><p>Start with the website you already have. No account, no email—just the details we need.</p></div><div className="create-layout"><div className="create-form-column">
     <form className="builder-form card-surface" onSubmit={onSubmit} data-testid="form-create-app">
@@ -629,7 +652,7 @@ function CreatePage() {
       <div className="captcha-area"><Captcha image={challenge?.imageDataUrl} onRefresh={refresh} disabled={cap.isPending}/><label className="captcha-input"><span className="label">Enter the 4 characters shown</span><input className="field font-mono" value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" minLength={4} maxLength={4} pattern="[0-9]{4}" title="Enter the four digits shown" required data-testid="input-captcha-answer" placeholder="0000"/></label></div>
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
       <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||logoProcessing||logoUploadPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':'Request my app'} <ArrowRight size={17}/></button>
-       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. Queue and build times vary, and you can return with the PIN anytime.</p>
+       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. App profiles are retained for up to 14 days for optional Google Play preparation.</p>
         </form></div></div>
   </main></PublicFrame>;
 }
@@ -743,6 +766,15 @@ function StatusPage() {
          : status?.status==='ready'
            ? 'Your APK is ready. There is no mandatory download fee currently; contact support to request the download unlock.'
            : 'Your APK is still being built. You can return with your PIN when it is ready to continue to the download steps.';
+   const playStoreContacts=config.data?.contacts.filter(contact=>contact.category==='playstore_publishing')||[];
+   const playStoreMessage=(template:string)=>{
+     const appPin=status?.pin??pin;
+     const message=template
+       .replaceAll('{PIN}',appPin)
+       .replaceAll('{APP_NAME}',status?.appName??'')
+       .replaceAll('{URL}',status?.websiteUrl??'');
+     return message.includes(appPin)?message:`${message}\nPIN: ${appPin}`;
+   };
    return <PublicFrame ads={!status}><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
      {!status&&<AdPlacementBlock placement="content"/>}
     {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your six-digit PIN is your access key</small></div></div>
@@ -777,6 +809,11 @@ function StatusPage() {
          <div className="payment-instructions-heading"><span className="eyebrow">UNLOCK YOUR DOWNLOAD</span><h3>Payment instructions</h3><p>After sending payment, use the WhatsApp support button above with your app name and six-digit PIN. Your download unlocks only after payment is confirmed by the admin.</p></div>
         {config.isLoading?<div className="payment-loading">Loading available payment methods…</div>:config.isError?<LoadError retry={()=>config.refetch()} message="Payment instructions could not be loaded."/>:config.data?.paymentMethods.length?<div className="payment-method-grid">{config.data.paymentMethods.map((method,index)=><article className="payment-method-card" key={`${method.currencyName}-${index}`} data-testid={`public-payment-method-${index}`}><div><b>{method.currencyName}</b>{method.extraDetails&&<p>{method.extraDetails}</p>}</div>{method.qrUrl&&<img src={method.qrUrl} alt={`${method.currencyName} payment QR code`} loading="lazy"/>}</article>)}</div>:<p className="payment-empty" data-testid="empty-public-payment-methods">No payment methods are configured yet. Please contact support before sending any payment.</p>}
       </section>}
+      <section className="playstore-offer-card" data-testid="section-playstore-offer">
+        <div className="playstore-offer-icon"><GooglePlayMark/></div>
+        <div className="playstore-offer-copy"><div className="eyebrow">OPTIONAL GOOGLE PLAY PUBLISHING</div><h3>Would you like us to publish your app on Google Play?</h3><p>Contact us on WhatsApp and share your PIN. We can prepare the Play Store package and help publish it through your developer account. Your profile and logo are kept for up to 14 days from the request; customer PIN and APK access expire separately.</p></div>
+        {playStoreContacts.length>0?<div className="playstore-offer-actions">{playStoreContacts.map((contact,index)=><a key={`${contact.phoneNumber}-${index}`} className="btn-quiet playstore-publishing-cta" href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(playStoreMessage(contact.messageTemplate))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-status-playstore-contact-${index}`}><GooglePlayMark/><WhatsAppMark/> Contact for publishing <ExternalLink size={14}/></a>)}</div>:<small className="field-help">Publishing contact is not configured yet.</small>}
+      </section>
       {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/> Download started in your browser. Check its Downloads panel for progress.</p>}
       <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Created {new Date(status.createdAt).toLocaleDateString()}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span></div>
       <button className="text-button" onClick={checkAnotherPin} data-testid="button-check-another">Check another PIN</button>
@@ -829,18 +866,19 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     reset();
     return()=>{clearTimeout(timer);events.forEach(event=>window.removeEventListener(event,reset));};
   },[session.data?.authenticated]);
-   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='logs'?'System Logs':active==='storage'?'Storage usage':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
+   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='playstore'?'Play Store packages':active==='logs'?'System Logs':active==='storage'?'Storage usage':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
   return <LocalizedTree><div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
     <Link href="/admin/dashboard" className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
     <Link href="/admin/apps" className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
+    <Link href="/admin/playstore" className={active==='playstore'?'active':''} data-testid="link-admin-playstore"><GooglePlayMark/> Play Store packages</Link>
      <Link href="/admin/storage" className={active==='storage'?'active':''} data-testid="link-admin-storage"><HardDrive size={18}/> Storage</Link>
     <Link href="/admin/logs" className={active==='logs'?'active':''} data-testid="link-admin-logs"><FileText size={18}/> Logs</Link>
     <Link href="/admin/settings" className={active==='settings'?'active':''} data-testid="link-admin-settings"><Settings2 size={18}/> Settings</Link>
      <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
   </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:()=>{session.refetch();go('/admin/login');}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button><small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
-       <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
+       <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -926,6 +964,9 @@ function AdminApps() {
       <button type="button" className={`admin-request-tab ${queueOnly?'is-active':''}`} aria-pressed={queueOnly} onClick={()=>{setPage(1);setStatus('queue');}} data-testid="button-tab-build-queue">
         <span>Build queue</span><small>Waiting and building · oldest first</small>
       </button>
+      <Link href="/admin/playstore" className="admin-request-tab" data-testid="link-tab-playstore-packages">
+        <span>Play Store packages</span><small>Profiles retained for 14 days</small>
+      </Link>
     </div>
     <div className="table-toolbar">
       <div className="table-count">{result?`${result.total} ${queueOnly?'active build':'request'}${result.total===1?'':'s'}`:'Loading requests'}</div>
@@ -962,6 +1003,67 @@ function AdminApps() {
       <button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button>
       <button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=Math.ceil(result.total/result.pageSize)} aria-label="Next page" data-testid="button-page-next"><ChevronRight size={16}/></button>
     </div></div>
+  </AdminShell></AdminGate>;
+}
+
+function AdminPlayStoreRequests() {
+  const [page,setPage]=useState(1);
+  const pageSize=10;
+  const params={page,pageSize};
+  const query=useListAdminPlayStoreRequests(params,{query:{refetchInterval:15_000}});
+  const generate=useGenerateAdminPlayStorePackage();
+  const qc=useQueryClient();
+  const [applicationIds,setApplicationIds]=useState<Record<string,string>>({});
+  const result=query.data;
+  useEffect(()=>{
+    if(!result)return;
+    setApplicationIds(current=>{
+      const next={...current};
+      result.items.forEach(item=>{if(!next[item.pin])next[item.pin]=item.applicationId;});
+      return next;
+    });
+  },[result]);
+  const pageCount=Math.max(1,Math.ceil((result?.total??0)/pageSize));
+  const packageHref=(pin:string)=>`${API_BASE_URL}/api/admin/playstore-requests/${encodeURIComponent(pin)}/download`;
+  return <AdminGate><AdminShell active="playstore">
+    <div className="admin-page-heading">
+      <div><div className="eyebrow">PRIVATE APP PROFILES</div><h1>Play Store packages</h1><p>Generate a signed Android App Bundle and store-preparation ZIP from a saved app request.</p></div>
+      <button className="btn-quiet" onClick={()=>query.refetch()} disabled={query.isFetching} data-testid="button-refresh-playstore"><RefreshCw size={15}/> Refresh</button>
+    </div>
+    <div className="storage-policy-note playstore-retention-note">
+      <b>14-day admin retention</b>
+      <p>App profiles and package files are kept for up to 14 days from the original request. Customer PIN access and APK cleanup keep their separate existing expiry. Storage-cap cleanup can remove a package early.</p>
+    </div>
+    <div className="playstore-security-note"><ShieldCheck size={17}/><span>The ZIP contains a private upload key and password. Download it only on a trusted device and store it securely. Packages are not published automatically.</span></div>
+    <div className="table-toolbar"><div className="table-count">{result?`${result.total} retained profile${result.total===1?'':'s'}`:'Loading profiles'}</div><span className="field-help">Newest request first</span></div>
+    {query.isLoading?<div className="table-card card-surface"><div className="table-skeleton"><i/><i/><i/></div></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
+      <div className="empty-state card-surface"><div className="empty-icon"><GooglePlayMark/></div><h3>No retained app profiles</h3><p>Profiles eligible for Play Store package preparation will appear here for 14 days after request submission.</p></div>:
+      <div className="playstore-request-list">{result.items.map(app=>{
+        const generating=generate.isPending&&generate.variables?.pin===app.pin;
+        const expired=Date.parse(app.customerExpiresAt)<=Date.now();
+        return <article className="playstore-request-card card-surface" key={app.pin} data-testid={`row-playstore-${app.pin}`}>
+          <div className="playstore-request-main">
+            {app.logoUrl?<img className="playstore-request-logo" src={app.logoUrl} alt={`${app.appName} app logo`} loading="lazy"/>:<span className="playstore-request-logo is-empty"><Smartphone size={20}/></span>}
+            <div className="playstore-request-details">
+              <div className="playstore-request-title"><div><h2>{app.appName}</h2><span className="pin-small font-mono">PIN {app.pin}</span></div><span className={`status-pill status-${app.packageStatus==='ready'?'ready':app.packageStatus==='failed'?'failed':app.packageStatus==='building'?'building':'queued'}`}>{app.packageStatus.replace('_',' ')}</span></div>
+              <a className="table-link" href={app.websiteUrl} target="_blank" rel="noreferrer">{app.websiteUrl}<ExternalLink size={12}/></a>
+              <div className="playstore-request-meta"><span>{expired?'Customer PIN expired':'Customer PIN active until'} {new Date(app.customerExpiresAt).toLocaleString()}</span><span>Publishing profile until {new Date(app.profileExpiresAt).toLocaleDateString()}</span></div>
+              {app.packageRemovedEarlyAt&&<p className="storage-warning" role="status">Storage cleanup removed the previous package early on {new Date(app.packageRemovedEarlyAt).toLocaleString()}. The saved profile is still available.</p>}
+              {app.packageError&&<p className="storage-warning" role="alert">{app.packageError}</p>}
+              <label className="application-id-field"><span>Android application ID</span><input className="field font-mono" value={applicationIds[app.pin]??app.applicationId} onChange={event=>setApplicationIds(current=>({...current,[app.pin]:event.target.value.toLowerCase().trim()}))} maxLength={255} aria-label={`Android application ID for ${app.appName}`} data-testid={`input-application-id-${app.pin}`}/><small>Must be globally unique in Google Play. The ID is fixed once the app is published.</small></label>
+            </div>
+          </div>
+          <div className="playstore-request-actions">
+            {app.packageStatus==='ready'
+              ? <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
+              : app.packageStatus==='building'
+                ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
+                : <button className="btn-primary" type="button" disabled={generating||!applicationIds[app.pin]?.trim()} onClick={()=>generate.mutate({pin:app.pin,data:{applicationId:(applicationIds[app.pin]??app.applicationId).trim()}},{onSuccess:()=>void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey(params)})})} data-testid={`button-generate-playstore-${app.pin}`}>{generating?'Starting…':app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
+          </div>
+        </article>;
+      })}</div>}
+    {generate.isError&&<div className="error-box admin-action-error" role="alert">The package could not be started. Check the app ID and storage capacity, then retry.</div>}
+    <div className="pagination"><span>Page {page} of {pageCount}</span><div><button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page"><ChevronLeft size={16}/></button><button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=pageCount} aria-label="Next page"><ChevronRight size={16}/></button></div></div>
   </AdminShell></AdminGate>;
 }
 
@@ -1128,7 +1230,7 @@ function Router() {
     <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
     <Route path="/admin/storage" component={AdminStorage}/>
-    <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>
+    <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/playstore" component={AdminPlayStoreRequests}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>
     <Route path="/admin/video-settings" component={AdminVideoSettings}/><Route path="/admin/google-ads" component={AdminGoogleAds}/>
     <Route path="/admin" component={NotFound}/><Route component={NotFound}/>
   </Switch></ErrorBoundary>;

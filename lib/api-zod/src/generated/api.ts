@@ -193,7 +193,7 @@ export const createAppRequestBodyAppNameMax = 60;
 export const createAppRequestBodyThemeColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createAppRequestBodyLogoObjectKeyMax = 512;
 
-
+export const createAppRequestBodyLogoRatioDefault = `1:1`;
 export const createAppRequestBodyCaptchaAnswerRegExp = new RegExp('^[0-9]{4}$');
 
 
@@ -202,6 +202,7 @@ export const CreateAppRequestBody = zod.object({
   "websiteUrl": zod.string(),
   "themeColor": zod.string().regex(createAppRequestBodyThemeColorRegExp),
   "logoObjectKey": zod.string().max(createAppRequestBodyLogoObjectKeyMax).nullish(),
+  "logoRatio": zod.enum(['1:1', '4:3', '16:9', '9:16']).default(createAppRequestBodyLogoRatioDefault),
   "selectedLanguages": zod.array(zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko'])).min(1),
   "defaultLanguage": zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko']),
   "captchaId": zod.string(),
@@ -606,6 +607,182 @@ export const ListAdminAppsResponse = zod.object({
   "page": zod.number(),
   "pageSize": zod.number(),
   "total": zod.number()
+})
+
+
+/**
+ * @summary List app profiles retained for Play Store preparation
+ */
+export const listAdminPlayStoreRequestsQueryPageDefault = 1;
+
+export const listAdminPlayStoreRequestsQueryPageSizeDefault = 20;
+export const listAdminPlayStoreRequestsQueryPageSizeMax = 100;
+
+
+
+export const ListAdminPlayStoreRequestsQueryParams = zod.object({
+  "page": zod.coerce.number().min(1).default(listAdminPlayStoreRequestsQueryPageDefault),
+  "pageSize": zod.coerce.number().min(1).max(listAdminPlayStoreRequestsQueryPageSizeMax).default(listAdminPlayStoreRequestsQueryPageSizeDefault)
+})
+
+export const listAdminPlayStoreRequestsResponseItemsItemPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const ListAdminPlayStoreRequestsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "pin": zod.string().regex(listAdminPlayStoreRequestsResponseItemsItemPinRegExp),
+  "appName": zod.string(),
+  "websiteUrl": zod.string(),
+  "themeColor": zod.string(),
+  "logoRatio": zod.enum(['1:1', '4:3', '16:9', '9:16']),
+  "logoUrl": zod.string().nullish(),
+  "selectedLanguages": zod.array(zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko'])),
+  "defaultLanguage": zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko']),
+  "status": zod.enum(['queued', 'building', 'ready', 'failed']),
+  "customerExpiresAt": zod.coerce.date(),
+  "profileExpiresAt": zod.coerce.date(),
+  "packageStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early']),
+  "applicationId": zod.string(),
+  "packageError": zod.string().nullish(),
+  "packageGeneratedAt": zod.coerce.date().nullish(),
+  "packageRemovedEarlyAt": zod.coerce.date().nullish()
+})),
+  "page": zod.number(),
+  "pageSize": zod.number(),
+  "total": zod.number()
+})
+
+
+/**
+ * @summary Start creating a signed Play Store package
+ */
+export const generateAdminPlayStorePackagePathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const GenerateAdminPlayStorePackageParams = zod.object({
+  "pin": zod.coerce.string().regex(generateAdminPlayStorePackagePathPinRegExp)
+})
+
+export const generateAdminPlayStorePackageBodyApplicationIdMin = 3;
+export const generateAdminPlayStorePackageBodyApplicationIdMax = 255;
+
+
+export const generateAdminPlayStorePackageBodyApplicationIdRegExp = new RegExp('^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$');
+
+
+export const GenerateAdminPlayStorePackageBody = zod.object({
+  "applicationId": zod.string().min(generateAdminPlayStorePackageBodyApplicationIdMin).max(generateAdminPlayStorePackageBodyApplicationIdMax).regex(generateAdminPlayStorePackageBodyApplicationIdRegExp)
+})
+
+export const generateAdminPlayStorePackageResponsePinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const GenerateAdminPlayStorePackageResponse = zod.object({
+  "pin": zod.string().regex(generateAdminPlayStorePackageResponsePinRegExp),
+  "appName": zod.string(),
+  "websiteUrl": zod.string(),
+  "themeColor": zod.string(),
+  "logoRatio": zod.enum(['1:1', '4:3', '16:9', '9:16']),
+  "logoUrl": zod.string().nullish(),
+  "selectedLanguages": zod.array(zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko'])),
+  "defaultLanguage": zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko']),
+  "status": zod.enum(['queued', 'building', 'ready', 'failed']),
+  "customerExpiresAt": zod.coerce.date(),
+  "profileExpiresAt": zod.coerce.date(),
+  "packageStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early']),
+  "applicationId": zod.string(),
+  "packageError": zod.string().nullish(),
+  "packageGeneratedAt": zod.coerce.date().nullish(),
+  "packageRemovedEarlyAt": zod.coerce.date().nullish()
+})
+
+
+/**
+ * @summary Download the prepared Play Store package ZIP
+ */
+export const downloadAdminPlayStorePackagePathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const DownloadAdminPlayStorePackageParams = zod.object({
+  "pin": zod.coerce.string().regex(downloadAdminPlayStorePackagePathPinRegExp)
+})
+
+export const DownloadAdminPlayStorePackageResponse = zod.unknown()
+
+
+/**
+ * @summary View the retained app logo as an administrator
+ */
+export const getAdminPlayStoreRequestLogoPathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const GetAdminPlayStoreRequestLogoParams = zod.object({
+  "pin": zod.coerce.string().regex(getAdminPlayStoreRequestLogoPathPinRegExp)
+})
+
+export const GetAdminPlayStoreRequestLogoResponse = zod.unknown()
+
+
+/**
+ * @summary Read a retained logo for a time-limited Play Store build
+ */
+export const getInternalPlayStoreBuildLogoPathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const GetInternalPlayStoreBuildLogoParams = zod.object({
+  "pin": zod.coerce.string().regex(getInternalPlayStoreBuildLogoPathPinRegExp)
+})
+
+export const GetInternalPlayStoreBuildLogoQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const GetInternalPlayStoreBuildLogoResponse = zod.unknown()
+
+
+/**
+ * @summary Verify and save an uploaded Play Store package ZIP
+ */
+export const completePlayStorePackageUploadPathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const CompletePlayStorePackageUploadParams = zod.object({
+  "pin": zod.coerce.string().regex(completePlayStorePackageUploadPathPinRegExp)
+})
+
+export const CompletePlayStorePackageUploadQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const CompletePlayStorePackageUploadResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
+ * @summary Record a failed Play Store package workflow
+ */
+export const failPlayStorePackageBuildPathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const FailPlayStorePackageBuildParams = zod.object({
+  "pin": zod.coerce.string().regex(failPlayStorePackageBuildPathPinRegExp)
+})
+
+export const FailPlayStorePackageBuildQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const failPlayStorePackageBuildBodyErrorMessageMax = 250;
+
+
+
+export const FailPlayStorePackageBuildBody = zod.object({
+  "errorMessage": zod.string().max(failPlayStorePackageBuildBodyErrorMessageMax).optional()
+})
+
+export const FailPlayStorePackageBuildResponse = zod.object({
+  "success": zod.boolean()
 })
 
 

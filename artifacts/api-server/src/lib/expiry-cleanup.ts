@@ -15,6 +15,7 @@ type ExpiredRequest = {
   logoObjectKey: string | null;
   apkObjectKey: string | null;
   buildUploadObjectKey: string | null;
+  playStorePackageObjectKey: string | null;
   githubRunId: string | null;
   githubArtifactId: string | null;
 };
@@ -24,9 +25,89 @@ type ExpiredUploadTicket = {
   objectKey: string;
 };
 
+async function retireExpiredCustomerAccess(
+  client: Awaited<ReturnType<typeof pool.connect>>,
+): Promise<void> {
+  const expiredCustomers = await client.query<{
+    id: number;
+    apkObjectKey: string | null;
+    buildUploadObjectKey: string | null;
+  }>(
+    `SELECT id,
+            apk_object_key AS "apkObjectKey",
+            build_upload_object_key AS "buildUploadObjectKey"
+       FROM web2app_app_requests
+      WHERE expires_at <= CURRENT_TIMESTAMP
+        AND COALESCE(
+              play_store_profile_expires_at,
+              created_at + INTERVAL '14 days'
+            ) > CURRENT_TIMESTAMP
+      ORDER BY expires_at
+      LIMIT $1`,
+    [REQUEST_BATCH_SIZE],
+  );
+
+  for (const request of expiredCustomers.rows) {
+    await client.query(
+      `DELETE FROM web2app_app_sessions WHERE app_request_id = $1`,
+      [request.id],
+    );
+    const keys = [request.apkObjectKey, request.buildUploadObjectKey].filter(
+      (key): key is string => Boolean(key),
+    );
+    for (const objectKey of keys) {
+      if (!isValidObjectKey(objectKey)) continue;
+      const liveReference = await client.query(
+        `SELECT 1
+           FROM web2app_app_requests
+          WHERE id <> $1
+            AND (
+              logo_object_key = $2 OR apk_object_key = $2
+              OR build_upload_object_key = $2
+              OR play_store_package_object_key = $2
+            )
+          LIMIT 1`,
+        [request.id, objectKey],
+      );
+      if (liveReference.rowCount) continue;
+      try {
+        await deleteStoredObject(objectKey);
+      } catch (error) {
+        logger.warn(
+          { err: error, appRequestId: request.id, objectKey },
+          "Could not remove an expired customer APK file; cleanup will retry",
+        );
+        continue;
+      }
+      if (objectKey === request.apkObjectKey) {
+        await client.query(
+          `UPDATE web2app_app_requests SET apk_object_key = NULL WHERE id = $1 AND apk_object_key = $2`,
+          [request.id, objectKey],
+        );
+      }
+      if (objectKey === request.buildUploadObjectKey) {
+        await client.query(
+          `UPDATE web2app_app_requests SET build_upload_object_key = NULL WHERE id = $1 AND build_upload_object_key = $2`,
+          [request.id, objectKey],
+        );
+      }
+      await client.query(
+        `UPDATE web2app_upload_tickets
+            SET expires_at = LEAST(expires_at, CURRENT_TIMESTAMP)
+          WHERE object_key = $1`,
+        [objectKey],
+      );
+    }
+    await client.query(
+      `UPDATE web2app_app_requests SET is_unlocked = FALSE WHERE id = $1`,
+      [request.id],
+    );
+  }
+}
+
 /**
- * Removes expired app records, their object-storage files, and GitHub Actions
- * artifact copies. A PostgreSQL advisory lock
+ * Ends customer access at the APK deadline, but retains the admin-only profile
+ * and package assets until their 14-day deadline. A PostgreSQL advisory lock
  * keeps multiple API replicas from running the same cleanup simultaneously.
  * Failed object deletions leave the related request in place for the next run.
  */
@@ -48,17 +129,25 @@ export async function cleanupExpiredRequests(): Promise<{
       return { deletedRequests: 0, deletedUploadTickets: 0, skipped: true };
     }
 
+    await retireExpiredCustomerAccess(client);
     const expiredRequests = await client.query<ExpiredRequest>(
       `SELECT id,
               pin,
               logo_object_key AS "logoObjectKey",
               apk_object_key AS "apkObjectKey",
               build_upload_object_key AS "buildUploadObjectKey",
+              play_store_package_object_key AS "playStorePackageObjectKey",
               github_run_id AS "githubRunId",
               github_artifact_id AS "githubArtifactId"
          FROM web2app_app_requests
-        WHERE expires_at <= CURRENT_TIMESTAMP
-        ORDER BY expires_at
+        WHERE COALESCE(
+                play_store_profile_expires_at,
+                created_at + INTERVAL '14 days'
+              ) <= CURRENT_TIMESTAMP
+        ORDER BY COALESCE(
+                   play_store_profile_expires_at,
+                   created_at + INTERVAL '14 days'
+                 )
         LIMIT $1`,
       [REQUEST_BATCH_SIZE],
     );
@@ -70,6 +159,7 @@ export async function cleanupExpiredRequests(): Promise<{
             row.logoObjectKey,
             row.apkObjectKey,
             row.buildUploadObjectKey,
+            row.playStorePackageObjectKey,
           ])
           .filter((key): key is string => Boolean(key)),
       ),
@@ -84,6 +174,8 @@ export async function cleanupExpiredRequests(): Promise<{
              SELECT apk_object_key AS object_key FROM web2app_app_requests
              UNION ALL
              SELECT build_upload_object_key AS object_key FROM web2app_app_requests
+              UNION ALL
+              SELECT play_store_package_object_key AS object_key FROM web2app_app_requests
            ) AS stored_objects
           WHERE object_key = ANY($1::text[])
             AND EXISTS (
@@ -94,6 +186,7 @@ export async function cleanupExpiredRequests(): Promise<{
                    live_request.logo_object_key = stored_objects.object_key
                    OR live_request.apk_object_key = stored_objects.object_key
                    OR live_request.build_upload_object_key = stored_objects.object_key
+                    OR live_request.play_store_package_object_key = stored_objects.object_key
                  )
             )`,
         [objectKeys],
@@ -148,7 +241,12 @@ export async function cleanupExpiredRequests(): Promise<{
       .filter(
         (row) =>
           !failedArtifactRequestIds.has(row.id) &&
-          [row.logoObjectKey, row.apkObjectKey, row.buildUploadObjectKey]
+          [
+            row.logoObjectKey,
+            row.apkObjectKey,
+            row.buildUploadObjectKey,
+            row.playStorePackageObjectKey,
+          ]
             .filter((key): key is string => Boolean(key))
             .every((key) => liveObjectKeys.has(key) || !failedObjectKeys.has(key)),
       )
@@ -160,11 +258,15 @@ export async function cleanupExpiredRequests(): Promise<{
       const deleted = await client.query<ExpiredRequest>(
         `DELETE FROM web2app_app_requests
           WHERE id = ANY($1::integer[])
-            AND expires_at <= CURRENT_TIMESTAMP
+             AND COALESCE(
+                   play_store_profile_expires_at,
+                   created_at + INTERVAL '14 days'
+                 ) <= CURRENT_TIMESTAMP
         RETURNING id,
                   logo_object_key AS "logoObjectKey",
                   apk_object_key AS "apkObjectKey",
-                  build_upload_object_key AS "buildUploadObjectKey"`,
+                  build_upload_object_key AS "buildUploadObjectKey",
+                  play_store_package_object_key AS "playStorePackageObjectKey"`,
         [deletableRequestIds],
       );
       deletedRequests = deleted.rowCount ?? 0;
@@ -176,6 +278,7 @@ export async function cleanupExpiredRequests(): Promise<{
               row.logoObjectKey,
               row.apkObjectKey,
               row.buildUploadObjectKey,
+              row.playStorePackageObjectKey,
             ])
             .filter((key): key is string => key !== null && !liveObjectKeys.has(key)),
         ),
@@ -211,6 +314,8 @@ export async function cleanupExpiredRequests(): Promise<{
              SELECT apk_object_key AS object_key FROM web2app_app_requests
              UNION ALL
              SELECT build_upload_object_key AS object_key FROM web2app_app_requests
+              UNION ALL
+              SELECT play_store_package_object_key AS object_key FROM web2app_app_requests
              UNION ALL
              SELECT qr_object_key AS object_key FROM web2app_payment_methods
            ) AS stored_objects

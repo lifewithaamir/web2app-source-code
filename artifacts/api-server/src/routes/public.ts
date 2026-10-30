@@ -49,6 +49,7 @@ import {
 const router: IRouter = Router();
 const LOGO_LIMIT = 5 * 1024 * 1024;
 const APK_LIMIT = 120 * 1024 * 1024;
+const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
 
 function feeFromEnv(key: string, fallback: number): number {
   const raw = process.env[key];
@@ -384,13 +385,18 @@ router.put("/uploads/local", async (req, res) => {
     return;
   }
   const isApk = ticket.purpose === "apk_build";
-  const maxBytes = isApk ? APK_LIMIT : LOGO_LIMIT;
+  const isPlayStorePackage = ticket.purpose === "play_store_package";
+  const maxBytes = isApk
+    ? APK_LIMIT
+    : isPlayStorePackage
+      ? PLAY_STORE_PACKAGE_LIMIT
+      : LOGO_LIMIT;
   const declaredLength = Number(req.headers["content-length"]);
   if (
     !Number.isSafeInteger(declaredLength) ||
     declaredLength <= 0 ||
     declaredLength > maxBytes ||
-    (!isApk && declaredLength !== ticket.sizeBytes)
+    (!isApk && !isPlayStorePackage && declaredLength !== ticket.sizeBytes)
   ) {
     res.status(413).json({ message: "The uploaded file is larger than allowed." });
     return;
@@ -418,7 +424,10 @@ router.put("/uploads/local", async (req, res) => {
     });
     return;
   }
-  if ((!isApk && sizeBytes !== ticket.sizeBytes) || (isApk && sizeBytes !== declaredLength)) {
+  if (
+    (!isApk && !isPlayStorePackage && sizeBytes !== ticket.sizeBytes) ||
+    ((isApk || isPlayStorePackage) && sizeBytes !== declaredLength)
+  ) {
     res.status(400).json({ message: "Uploaded file size does not match the request." });
     return;
   }
@@ -434,7 +443,12 @@ router.get("/files/:objectKey", async (req, res) => {
   const [logo] = await db
     .select({ objectKey: appRequestsTable.logoObjectKey })
     .from(appRequestsTable)
-    .where(eq(appRequestsTable.logoObjectKey, objectKey))
+    .where(
+      and(
+        eq(appRequestsTable.logoObjectKey, objectKey),
+        gt(appRequestsTable.expiresAt, new Date()),
+      ),
+    )
     .limit(1);
   const [qr] = await db
     .select({ objectKey: paymentMethodsTable.qrObjectKey })

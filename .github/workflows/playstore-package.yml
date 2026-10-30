@@ -1,0 +1,215 @@
+name: Prepare Google Play package
+
+on:
+  repository_dispatch:
+    types:
+      - web2app_playstore
+
+permissions:
+  contents: read
+
+jobs:
+  build-playstore-package:
+    name: Build signed Play Store bundle
+    runs-on: ubuntu-latest
+    env:
+      PLAYSTORE_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
+      PACKAGE_UPLOAD_URL: ${{ github.event.client_payload.callbacks.packageUploadUrl }}
+      BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
+      BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
+
+    steps:
+      - name: Mask private callback URLs
+        run: |
+          echo "::add-mask::$PACKAGE_UPLOAD_URL"
+          echo "::add-mask::$BUILD_COMPLETE_URL"
+          echo "::add-mask::$BUILD_FAILED_URL"
+
+      - name: Check out app source
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply saved app profile
+        env:
+          WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
+        run: node artifacts/mobile/scripts/apply-cloud-build-config.mjs
+
+      - name: Generate Android project
+        working-directory: artifacts/mobile
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Create a private app upload key
+        id: signing
+        working-directory: artifacts/mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="android/app/play-store-upload-key.p12"
+          KEY_ALIAS="webtoapp-upload"
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$STORE_PASSWORD"
+          keytool -genkeypair -noprompt \
+            -storetype PKCS12 \
+            -keystore "$KEYSTORE" \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$STORE_PASSWORD" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=WebToAppCloud App Upload,O=WebToAppCloud"
+          {
+            echo "store_password=$STORE_PASSWORD"
+            echo "key_alias=$KEY_ALIAS"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Configure Android release signing
+        working-directory: artifacts/mobile
+        env:
+          ANDROID_KEYSTORE_FILE: play-store-upload-key.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.store_password }}
+        run: node scripts/configure-android-ci.js
+
+      - name: Build signed Android App Bundle
+        working-directory: artifacts/mobile/android
+        env:
+          ANDROID_KEYSTORE_FILE: play-store-upload-key.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.store_password }}
+        run: ./gradlew bundleRelease --no-daemon
+
+      - name: Assemble Play Store package
+        id: package
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+        run: |
+          set -euo pipefail
+          CONFIG="$PLAYSTORE_CONFIG" node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const config = JSON.parse(process.env.CONFIG);
+          const output = path.resolve("generated-playstore-package");
+          fs.rmSync(output, { recursive: true, force: true });
+          fs.mkdirSync(path.join(output, "store-assets"), { recursive: true });
+          fs.mkdirSync(path.join(output, "signing"), { recursive: true });
+          fs.mkdirSync(path.join(output, "store-listing"), { recursive: true });
+
+          const icon = path.resolve("artifacts/mobile/assets/images/icon.png");
+          fs.copyFileSync(icon, path.join(output, "store-assets/app-icon-512.png"));
+          const listing = {
+            appName: config.appName,
+            applicationId: config.applicationId,
+            websiteUrl: config.websiteUrl,
+            logoRatio: config.logoRatio,
+            suggestedShortDescription: `Open ${config.appName} on Android.`,
+            suggestedFullDescription:
+              `Access ${config.appName} through a dedicated Android app. ` +
+              `The app displays the website at ${config.websiteUrl}; the website remains the source of its content.`,
+            theme: config.themeColor,
+            selectedLanguages: config.selectedLanguages,
+            defaultLanguage: config.defaultLanguage,
+          };
+          fs.writeFileSync(
+            path.join(output, "store-listing/app-metadata.json"),
+            `${JSON.stringify(listing, null, 2)}\n`,
+          );
+          NODE
+          AAB="$(find artifacts/mobile/android/app/build/outputs/bundle/release -name '*.aab' -print -quit)"
+          test -n "$AAB"
+          cp "$AAB" generated-playstore-package/app-release.aab
+          cp artifacts/mobile/android/app/play-store-upload-key.p12 \
+            generated-playstore-package/signing/upload-key.p12
+          cat > generated-playstore-package/signing/UPLOAD-KEY-CREDENTIALS.txt <<EOF
+          CONFIDENTIAL — keep this file and the matching upload-key.p12 private.
+
+          Key alias: $ANDROID_KEY_ALIAS
+          Keystore password: $ANDROID_KEYSTORE_PASSWORD
+          Key password: $ANDROID_KEYSTORE_PASSWORD
+
+          Google Play App Signing is recommended. Keep a secure backup of this upload key
+          and credentials so future app updates can be signed with the same key.
+          EOF
+          cat > generated-playstore-package/README-GOOGLE-PLAY.md <<'EOF'
+          # Google Play package
+
+          This ZIP contains a signed Android App Bundle (`app-release.aab`), the customer
+          app icon, suggested listing metadata, and its confidential upload key.
+
+          ## Before publishing
+
+          - Sign in to the app owner's Google Play Console and create the app using the
+            exact application ID in `store-listing/app-metadata.json`.
+          - Enable Play App Signing when prompted. Upload the AAB and follow the console's
+            signing instructions.
+          - Keep `signing/upload-key.p12` and `signing/UPLOAD-KEY-CREDENTIALS.txt` private.
+            They are required to sign future updates. Store a separate secure backup.
+          - Review the suggested app name and descriptions before using them.
+          - Add at least two current phone screenshots and a 1024 × 500 feature graphic;
+            these are not generated from the saved website form.
+          - Complete the Play Console privacy policy, app access, ads, target audience,
+            content rating, data safety, app category, and developer contact declarations.
+          - Check that the site's content and privacy disclosures meet Google Play policies.
+
+          The package is prepared for administrator review. It is not uploaded or published
+          automatically. The saved app profile and package are retained for up to 14 days
+          from the original request, subject to the configured storage-cap cleanup.
+          EOF
+          PACKAGE="webtoappcloud-playstore-${GITHUB_SHA}-${GITHUB_RUN_ID}.zip"
+          cd generated-playstore-package
+          zip -q -r "../$PACKAGE" .
+          cd ..
+          SIZE="$(stat -c%s "$PACKAGE")"
+          if [ "$SIZE" -gt 367001600 ]; then
+            echo "The package ZIP is larger than the 350 MiB upload limit ($SIZE bytes)." >&2
+            exit 1
+          fi
+          echo "path=$PACKAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Play Store package to private storage
+        run: |
+          curl --fail-with-body --show-error --retry 3 \
+            --request PUT \
+            --header 'Content-Type: application/zip' \
+            --upload-file "${{ steps.package.outputs.path }}" \
+            "$PACKAGE_UPLOAD_URL"
+
+      - name: Mark Play Store package ready
+        run: |
+          curl --fail-with-body --show-error --retry 3 \
+            --request POST \
+            --header 'Content-Type: application/json' \
+            --data '{}' \
+            "$BUILD_COMPLETE_URL"
+
+      - name: Mark Play Store package failed
+        if: failure()
+        run: |
+          curl --fail-with-body --show-error --retry 2 \
+            --request POST \
+            --header 'Content-Type: application/json' \
+            --data '{"errorMessage":"The Play Store package could not be completed. Review the private Actions run."}' \
+            "$BUILD_FAILED_URL"

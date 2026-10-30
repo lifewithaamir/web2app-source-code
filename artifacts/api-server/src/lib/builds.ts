@@ -18,6 +18,27 @@ export type BuildDispatchPayload = {
   };
 };
 
+export type PlayStoreDispatchPayload = {
+  pin: string;
+  buildRequestedAt: string;
+  playStore: {
+    appName: string;
+    websiteUrl: string;
+    themeColor: string;
+    logoRatio: string;
+    logoUrl: string | null;
+    selectedLanguages: string[];
+    defaultLanguage: string;
+    applicationId: string;
+  };
+  callbacks: {
+    packageUploadUrl: string;
+    logoUrl: string | null;
+    completeUrl: string;
+    failedUrl: string;
+  };
+};
+
 function configuredPublicBaseUrl(): string | undefined {
   const configuredUrl = process.env.PUBLIC_BASE_URL?.trim();
   if (configuredUrl) return configuredUrl;
@@ -54,7 +75,10 @@ export function publicUrlOrRelative(urlOrPath: string): string {
   return base ? publicUrl(urlOrPath) : urlOrPath;
 }
 
-export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void> {
+async function dispatchRepositoryEvent(
+  eventType: "web2app_build" | "web2app_playstore",
+  payload: BuildDispatchPayload | PlayStoreDispatchPayload,
+): Promise<void> {
   const payloadPropertyCount = Object.keys(payload).length;
   if (payloadPropertyCount > 10) {
     throw new Error(
@@ -85,7 +109,7 @@ export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        event_type: "web2app_build",
+        event_type: eventType,
         client_payload: payload,
       }),
       signal: AbortSignal.timeout(15_000),
@@ -101,4 +125,14 @@ export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void
       `GitHub Actions could not start a build (HTTP ${response.status}). Check repository dispatch permissions.`,
     );
   }
+}
+
+export async function dispatchBuild(payload: BuildDispatchPayload): Promise<void> {
+  await dispatchRepositoryEvent("web2app_build", payload);
+}
+
+export async function dispatchPlayStoreBuild(
+  payload: PlayStoreDispatchPayload,
+): Promise<void> {
+  await dispatchRepositoryEvent("web2app_playstore", payload);
 }

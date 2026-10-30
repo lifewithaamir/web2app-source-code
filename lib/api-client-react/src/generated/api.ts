@@ -28,6 +28,9 @@ import type {
   AdminAppUpdate,
   AdminDashboard,
   AdminLoginInput,
+  AdminPlayStorePackageInput,
+  AdminPlayStoreRequest,
+  AdminPlayStoreRequestPage,
   AdminSession,
   AdminSiteSettings,
   AdminSiteSettingsInput,
@@ -40,14 +43,19 @@ import type {
   BuildArtifactInput,
   CaptchaChallenge,
   CompleteBuildUploadParams,
+  CompletePlayStorePackageUploadParams,
   Contact,
   ContactClickInput,
   ContactInput,
   DownloadAvailability,
   FailBuildBody,
   FailBuildParams,
+  FailPlayStorePackageBuildBody,
+  FailPlayStorePackageBuildParams,
+  GetInternalPlayStoreBuildLogoParams,
   HealthStatus,
   ListAdminAppsParams,
+  ListAdminPlayStoreRequestsParams,
   ListAdminSystemLogsParams,
   PaymentMethod,
   PaymentMethodInput,
@@ -2183,6 +2191,566 @@ export function useListAdminApps<TData = Awaited<ReturnType<typeof listAdminApps
 
 
 
+
+export const getListAdminPlayStoreRequestsUrl = (params?: ListAdminPlayStoreRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/playstore-requests?${stringifiedParams}` : `/api/admin/playstore-requests`
+}
+
+/**
+ * @summary List app profiles retained for Play Store preparation
+ */
+export const listAdminPlayStoreRequests = async (params?: ListAdminPlayStoreRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStoreRequestPage> => {
+
+  return customFetch<AdminPlayStoreRequestPage>(getListAdminPlayStoreRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminPlayStoreRequestsQueryKey = (params?: ListAdminPlayStoreRequestsParams,) => {
+    return [
+    `/api/admin/playstore-requests`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminPlayStoreRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminPlayStoreRequests>>, TError = ErrorType<unknown>>(params?: ListAdminPlayStoreRequestsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminPlayStoreRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminPlayStoreRequestsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminPlayStoreRequests>>> = ({ signal }) => listAdminPlayStoreRequests(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminPlayStoreRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminPlayStoreRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminPlayStoreRequests>>>
+export type ListAdminPlayStoreRequestsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List app profiles retained for Play Store preparation
+ */
+
+export function useListAdminPlayStoreRequests<TData = Awaited<ReturnType<typeof listAdminPlayStoreRequests>>, TError = ErrorType<unknown>>(
+ params?: ListAdminPlayStoreRequestsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminPlayStoreRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminPlayStoreRequestsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGenerateAdminPlayStorePackageUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/generate`
+}
+
+/**
+ * @summary Start creating a signed Play Store package
+ */
+export const generateAdminPlayStorePackage = async (pin: string,
+    adminPlayStorePackageInput: AdminPlayStorePackageInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStoreRequest> => {
+
+  return customFetch<AdminPlayStoreRequest>(getGenerateAdminPlayStorePackageUrl(pin),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminPlayStorePackageInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateAdminPlayStorePackageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAdminPlayStorePackage>>, TError,{pin: string;data: BodyType<AdminPlayStorePackageInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateAdminPlayStorePackage>>, TError,{pin: string;data: BodyType<AdminPlayStorePackageInput>}, TContext> => {
+
+const mutationKey = ['generateAdminPlayStorePackage'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateAdminPlayStorePackage>>, {pin: string;data: BodyType<AdminPlayStorePackageInput>}> = (props) => {
+          const {pin,data} = props ?? {};
+
+          return  generateAdminPlayStorePackage(pin,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateAdminPlayStorePackageMutationResult = NonNullable<Awaited<ReturnType<typeof generateAdminPlayStorePackage>>>
+    export type GenerateAdminPlayStorePackageMutationBody = BodyType<AdminPlayStorePackageInput>
+    export type GenerateAdminPlayStorePackageMutationError = ErrorType<void>
+
+    /**
+ * @summary Start creating a signed Play Store package
+ */
+export const useGenerateAdminPlayStorePackage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAdminPlayStorePackage>>, TError,{pin: string;data: BodyType<AdminPlayStorePackageInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateAdminPlayStorePackage>>,
+        TError,
+        {pin: string;data: BodyType<AdminPlayStorePackageInput>},
+        TContext
+      > => {
+      return useMutation(getGenerateAdminPlayStorePackageMutationOptions(options));
+    }
+
+export const getDownloadAdminPlayStorePackageUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/download`
+}
+
+/**
+ * @summary Download the prepared Play Store package ZIP
+ */
+export const downloadAdminPlayStorePackage = async (pin: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadAdminPlayStorePackageUrl(pin),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadAdminPlayStorePackageQueryKey = (pin: string,) => {
+    return [
+    `/api/admin/playstore-requests/${pin}/download`
+    ] as const;
+    }
+
+
+export const getDownloadAdminPlayStorePackageQueryOptions = <TData = Awaited<ReturnType<typeof downloadAdminPlayStorePackage>>, TError = ErrorType<void>>(pin: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadAdminPlayStorePackage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadAdminPlayStorePackageQueryKey(pin);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadAdminPlayStorePackage>>> = ({ signal }) => downloadAdminPlayStorePackage(pin, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pin !== null && pin !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadAdminPlayStorePackage>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadAdminPlayStorePackageQueryResult = NonNullable<Awaited<ReturnType<typeof downloadAdminPlayStorePackage>>>
+export type DownloadAdminPlayStorePackageQueryError = ErrorType<void>
+
+
+/**
+ * @summary Download the prepared Play Store package ZIP
+ */
+
+export function useDownloadAdminPlayStorePackage<TData = Awaited<ReturnType<typeof downloadAdminPlayStorePackage>>, TError = ErrorType<void>>(
+ pin: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadAdminPlayStorePackage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadAdminPlayStorePackageQueryOptions(pin,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminPlayStoreRequestLogoUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/logo`
+}
+
+/**
+ * @summary View the retained app logo as an administrator
+ */
+export const getAdminPlayStoreRequestLogo = async (pin: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetAdminPlayStoreRequestLogoUrl(pin),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPlayStoreRequestLogoQueryKey = (pin: string,) => {
+    return [
+    `/api/admin/playstore-requests/${pin}/logo`
+    ] as const;
+    }
+
+
+export const getGetAdminPlayStoreRequestLogoQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPlayStoreRequestLogo>>, TError = ErrorType<void>>(pin: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminPlayStoreRequestLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPlayStoreRequestLogoQueryKey(pin);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPlayStoreRequestLogo>>> = ({ signal }) => getAdminPlayStoreRequestLogo(pin, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pin !== null && pin !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPlayStoreRequestLogo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminPlayStoreRequestLogoQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPlayStoreRequestLogo>>>
+export type GetAdminPlayStoreRequestLogoQueryError = ErrorType<void>
+
+
+/**
+ * @summary View the retained app logo as an administrator
+ */
+
+export function useGetAdminPlayStoreRequestLogo<TData = Awaited<ReturnType<typeof getAdminPlayStoreRequestLogo>>, TError = ErrorType<void>>(
+ pin: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminPlayStoreRequestLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminPlayStoreRequestLogoQueryOptions(pin,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetInternalPlayStoreBuildLogoUrl = (pin: string,
+    params: GetInternalPlayStoreBuildLogoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/internal/playstore-requests/${pin}/logo?${stringifiedParams}` : `/api/internal/playstore-requests/${pin}/logo`
+}
+
+/**
+ * @summary Read a retained logo for a time-limited Play Store build
+ */
+export const getInternalPlayStoreBuildLogo = async (pin: string,
+    params: GetInternalPlayStoreBuildLogoParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetInternalPlayStoreBuildLogoUrl(pin,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetInternalPlayStoreBuildLogoQueryKey = (pin: string,
+    params?: GetInternalPlayStoreBuildLogoParams,) => {
+    return [
+    `/api/internal/playstore-requests/${pin}/logo`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInternalPlayStoreBuildLogoQueryOptions = <TData = Awaited<ReturnType<typeof getInternalPlayStoreBuildLogo>>, TError = ErrorType<void>>(pin: string,
+    params: GetInternalPlayStoreBuildLogoParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getInternalPlayStoreBuildLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInternalPlayStoreBuildLogoQueryKey(pin,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInternalPlayStoreBuildLogo>>> = ({ signal }) => getInternalPlayStoreBuildLogo(pin,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pin !== null && pin !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInternalPlayStoreBuildLogo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetInternalPlayStoreBuildLogoQueryResult = NonNullable<Awaited<ReturnType<typeof getInternalPlayStoreBuildLogo>>>
+export type GetInternalPlayStoreBuildLogoQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read a retained logo for a time-limited Play Store build
+ */
+
+export function useGetInternalPlayStoreBuildLogo<TData = Awaited<ReturnType<typeof getInternalPlayStoreBuildLogo>>, TError = ErrorType<void>>(
+ pin: string,
+    params: GetInternalPlayStoreBuildLogoParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getInternalPlayStoreBuildLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetInternalPlayStoreBuildLogoQueryOptions(pin,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCompletePlayStorePackageUploadUrl = (pin: string,
+    params: CompletePlayStorePackageUploadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/internal/playstore-requests/${pin}/complete?${stringifiedParams}` : `/api/internal/playstore-requests/${pin}/complete`
+}
+
+/**
+ * @summary Verify and save an uploaded Play Store package ZIP
+ */
+export const completePlayStorePackageUpload = async (pin: string,
+    params: CompletePlayStorePackageUploadParams, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getCompletePlayStorePackageUploadUrl(pin,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompletePlayStorePackageUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completePlayStorePackageUpload>>, TError,{pin: string;params: CompletePlayStorePackageUploadParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completePlayStorePackageUpload>>, TError,{pin: string;params: CompletePlayStorePackageUploadParams}, TContext> => {
+
+const mutationKey = ['completePlayStorePackageUpload'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completePlayStorePackageUpload>>, {pin: string;params: CompletePlayStorePackageUploadParams}> = (props) => {
+          const {pin,params} = props ?? {};
+
+          return  completePlayStorePackageUpload(pin,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompletePlayStorePackageUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completePlayStorePackageUpload>>>
+
+    export type CompletePlayStorePackageUploadMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify and save an uploaded Play Store package ZIP
+ */
+export const useCompletePlayStorePackageUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completePlayStorePackageUpload>>, TError,{pin: string;params: CompletePlayStorePackageUploadParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof completePlayStorePackageUpload>>,
+        TError,
+        {pin: string;params: CompletePlayStorePackageUploadParams},
+        TContext
+      > => {
+      return useMutation(getCompletePlayStorePackageUploadMutationOptions(options));
+    }
+
+export const getFailPlayStorePackageBuildUrl = (pin: string,
+    params: FailPlayStorePackageBuildParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/internal/playstore-requests/${pin}/failed?${stringifiedParams}` : `/api/internal/playstore-requests/${pin}/failed`
+}
+
+/**
+ * @summary Record a failed Play Store package workflow
+ */
+export const failPlayStorePackageBuild = async (pin: string,
+    params: FailPlayStorePackageBuildParams,
+    failPlayStorePackageBuildBody?: FailPlayStorePackageBuildBody, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getFailPlayStorePackageBuildUrl(pin,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(failPlayStorePackageBuildBody)
+  }
+);}
+
+
+
+
+
+export const getFailPlayStorePackageBuildMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof failPlayStorePackageBuild>>, TError,{pin: string;params: FailPlayStorePackageBuildParams;data?: BodyType<FailPlayStorePackageBuildBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof failPlayStorePackageBuild>>, TError,{pin: string;params: FailPlayStorePackageBuildParams;data?: BodyType<FailPlayStorePackageBuildBody>}, TContext> => {
+
+const mutationKey = ['failPlayStorePackageBuild'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof failPlayStorePackageBuild>>, {pin: string;params: FailPlayStorePackageBuildParams;data?: BodyType<FailPlayStorePackageBuildBody>}> = (props) => {
+          const {pin,params,data} = props ?? {};
+
+          return  failPlayStorePackageBuild(pin,params,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FailPlayStorePackageBuildMutationResult = NonNullable<Awaited<ReturnType<typeof failPlayStorePackageBuild>>>
+    export type FailPlayStorePackageBuildMutationBody = BodyType<FailPlayStorePackageBuildBody> | undefined
+    export type FailPlayStorePackageBuildMutationError = ErrorType<void>
+
+    /**
+ * @summary Record a failed Play Store package workflow
+ */
+export const useFailPlayStorePackageBuild = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof failPlayStorePackageBuild>>, TError,{pin: string;params: FailPlayStorePackageBuildParams;data?: BodyType<FailPlayStorePackageBuildBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof failPlayStorePackageBuild>>,
+        TError,
+        {pin: string;params: FailPlayStorePackageBuildParams;data?: BodyType<FailPlayStorePackageBuildBody>},
+        TContext
+      > => {
+      return useMutation(getFailPlayStorePackageBuildMutationOptions(options));
+    }
 
 export const getListAdminSystemLogsUrl = (params?: ListAdminSystemLogsParams,) => {
   const normalizedParams = new URLSearchParams();

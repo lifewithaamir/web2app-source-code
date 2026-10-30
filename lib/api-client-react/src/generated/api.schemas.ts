@@ -228,6 +228,16 @@ export interface UploadResponse {
   publicUrl: string;
 }
 
+export type AppRequestInputLogoRatio = typeof AppRequestInputLogoRatio[keyof typeof AppRequestInputLogoRatio];
+
+
+export const AppRequestInputLogoRatio = {
+  '1:1': '1:1',
+  '4:3': '4:3',
+  '16:9': '16:9',
+  '9:16': '9:16',
+} as const;
+
 export interface AppRequestInput {
   /**
      * @minLength 2
@@ -242,6 +252,7 @@ export interface AppRequestInput {
      * @nullable
      */
   logoObjectKey?: string | null;
+  logoRatio?: AppRequestInputLogoRatio;
   /** @minItems 1 */
   selectedLanguages: LanguageCode[];
   defaultLanguage: LanguageCode;
@@ -364,6 +375,67 @@ export interface AdminAppPage {
   page: number;
   pageSize: number;
   total: number;
+}
+
+export type AdminPlayStorePackageStatus = typeof AdminPlayStorePackageStatus[keyof typeof AdminPlayStorePackageStatus];
+
+
+export const AdminPlayStorePackageStatus = {
+  available: 'available',
+  building: 'building',
+  ready: 'ready',
+  failed: 'failed',
+  removed_early: 'removed_early',
+} as const;
+
+export type AdminPlayStoreRequestLogoRatio = typeof AdminPlayStoreRequestLogoRatio[keyof typeof AdminPlayStoreRequestLogoRatio];
+
+
+export const AdminPlayStoreRequestLogoRatio = {
+  '1:1': '1:1',
+  '4:3': '4:3',
+  '16:9': '16:9',
+  '9:16': '9:16',
+} as const;
+
+export interface AdminPlayStoreRequest {
+  /** @pattern ^[0-9]{6}$ */
+  pin: string;
+  appName: string;
+  websiteUrl: string;
+  themeColor: string;
+  logoRatio: AdminPlayStoreRequestLogoRatio;
+  /** @nullable */
+  logoUrl?: string | null;
+  selectedLanguages: LanguageCode[];
+  defaultLanguage: LanguageCode;
+  status: BuildStatus;
+  customerExpiresAt: string;
+  profileExpiresAt: string;
+  packageStatus: AdminPlayStorePackageStatus;
+  applicationId: string;
+  /** @nullable */
+  packageError?: string | null;
+  /** @nullable */
+  packageGeneratedAt?: string | null;
+  /** @nullable */
+  packageRemovedEarlyAt?: string | null;
+}
+
+export interface AdminPlayStoreRequestPage {
+  items: AdminPlayStoreRequest[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface AdminPlayStorePackageInput {
+  /**
+     * @minLength 3
+     * @maxLength 255
+     * @pattern ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$
+     */
+  applicationId: string;
 }
 
 export type AdminSystemLogLevel = typeof AdminSystemLogLevel[keyof typeof AdminSystemLogLevel];
@@ -496,6 +568,35 @@ page?: number;
  * @maximum 100
  */
 pageSize?: number;
+};
+
+export type ListAdminPlayStoreRequestsParams = {
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+pageSize?: number;
+};
+
+export type GetInternalPlayStoreBuildLogoParams = {
+token: string;
+};
+
+export type CompletePlayStorePackageUploadParams = {
+token: string;
+};
+
+export type FailPlayStorePackageBuildParams = {
+token: string;
+};
+
+export type FailPlayStorePackageBuildBody = {
+  /** @maxLength 250 */
+  errorMessage?: string;
 };
 
 export type ListAdminSystemLogsParams = {

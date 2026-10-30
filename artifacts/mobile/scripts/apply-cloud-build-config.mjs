@@ -24,6 +24,10 @@ export async function applyCloudBuildConfig({
     throw new Error("The website URL must use HTTP or HTTPS.");
   }
   const themeColor = String(payload.themeColor ?? "");
+  const applicationId =
+    payload.applicationId === undefined || payload.applicationId === null
+      ? null
+      : String(payload.applicationId).trim();
   const defaultLanguage = String(payload.defaultLanguage ?? contract.defaultLanguage);
   const selectedLanguages = Array.isArray(payload.selectedLanguages)
     ? payload.selectedLanguages
@@ -32,6 +36,12 @@ export async function applyCloudBuildConfig({
 
   if (!appName || appName.length > 60) {
     throw new Error("The app name must contain 1 to 60 characters.");
+  }
+  if (
+    applicationId &&
+    !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/.test(applicationId)
+  ) {
+    throw new Error("The Android application ID is invalid.");
   }
   if (!["https:", "http:"].includes(websiteUrl.protocol)) {
     throw new Error("The website URL must use HTTP or HTTPS.");
@@ -70,6 +80,7 @@ export async function applyCloudBuildConfig({
     languageDirection: selectedLanguage.dir,
     selectedLanguages,
     primaryColor: selectedTheme.colors.accent,
+    logoRatio: String(payload.logoRatio ?? "1:1"),
     themeSettings: {
       defaultTheme: selectedTheme.id,
       splashTagline: currentTaglineMatch?.[1] ?? "Build, convert, launch",
@@ -86,6 +97,7 @@ export async function applyCloudBuildConfig({
   appJson.expo.android = {
     ...(appJson.expo.android ?? {}),
     supportsRTL: true,
+    ...(applicationId ? { package: applicationId } : {}),
   };
 
   if (payload.logoUrl) {

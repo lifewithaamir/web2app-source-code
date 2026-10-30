@@ -14,18 +14,24 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-export type UploadPurpose = "app_logo" | "payment_qr" | "apk_build";
+export type UploadPurpose =
+  | "app_logo"
+  | "payment_qr"
+  | "apk_build"
+  | "play_store_package";
 export type UploadMime =
   | "image/png"
   | "image/jpeg"
   | "image/webp"
-  | "application/vnd.android.package-archive";
+  | "application/vnd.android.package-archive"
+  | "application/zip";
 
 const mimeExtensions: Record<UploadMime, string> = {
   "image/png": ".png",
   "image/jpeg": ".jpg",
   "image/webp": ".webp",
   "application/vnd.android.package-archive": ".apk",
+  "application/zip": ".zip",
 };
 
 function storageDriver(): "local" | "s3" {
@@ -123,7 +129,7 @@ function localPath(objectKey: string): string {
 }
 
 export function isValidObjectKey(objectKey: string): boolean {
-  return /^[a-f0-9-]{36}\.(png|jpg|webp|apk)$/.test(objectKey);
+  return /^[a-f0-9-]{36}\.(png|jpg|webp|apk|zip)$/.test(objectKey);
 }
 
 export function createObjectKey(contentType: UploadMime): string {
@@ -151,7 +157,8 @@ export async function createUploadUrl(args: {
     }),
     {
       expiresIn:
-        args.contentType === "application/vnd.android.package-archive"
+      args.contentType === "application/vnd.android.package-archive" ||
+      args.contentType === "application/zip"
           ? 2 * 60 * 60
           : 5 * 60,
     },
@@ -168,7 +175,7 @@ export async function writeLocalUpload(
   }
   await mkdir(localStorageRoot(), { recursive: true });
   await writeFile(localPath(objectKey), bytes, { flag: "wx" });
-  if (!matchesFileSignature(contentType, bytes)) {
+    if (!matchesFileSignature(contentType, bytes)) {
     await unlink(localPath(objectKey));
     throw new Error("The uploaded file content does not match its declared type.");
   }
@@ -433,7 +440,15 @@ export async function readStoredObject(objectKey: string): Promise<{
     const info = await stat(file);
     const ext = path.extname(file);
     const contentType =
-      ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+      ext === ".png"
+        ? "image/png"
+        : ext === ".webp"
+          ? "image/webp"
+          : ext === ".zip"
+            ? "application/zip"
+            : ext === ".apk"
+              ? "application/vnd.android.package-archive"
+              : "image/jpeg";
     return {
       body: createReadStream(file),
       contentType,
@@ -471,7 +486,10 @@ export function isSupportedMime(contentType: string): contentType is UploadMime 
 }
 
 export function matchesFileSignature(contentType: UploadMime, bytes: Buffer): boolean {
-  if (contentType === "application/vnd.android.package-archive") {
+  if (
+    contentType === "application/vnd.android.package-archive" ||
+    contentType === "application/zip"
+  ) {
     return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
   }
   if (contentType === "image/png") {

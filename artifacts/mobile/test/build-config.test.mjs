@@ -40,7 +40,11 @@ for (const theme of contract.themes) {
 
     const { mobileConfig } = await applyCloudBuildConfig({
       projectRoot,
-      payload: { ...basePayload, themeColor: theme.buildColor },
+      payload: {
+        ...basePayload,
+        themeColor: theme.buildColor,
+        applicationId: "com.webtoappcloud.apps.app123456",
+      },
     });
 
     assert.equal(mobileConfig.themeSettings.defaultTheme, theme.id);
@@ -54,6 +58,7 @@ for (const theme of contract.themes) {
     assert.equal(appJson.expo.splash.image, "./assets/images/icon.png");
     assert.equal(appJson.expo.splash.resizeMode, "contain");
     assert.equal(appJson.expo.android.supportsRTL, true);
+    assert.equal(appJson.expo.android.package, "com.webtoappcloud.apps.app123456");
   });
 }
 

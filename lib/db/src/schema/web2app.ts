@@ -21,6 +21,7 @@ export const appRequestsTable = pgTable(
     websiteUrl: text("website_url").notNull(),
     themeColor: varchar("theme_color", { length: 7 }).notNull(),
     logoObjectKey: text("logo_object_key"),
+    logoRatio: varchar("logo_ratio", { length: 5 }).notNull().default("1:1"),
     selectedLanguages: jsonb("selected_languages").$type<string[]>().notNull(),
     defaultLanguage: varchar("default_language", { length: 5 }).notNull(),
     status: varchar("status", { length: 16 }).notNull().default("queued"),
@@ -35,11 +36,29 @@ export const appRequestsTable = pgTable(
     buildError: text("build_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    playStoreProfileExpiresAt: timestamp("play_store_profile_expires_at", {
+      withTimezone: true,
+    }),
+    playStoreStatus: varchar("play_store_status", { length: 24 })
+      .notNull()
+      .default("available"),
+    playStoreApplicationId: varchar("play_store_application_id", { length: 255 }),
+    playStorePackageObjectKey: text("play_store_package_object_key"),
+    playStorePackageError: text("play_store_package_error"),
+    playStorePackageGeneratedAt: timestamp("play_store_package_generated_at", {
+      withTimezone: true,
+    }),
+    playStorePackageRemovedEarlyAt: timestamp("play_store_package_removed_early_at", {
+      withTimezone: true,
+    }),
+    playStoreBuildTokenHash: varchar("play_store_build_token_hash", { length: 64 }),
   },
   (table) => [
     uniqueIndex("web2app_app_requests_pin_uidx").on(table.pin),
     index("web2app_app_requests_status_created_idx").on(table.status, table.createdAt),
     index("web2app_app_requests_expiry_idx").on(table.expiresAt),
+    index("web2app_app_requests_play_store_expiry_idx").on(table.playStoreProfileExpiresAt),
+    index("web2app_app_requests_play_store_status_idx").on(table.playStoreStatus, table.createdAt),
   ],
 );
 
