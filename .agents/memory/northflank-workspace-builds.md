@@ -16,3 +16,9 @@ Northflank's Node buildpack also needs a root-level start process declaration; a
 **Why:** The service built successfully but its container repeatedly exited because the buildpack found no default process command.
 
 **How to apply:** Confirm the root package exposes a start command, the service routes to the app's listening port (default 8080), and the HTTP health check uses `/api/healthz` before treating a build as live.
+
+If Northflank marks a build crashed while its Logs tab reports a logs-backend connection failure, treat the failure reason as unknown; Events may only show scheduling and builder startup. Verify the exact commit with a production build and isolated health check before changing application code.
+
+**Why:** A recent build was marked crashed, but Northflank could not retrieve its logs; local build, focused tests, and an isolated startup check passed, so the remote cause was not established.
+
+**How to apply:** Record what Events actually shows, avoid presenting an old runtime error as the new cause, and wait for current process output or a termination event before attributing the crash.
