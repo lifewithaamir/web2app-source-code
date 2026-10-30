@@ -36,6 +36,7 @@ import type {
   AppRequestCreated,
   AppRequestInput,
   AppStatus,
+  BuildArtifactInput,
   CaptchaChallenge,
   CompleteBuildUploadParams,
   Contact,
@@ -628,14 +629,15 @@ export const getCompleteBuildUploadUrl = (pin: string,
  * @summary Verify an uploaded APK and mark the build ready
  */
 export const completeBuildUpload = async (pin: string,
-    params: CompleteBuildUploadParams, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+    params: CompleteBuildUploadParams,
+    buildArtifactInput?: BuildArtifactInput, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
 
   return customFetch<SuccessResponse>(getCompleteBuildUploadUrl(pin,params),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(buildArtifactInput)
   }
 );}
 
@@ -644,8 +646,8 @@ export const completeBuildUpload = async (pin: string,
 
 
 export const getCompleteBuildUploadMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeBuildUpload>>, TError,{pin: string;params: CompleteBuildUploadParams}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof completeBuildUpload>>, TError,{pin: string;params: CompleteBuildUploadParams}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeBuildUpload>>, TError,{pin: string;params: CompleteBuildUploadParams;data?: BodyType<BuildArtifactInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeBuildUpload>>, TError,{pin: string;params: CompleteBuildUploadParams;data?: BodyType<BuildArtifactInput>}, TContext> => {
 
 const mutationKey = ['completeBuildUpload'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -657,10 +659,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeBuildUpload>>, {pin: string;params: CompleteBuildUploadParams}> = (props) => {
-          const {pin,params} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeBuildUpload>>, {pin: string;params: CompleteBuildUploadParams;data?: BodyType<BuildArtifactInput>}> = (props) => {
+          const {pin,params,data} = props ?? {};
 
-          return  completeBuildUpload(pin,params,requestOptions)
+          return  completeBuildUpload(pin,params,data,requestOptions)
         }
 
 
@@ -671,18 +673,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CompleteBuildUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeBuildUpload>>>
-
+    export type CompleteBuildUploadMutationBody = BodyType<BuildArtifactInput> | undefined
     export type CompleteBuildUploadMutationError = ErrorType<void>
 
     /**
  * @summary Verify an uploaded APK and mark the build ready
  */
 export const useCompleteBuildUpload = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeBuildUpload>>, TError,{pin: string;params: CompleteBuildUploadParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeBuildUpload>>, TError,{pin: string;params: CompleteBuildUploadParams;data?: BodyType<BuildArtifactInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof completeBuildUpload>>,
         TError,
-        {pin: string;params: CompleteBuildUploadParams},
+        {pin: string;params: CompleteBuildUploadParams;data?: BodyType<BuildArtifactInput>},
         TContext
       > => {
       return useMutation(getCompleteBuildUploadMutationOptions(options));

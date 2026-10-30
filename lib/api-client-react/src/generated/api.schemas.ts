@@ -13,6 +13,13 @@ export interface SuccessResponse {
   success: boolean;
 }
 
+export interface BuildArtifactInput {
+  /** @pattern ^[0-9]+$ */
+  artifactId?: string;
+  /** @pattern ^[0-9]+$ */
+  runId?: string;
+}
+
 export type BuildStatus = typeof BuildStatus[keyof typeof BuildStatus];
 
 

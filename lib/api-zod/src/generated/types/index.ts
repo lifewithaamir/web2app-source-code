@@ -26,6 +26,7 @@ export * from './appAccessInput';
 export * from './appRequestCreated';
 export * from './appRequestInput';
 export * from './appStatus';
+export * from './buildArtifactInput';
 export * from './buildStatus';
 export * from './captchaChallenge';
 export * from './completeBuildUploadParams';

@@ -143,6 +143,15 @@ export const CompleteBuildUploadQueryParams = zod.object({
   "token": zod.coerce.string()
 })
 
+export const completeBuildUploadBodyArtifactIdRegExp = new RegExp('^[0-9]+$');
+export const completeBuildUploadBodyRunIdRegExp = new RegExp('^[0-9]+$');
+
+
+export const CompleteBuildUploadBody = zod.object({
+  "artifactId": zod.string().regex(completeBuildUploadBodyArtifactIdRegExp).optional(),
+  "runId": zod.string().regex(completeBuildUploadBodyRunIdRegExp).optional()
+})
+
 export const CompleteBuildUploadResponse = zod.object({
   "success": zod.boolean()
 })

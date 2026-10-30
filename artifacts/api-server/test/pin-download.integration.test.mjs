@@ -382,12 +382,25 @@ async function runStorageHappyPath(driver) {
   }
   assert.equal(uploadResponse.status, 200, `${driver} APK upload should succeed`);
 
+  const artifactMetadata = {
+    artifactId: String(7_000_000 + pins.length),
+    runId: String(8_000_000 + pins.length),
+  };
   const completed = await requestJson(callbackPath(created.payload.callbacks.completeUrl), {
     method: "POST",
+    body: artifactMetadata,
     ip,
   });
   assert.equal(completed.response.status, 200);
   assert.deepEqual(completed.data, { success: true });
+  const savedArtifact = await pool.query(
+    `SELECT github_artifact_id, github_run_id
+       FROM web2app_app_requests
+      WHERE pin = $1`,
+    [created.pin],
+  );
+  assert.equal(savedArtifact.rows[0].github_artifact_id, artifactMetadata.artifactId);
+  assert.equal(savedArtifact.rows[0].github_run_id, artifactMetadata.runId);
 
   const pinAccess = await accessPin(ip, created.pin);
   assert.equal(pinAccess.response.status, 200);
@@ -507,7 +520,9 @@ async function runExpiredRequestPath() {
   objectKeys.add(logoObjectKey);
   await pool.query(
     `UPDATE web2app_app_requests
-        SET expires_at = NOW() - INTERVAL '1 second', logo_object_key = $2
+        SET expires_at = NOW() - INTERVAL '1 second',
+            logo_object_key = $2,
+            github_artifact_id = NULL
       WHERE pin = $1`,
     [created.pin, logoObjectKey],
   );
@@ -546,6 +561,12 @@ async function runExpiredRequestPath() {
   assert.equal(remainingTicket.rowCount, 0, "related upload tickets should be removed with the app");
   assert.equal(s3Objects.has(logoObjectKey), false, "expired logo files should be removed from storage");
   assert.equal(s3Objects.has(created.apkObjectKey), false, "expired APK files should be removed from storage");
+  assert.ok(
+    globalThis.__deletedGithubArtifacts?.some((artifact) =>
+      artifact.url.endsWith("/actions/artifacts/7654321"),
+    ),
+    "legacy expired build artifacts should be found by PIN and deleted",
+  );
 
   await pool.query(
     `INSERT INTO web2app_app_requests
@@ -887,6 +908,11 @@ test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK
   );
   assert.match(workflow, /client_payload\.callbacks\.completeUrl/);
   assert.match(workflow, /client_payload\.callbacks\.failedUrl/);
+  assert.match(
+    workflow,
+    /name: Upload APK[\s\S]*?if: github\.event_name == 'workflow_dispatch'/,
+  );
+  assert.match(workflow, /retention-days: 4/);
   assert.match(workflow, /name: Upload APK to the app request[\s\S]*?--upload-file "\$APK"[\s\S]*?"\$APK_UPLOAD_URL"/);
   assert.match(workflow, /name: Mark app request ready[\s\S]*?BUILD_COMPLETE_URL/);
   assert.match(workflow, /name: Mark app request failed[\s\S]*?BUILD_FAILED_URL/);
@@ -901,6 +927,8 @@ test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK
     entryPoints: [
       new URL("../src/app.ts", import.meta.url).pathname,
       new URL("../src/lib/expiry-cleanup.ts", import.meta.url).pathname,
+      new URL("../src/lib/github-artifacts.ts", import.meta.url).pathname,
+      new URL("../src/lib/storage.ts", import.meta.url).pathname,
     ],
     outdir: new URL("../dist", import.meta.url).pathname,
     entryNames: "[name]",
@@ -931,9 +959,28 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
 
   originalFetch = globalThis.fetch;
   globalThis.__capturedDispatches = [];
+  globalThis.__deletedGithubArtifacts = [];
   globalThis.fetch = async (input, init) => {
     const url = typeof input === "string" || input instanceof URL ? String(input) : input.url;
     if (url.startsWith("https://api.github.com/repos/")) {
+      const method = init?.method ?? "GET";
+      if (/\/actions\/artifacts\/\d+$/.test(url) && method === "DELETE") {
+        globalThis.__deletedGithubArtifacts.push({ url, method });
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/actions/artifacts?") && method === "GET") {
+        const artifactName = new URL(url).searchParams.get("name");
+        return new Response(
+          JSON.stringify({
+            total_count: 1,
+            artifacts: [{ id: 7_654_321, name: artifactName }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (method !== "POST" || !url.endsWith("/dispatches")) {
+        return new Response(null, { status: 404 });
+      }
       globalThis.__capturedDispatches.push(JSON.parse(init.body));
       return new Response(null, { status: 204 });
     }

@@ -13,3 +13,4 @@
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
 - [Northflank workspace builds](northflank-workspace-builds.md) — scope production builds to web/API and resolve React peer-type splits locally; don't downgrade shared types.
 - [Database portability](database-portability.md) — use DATABASE_URL across hosts, safely prepare external schemas, and keep Replit-managed database changes on its publish flow.
+- [APK object storage](apk-object-storage.md) — keep APK binaries out of the database; prefer durable object storage and migrate active files before cutover.

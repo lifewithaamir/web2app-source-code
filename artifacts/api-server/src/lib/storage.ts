@@ -48,16 +48,20 @@ function getS3Settings() {
   const bucket = process.env.S3_BUCKET;
   const accessKeyId = process.env.S3_ACCESS_KEY_ID;
   const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+  const endpoint = process.env.S3_ENDPOINT || undefined;
   if (!bucket || !accessKeyId || !secretAccessKey) {
     throw new Error(
       "S3 storage is selected but S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are not configured.",
     );
   }
+  const isCloudflareR2 = endpoint
+    ? new URL(endpoint).hostname.endsWith(".r2.cloudflarestorage.com")
+    : false;
   return {
     bucket,
     client: new S3Client({
-      region: process.env.S3_REGION ?? "us-east-1",
-      endpoint: process.env.S3_ENDPOINT || undefined,
+      region: isCloudflareR2 ? "auto" : process.env.S3_REGION ?? "us-east-1",
+      endpoint,
       forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
       credentials: { accessKeyId, secretAccessKey },
     }),

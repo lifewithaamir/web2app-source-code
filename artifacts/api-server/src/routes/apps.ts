@@ -4,6 +4,7 @@ import { Router, type IRouter } from "express";
 import {
   AccessAppStatusBody,
   AccessAppStatusResponse,
+  CompleteBuildUploadBody,
   CreateAppRequestBody,
   CreateAppRequestResponse,
   GetCurrentAppStatusResponse,
@@ -523,6 +524,7 @@ router.post("/internal/builds/:pin/complete", async (req, res) => {
     res.status(401).json({ message: "Build callback token is invalid or expired." });
     return;
   }
+  const artifactMetadata = CompleteBuildUploadBody.parse(req.body ?? {});
   const actualSize = await getStoredObjectSize(build.ticket.objectKey);
   if (
     !actualSize ||
@@ -545,6 +547,9 @@ router.post("/internal/builds/:pin/complete", async (req, res) => {
         apkObjectKey: build.ticket.objectKey,
         buildUploadObjectKey: null,
         buildError: null,
+        githubRunId: artifactMetadata.runId ?? build.app.githubRunId,
+        githubArtifactId:
+          artifactMetadata.artifactId ?? build.app.githubArtifactId,
       })
       .where(eq(appRequestsTable.id, build.app.id));
   });

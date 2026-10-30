@@ -1,5 +1,6 @@
 import { pool } from "@workspace/db";
 import { deleteStoredObject, isValidObjectKey } from "./storage";
+import { deleteBuildArtifact } from "./github-artifacts";
 import { logger } from "./logger";
 
 const CLEANUP_LOCK_NAMESPACE = 73_000;
@@ -10,9 +11,12 @@ const CLEANUP_INTERVAL_MS = 5 * 60 * 1_000;
 
 type ExpiredRequest = {
   id: number;
+  pin: string;
   logoObjectKey: string | null;
   apkObjectKey: string | null;
   buildUploadObjectKey: string | null;
+  githubRunId: string | null;
+  githubArtifactId: string | null;
 };
 
 type ExpiredUploadTicket = {
@@ -21,7 +25,8 @@ type ExpiredUploadTicket = {
 };
 
 /**
- * Removes expired app records and their files. A PostgreSQL advisory lock
+ * Removes expired app records, their object-storage files, and GitHub Actions
+ * artifact copies. A PostgreSQL advisory lock
  * keeps multiple API replicas from running the same cleanup simultaneously.
  * Failed object deletions leave the related request in place for the next run.
  */
@@ -45,9 +50,12 @@ export async function cleanupExpiredRequests(): Promise<{
 
     const expiredRequests = await client.query<ExpiredRequest>(
       `SELECT id,
+              pin,
               logo_object_key AS "logoObjectKey",
               apk_object_key AS "apkObjectKey",
-              build_upload_object_key AS "buildUploadObjectKey"
+              build_upload_object_key AS "buildUploadObjectKey",
+              github_run_id AS "githubRunId",
+              github_artifact_id AS "githubArtifactId"
          FROM web2app_app_requests
         WHERE expires_at <= CURRENT_TIMESTAMP
         ORDER BY expires_at
@@ -117,11 +125,32 @@ export async function cleanupExpiredRequests(): Promise<{
       }
     }
 
+    const failedArtifactRequestIds = new Set<number>();
+    for (const request of expiredRequests.rows) {
+      // New customer builds use R2 as the source of truth and no longer create
+      // duplicate customer APK artifacts in GitHub Actions.
+      if (!request.githubArtifactId && request.githubRunId) continue;
+      try {
+        await deleteBuildArtifact({
+          pin: request.pin,
+          artifactId: request.githubArtifactId,
+        });
+      } catch (error) {
+        failedArtifactRequestIds.add(request.id);
+        logger.warn(
+          { err: error, pin: request.pin, githubArtifactId: request.githubArtifactId },
+          "Could not delete an expired GitHub APK artifact; cleanup will retry",
+        );
+      }
+    }
+
     const deletableRequestIds = expiredRequests.rows
-      .filter((row) =>
-        [row.logoObjectKey, row.apkObjectKey, row.buildUploadObjectKey]
-          .filter((key): key is string => Boolean(key))
-          .every((key) => liveObjectKeys.has(key) || !failedObjectKeys.has(key)),
+      .filter(
+        (row) =>
+          !failedArtifactRequestIds.has(row.id) &&
+          [row.logoObjectKey, row.apkObjectKey, row.buildUploadObjectKey]
+            .filter((key): key is string => Boolean(key))
+            .every((key) => liveObjectKeys.has(key) || !failedObjectKeys.has(key)),
       )
       .map((row) => row.id);
 
@@ -224,13 +253,20 @@ export async function cleanupExpiredRequests(): Promise<{
       deletedUploadTickets = deleted.rowCount ?? 0;
     }
 
-    if (deletedRequests || deletedUploadTickets || failedObjectKeys.size || failedTicketKeys.size) {
+    if (
+      deletedRequests ||
+      deletedUploadTickets ||
+      failedObjectKeys.size ||
+      failedTicketKeys.size ||
+      failedArtifactRequestIds.size
+    ) {
       logger.info(
         {
           deletedRequests,
           deletedUploadTickets,
           retryingRequestFiles: failedObjectKeys.size,
           retryingUploadFiles: failedTicketKeys.size,
+          retryingGithubArtifacts: failedArtifactRequestIds.size,
         },
         "App data cleanup completed",
       );
