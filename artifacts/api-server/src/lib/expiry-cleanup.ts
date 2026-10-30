@@ -25,8 +25,16 @@ type ExpiredUploadTicket = {
   objectKey: string;
 };
 
+type CleanupClient = {
+  query<T>(
+    text: string,
+    values?: any[],
+  ): Promise<{ rows: T[]; rowCount: number | null }>;
+  release(): void;
+};
+
 async function retireExpiredCustomerAccess(
-  client: Awaited<ReturnType<typeof pool.connect>>,
+  client: CleanupClient,
 ): Promise<void> {
   const expiredCustomers = await client.query<{
     id: number;

@@ -1008,6 +1008,53 @@ td>small { display:block;margin-top:4px; }
 
 .unlock-panel-copy { min-width:0;flex:1; }
 .unlock-panel-actions { display:flex;flex:none;flex-direction:column;gap:8px; }
+.admin-request-tab[href] { text-decoration:none; }
+.admin-request-tab[href]:hover { background:#fff;border-color:#dce7e5;color:#2878a4; }
+.playstore-retention-copy { padding:12px 14px;margin:16px 0;background:#f1f7f4;border:1px solid #dcebe3;border-radius:10px;color:#55746b!important;font-size:11px!important;line-height:1.6; }
+.playstore-publishing-cta { display:inline-flex;align-items:center;justify-content:center;gap:8px; }
+.playstore-publishing-cta svg { width:17px;height:17px;flex:none; }
+.playstore-offer-card { display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:15px;margin-top:17px;padding:17px 19px;background:#eef5f1;border:1px solid #dce9e1;border-radius:14px; }
+.playstore-offer-icon { display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#fff;color:#388a6a; }
+.playstore-offer-icon svg { width:23px;height:23px; }
+.playstore-offer-copy h3 { margin:3px 0 6px;color:#263f4b;font-size:14px; }
+.playstore-offer-copy p { max-width:560px;margin:0;color:#6e8384;font-size:10px;line-height:1.55; }
+.playstore-offer-actions { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px; }
+.playstore-security-note { display:flex;align-items:flex-start;gap:9px;margin:12px 0;padding:12px 14px;background:#fff8e8;border:1px solid #f0e1bc;border-radius:10px;color:#74643d;font-size:10px;line-height:1.55; }
+.playstore-security-note svg { flex:none;color:#ac8a36; }
+.playstore-retention-note { margin:15px 0 10px; }
+.playstore-retention-note p { margin:5px 0 0;color:#71837e;font-size:10px;line-height:1.6; }
+.playstore-request-list { display:grid;gap:12px; }
+.playstore-request-card { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px;padding:17px; }
+.playstore-request-main { display:flex;align-items:flex-start;gap:13px;min-width:0; }
+.playstore-request-logo { width:56px;height:56px;flex:none;object-fit:contain;background:#f7f8f4;border:1px solid #e6ebe6;border-radius:10px; }
+.playstore-request-logo.is-empty { display:grid;place-items:center;color:#91a1a1; }
+.playstore-request-details { min-width:0;flex:1; }
+.playstore-request-title { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+.playstore-request-title h2 { margin:0;color:#2d4353;font-size:14px; }
+.playstore-request-title .status-pill { flex:none; }
+.playstore-request-details>.table-link { max-width:min(100%,420px);margin:5px 0;overflow-wrap:anywhere; }
+.playstore-request-meta { display:flex;flex-wrap:wrap;gap:8px 15px;color:#829197;font-size:9px; }
+.application-id-field { display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-width:440px;margin-top:12px;color:#60757b;font-size:9px;font-weight:700; }
+.application-id-field .field { min-height:36px;padding:8px 10px;font-size:10px; }
+.application-id-field small { color:#89979a;font-size:9px;font-weight:400;line-height:1.45; }
+.playstore-request-actions { display:flex;justify-content:flex-end;min-width:190px; }
+.playstore-request-actions .btn-primary { min-height:38px;white-space:nowrap; }
+.playstore-building-state { display:inline-flex;align-items:center;gap:7px;color:#517a8b;font-size:10px;font-weight:700; }
+.admin-action-error { margin-top:12px; }
+.playstore-request-card .storage-warning { margin:7px 0;color:#996d31;font-size:10px;line-height:1.5; }
+.playstore-request-card .storage-warning[role="alert"] { color:#a15858; }
+@media (max-width: 760px) {
+  .playstore-offer-card { grid-template-columns:38px minmax(0,1fr);align-items:start;padding:14px; }
+  .playstore-offer-icon { width:36px;height:36px; }
+  .playstore-offer-actions { grid-column:1 / -1;justify-content:stretch; }
+  .playstore-offer-actions .playstore-publishing-cta { width:100%; }
+  .playstore-request-card { grid-template-columns:minmax(0,1fr); }
+  .playstore-request-actions { justify-content:stretch;min-width:0; }
+  .playstore-request-actions .btn-primary { width:100%;justify-content:center; }
+  .playstore-request-main { gap:9px; }
+  .playstore-request-logo { width:43px;height:43px; }
+  .playstore-request-meta { flex-direction:column;gap:4px; }
+}
 .unlock-whatsapp-link { display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none; }
 .unlock-whatsapp-link .whatsapp-mark { width:16px;height:16px; }
 .download-started-note { display:flex;align-items:center;gap:8px;margin:8px 0 0;color:#285f49;font-size:12px;line-height:1.5; }

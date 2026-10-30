@@ -48,6 +48,11 @@ jobs:
           WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
         run: node artifacts/mobile/scripts/apply-cloud-build-config.mjs
 
+      - name: Create Play Store feature graphic
+        env:
+          WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
+        run: node artifacts/mobile/scripts/create-playstore-feature-graphic.mjs
+
       - name: Generate Android project
         working-directory: artifacts/mobile
         run: pnpm exec expo prebuild --platform android --no-install
@@ -120,6 +125,10 @@ jobs:
 
           const icon = path.resolve("artifacts/mobile/assets/images/icon.png");
           fs.copyFileSync(icon, path.join(output, "store-assets/app-icon-512.png"));
+          fs.copyFileSync(
+            path.resolve("artifacts/mobile/assets/images/play-store-feature-graphic.png"),
+            path.join(output, "store-assets/feature-graphic-1024x500.png"),
+          );
           const listing = {
             appName: config.appName,
             applicationId: config.applicationId,
@@ -169,7 +178,8 @@ jobs:
             They are required to sign future updates. Store a separate secure backup.
           - Review the suggested app name and descriptions before using them.
           - Add at least two current phone screenshots and a 1024 × 500 feature graphic;
-            these are not generated from the saved website form.
+            the feature graphic is included, but screenshots must still be captured from
+            the installed app and checked in Play Console.
           - Complete the Play Console privacy policy, app access, ads, target audience,
             content rating, data safety, app category, and developer contact declarations.
           - Check that the site's content and privacy disclosures meet Google Play policies.

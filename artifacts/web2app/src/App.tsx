@@ -1010,7 +1010,7 @@ function AdminPlayStoreRequests() {
   const [page,setPage]=useState(1);
   const pageSize=10;
   const params={page,pageSize};
-  const query=useListAdminPlayStoreRequests(params,{query:{refetchInterval:15_000}});
+  const query=useListAdminPlayStoreRequests(params,{query:{queryKey:getListAdminPlayStoreRequestsQueryKey(params),refetchInterval:15_000}});
   const generate=useGenerateAdminPlayStorePackage();
   const qc=useQueryClient();
   const [applicationIds,setApplicationIds]=useState<Record<string,string>>({});
@@ -1058,6 +1058,8 @@ function AdminPlayStoreRequests() {
               ? <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
               : app.packageStatus==='building'
                 ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
+                : app.packageStatus==='removed_early'
+                  ? <span className="playstore-building-state">ZIP removed to free storage. Use your saved ZIP to preserve its signing key; contact support before requesting a replacement.</span>
                 : <button className="btn-primary" type="button" disabled={generating||!applicationIds[app.pin]?.trim()} onClick={()=>generate.mutate({pin:app.pin,data:{applicationId:(applicationIds[app.pin]??app.applicationId).trim()}},{onSuccess:()=>void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey(params)})})} data-testid={`button-generate-playstore-${app.pin}`}>{generating?'Starting…':app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
           </div>
         </article>;

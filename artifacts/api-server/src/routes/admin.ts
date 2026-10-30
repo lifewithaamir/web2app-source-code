@@ -62,8 +62,10 @@ import {
 import {
   createObjectKey,
   createUploadUrl,
+  deleteStoredObject,
   isValidObjectKey,
   readStoredObject,
+  verifyStoredObject,
   type UploadMime,
 } from "../lib/storage";
 import { logger } from "../lib/logger";

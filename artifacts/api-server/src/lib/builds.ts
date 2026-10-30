@@ -33,7 +33,6 @@ export type PlayStoreDispatchPayload = {
   };
   callbacks: {
     packageUploadUrl: string;
-    logoUrl: string | null;
     completeUrl: string;
     failedUrl: string;
   };

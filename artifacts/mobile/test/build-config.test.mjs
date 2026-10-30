@@ -44,6 +44,7 @@ for (const theme of contract.themes) {
         ...basePayload,
         themeColor: theme.buildColor,
         applicationId: "com.webtoappcloud.apps.app123456",
+        logoRatio: "4:3",
       },
     });
 
@@ -52,6 +53,7 @@ for (const theme of contract.themes) {
     assert.equal(mobileConfig.language, contract.defaultLanguage);
     assert.equal(mobileConfig.languageDirection, "ltr");
     assert.deepEqual(mobileConfig.selectedLanguages, [contract.defaultLanguage]);
+    assert.equal(mobileConfig.logoRatio, "4:3");
 
     const appJson = JSON.parse(await fs.readFile(path.join(projectRoot, "app.json"), "utf8"));
     assert.equal(appJson.expo.icon, "./assets/images/icon.png");
