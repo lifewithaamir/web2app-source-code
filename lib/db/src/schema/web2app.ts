@@ -29,6 +29,9 @@ export const appRequestsTable = pgTable(
     githubArtifactId: text("github_artifact_id"),
     buildUploadObjectKey: text("build_upload_object_key"),
     apkObjectKey: text("apk_object_key"),
+    lastSuccessfulDownloadAt: timestamp("last_successful_download_at", {
+      withTimezone: true,
+    }),
     buildError: text("build_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

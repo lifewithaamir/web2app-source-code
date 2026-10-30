@@ -8,6 +8,7 @@
 //   import { createInsertSchema } from "drizzle-zod";
 export * from "./web2app";
 export * from "./system-logs";
+export * from "./storage";
 //   import { z } from "zod/v4";
 //
 //   export const postsTable = pgTable("posts", {

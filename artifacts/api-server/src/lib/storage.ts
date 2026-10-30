@@ -2,12 +2,13 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -280,6 +281,66 @@ export async function getStoredObjectSize(objectKey: string): Promise<number | n
   } catch {
     return null;
   }
+}
+
+export type StoredObjectInfo = {
+  key: string;
+  sizeBytes: number;
+  lastModified?: Date;
+};
+
+/**
+ * Lists object metadata only; it never reads APK/image contents.
+ * Production R2 buckets should be dedicated to this application so the
+ * configured storage limit and pressure cleanup cover the same objects.
+ */
+export async function listStoredObjects(): Promise<StoredObjectInfo[]> {
+  if (storageDriver() === "local") {
+    let entries;
+    try {
+      entries = await readdir(localStorageRoot(), { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+
+    const objects: StoredObjectInfo[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const info = await stat(path.join(localStorageRoot(), entry.name));
+      objects.push({
+        key: entry.name,
+        sizeBytes: info.size,
+        lastModified: info.mtime,
+      });
+    }
+    return objects;
+  }
+
+  const { bucket, client } = getS3Settings();
+  const objects: StoredObjectInfo[] = [];
+  let continuationToken: string | undefined;
+  do {
+    const result = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        ContinuationToken: continuationToken,
+      }),
+    );
+    for (const item of result.Contents ?? []) {
+      if (!item.Key || !Number.isSafeInteger(item.Size) || item.Size! < 0) continue;
+      objects.push({
+        key: item.Key,
+        sizeBytes: item.Size!,
+        lastModified: item.LastModified,
+      });
+    }
+    continuationToken = result.IsTruncated ? result.NextContinuationToken : undefined;
+    if (result.IsTruncated && !continuationToken) {
+      throw new Error("Object storage returned a truncated listing without a continuation token.");
+    }
+  } while (continuationToken);
+  return objects;
 }
 
 export async function storedObjectExists(objectKey: string): Promise<boolean> {

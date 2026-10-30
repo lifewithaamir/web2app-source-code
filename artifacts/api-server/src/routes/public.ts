@@ -41,6 +41,10 @@ import {
   type UploadMime,
   type UploadPurpose,
 } from "../lib/storage";
+import {
+  createUploadTicketWithCapacity,
+  StorageCapacityError,
+} from "../lib/storage-capacity";
 
 const router: IRouter = Router();
 const LOGO_LIMIT = 5 * 1024 * 1024;
@@ -231,7 +235,7 @@ router.post(
       return;
     }
     try {
-      await db.insert(uploadTicketsTable).values({
+      await createUploadTicketWithCapacity({
         tokenHash: tokenDigest(token),
         objectKey,
         contentType: input.contentType,
@@ -240,6 +244,13 @@ router.post(
         expiresAt,
       });
     } catch (error) {
+      if (error instanceof StorageCapacityError) {
+        res.status(507).json({
+          message:
+            "Storage is full right now. Please try again shortly while older APK files are cleared.",
+        });
+        return;
+      }
       res.locals.systemLogCaptured = true;
       logger.error({ err: error, purpose: input.purpose }, "Could not create an upload ticket");
       res.status(503).json({

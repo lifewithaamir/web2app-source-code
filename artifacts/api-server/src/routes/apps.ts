@@ -43,6 +43,10 @@ import {
   verifyStoredObjectSignature,
   type UploadMime,
 } from "../lib/storage";
+import {
+  createUploadTicketWithCapacity,
+  StorageCapacityError,
+} from "../lib/storage-capacity";
 
 const router: IRouter = Router();
 const APP_LIFETIME_MS = 73 * 60 * 60 * 1000;
@@ -55,18 +59,24 @@ const allowedLanguages = new Set([
 
 async function refreshAppRetentionAfterDownload(appRequestId: number): Promise<void> {
   const expiresAt = new Date(Date.now() + APP_DOWNLOAD_RETENTION_MS);
+  const downloadedAt = new Date();
   await db.transaction(async (tx) => {
     const [app] = await tx
       .select({ id: appRequestsTable.id })
       .from(appRequestsTable)
-      .where(eq(appRequestsTable.id, appRequestId))
+      .where(
+        and(
+          eq(appRequestsTable.id, appRequestId),
+          gt(appRequestsTable.expiresAt, new Date()),
+        ),
+      )
       .for("update")
       .limit(1);
     if (!app) return;
 
     await tx
       .update(appRequestsTable)
-      .set({ expiresAt })
+      .set({ expiresAt, lastSuccessfulDownloadAt: downloadedAt })
       .where(eq(appRequestsTable.id, appRequestId));
     await tx
       .update(appSessionsTable)
@@ -259,14 +269,30 @@ router.post("/apps", async (req, res) => {
   const uploadToken = randomBytes(32).toString("hex");
   const apkObjectKey = createObjectKey(APK_MIME);
   const uploadExpiresAt = new Date(Date.now() + 3 * 60 * 60 * 1000);
-  await db.insert(uploadTicketsTable).values({
-    tokenHash: tokenDigest(uploadToken),
-    objectKey: apkObjectKey,
-    contentType: APK_MIME,
-    sizeBytes: BUILD_UPLOAD_LIMIT,
-    purpose: "apk_build",
-    expiresAt: uploadExpiresAt,
-  });
+  try {
+    await createUploadTicketWithCapacity({
+      tokenHash: tokenDigest(uploadToken),
+      objectKey: apkObjectKey,
+      contentType: APK_MIME,
+      sizeBytes: BUILD_UPLOAD_LIMIT,
+      purpose: "apk_build",
+      expiresAt: uploadExpiresAt,
+    });
+  } catch (error) {
+    await db.delete(appRequestsTable).where(eq(appRequestsTable.id, created.id));
+    if (error instanceof StorageCapacityError) {
+      res.status(507).json({
+        message:
+          "Storage is full right now. Older APK files are being cleared; please try again shortly.",
+      });
+      return;
+    }
+    logger.error({ err: error }, "Could not reserve storage for a new APK build");
+    res.status(503).json({
+      message: "Storage is temporarily unavailable. Please try again shortly.",
+    });
+    return;
+  }
   await db
     .update(appRequestsTable)
     .set({ buildUploadObjectKey: apkObjectKey })
