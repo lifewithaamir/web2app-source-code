@@ -15,8 +15,11 @@ export const MAX_STORAGE_LIMIT_BYTES = 1_000_000_000_000;
 
 const STORAGE_LOCK_NAMESPACE = 73_001;
 const STORAGE_LOCK_ID = 1;
-const STORAGE_CHECK_INTERVAL_MS = 5 * 60 * 1_000;
+// Capacity is still enforced synchronously when uploads are reserved. This
+// periodic scan only reconciles the dashboard snapshot and catches drift.
+const STORAGE_CHECK_INTERVAL_MS = 15 * 60 * 1_000;
 let initialStorageCheckLogged = false;
+let storageSyncRunning = false;
 
 export type StorageUsageSnapshot = {
   limitBytes: number;
@@ -429,6 +432,8 @@ export async function updateStorageLimitBytes(
 }
 
 export async function syncStorageCapacity(): Promise<void> {
+  if (storageSyncRunning) return;
+  storageSyncRunning = true;
   try {
     const snapshot = await getStorageUsageSnapshot();
     if (!initialStorageCheckLogged) {
@@ -465,6 +470,8 @@ export async function syncStorageCapacity(): Promise<void> {
     }
   } catch (error) {
     logger.error({ err: error }, "Storage usage check failed");
+  } finally {
+    storageSyncRunning = false;
   }
 }
 

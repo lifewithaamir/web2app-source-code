@@ -38,6 +38,21 @@ function findWorkspaceRoot(startDirectory: string): string | null {
   }
 }
 
+function signalSchemaProcessGroup(
+  child: ReturnType<typeof spawn>,
+  signal: NodeJS.Signals,
+): void {
+  if (process.platform !== "win32" && child.pid) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return;
+    }
+  }
+  child.kill(signal);
+}
+
 function runSchemaPush(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv,
@@ -58,6 +73,7 @@ function runSchemaPush(
         cwd: workspaceRoot,
         env,
         stdio: ["ignore", "pipe", "pipe"],
+        detached: process.platform !== "win32",
       },
     );
     child.stdout?.on("data", captureOutput);
@@ -73,8 +89,11 @@ function runSchemaPush(
 
     const timeout = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGTERM");
-      forceKillTimer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+      signalSchemaProcessGroup(child, "SIGTERM");
+      forceKillTimer = setTimeout(
+        () => signalSchemaProcessGroup(child, "SIGKILL"),
+        5_000,
+      );
       forceKillTimer.unref();
     }, SCHEMA_SYNC_TIMEOUT_MS);
     timeout.unref();

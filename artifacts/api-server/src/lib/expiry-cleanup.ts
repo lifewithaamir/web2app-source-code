@@ -287,10 +287,17 @@ export async function cleanupExpiredRequests(): Promise<{
 }
 
 export function startExpiryCleanupWorker(): void {
+  let cleanupRunning = false;
   const run = () => {
-    void cleanupExpiredRequests().catch((error) => {
-      logger.error({ err: error }, "App data cleanup failed");
-    });
+    if (cleanupRunning) return;
+    cleanupRunning = true;
+    void cleanupExpiredRequests()
+      .catch((error) => {
+        logger.error({ err: error }, "App data cleanup failed");
+      })
+      .finally(() => {
+        cleanupRunning = false;
+      });
   };
 
   run();
