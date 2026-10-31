@@ -1237,13 +1237,6 @@ components:
     UploadRequest:
       type: object
       properties:
-        captchaId:
-          type: string
-          description: Required for app_logo uploads; omitted for authenticated payment_qr uploads.
-        captchaAnswer:
-          type: string
-          pattern: "^[0-9]{4}$"
-          description: Required for app_logo uploads; omitted for authenticated payment_qr uploads.
         fileName:
           type: string
           maxLength: 120

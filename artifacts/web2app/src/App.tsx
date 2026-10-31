@@ -516,7 +516,7 @@ function CreatePage() {
         const contentType=pendingLogo.type==='image/webp'?'image/webp':'image/png';
         let signed;
         try {
-          signed = await upload.mutateAsync({data:{captchaId:challenge.id,captchaAnswer,fileName:pendingLogo.name,contentType,sizeBytes:pendingLogo.size,purpose:'app_logo'}});
+          signed = await upload.mutateAsync({data:{fileName:pendingLogo.name,contentType,sizeBytes:pendingLogo.size,purpose:'app_logo'}});
         } catch (error) {
           throw new Error(`Logo upload could not be prepared. Your app request has not been sent. ${errorMessage(error)}`);
         }

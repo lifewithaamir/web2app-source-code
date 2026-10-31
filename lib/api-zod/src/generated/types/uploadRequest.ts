@@ -9,13 +9,6 @@ import type { UploadRequestContentType } from './uploadRequestContentType';
 import type { UploadRequestPurpose } from './uploadRequestPurpose';
 
 export interface UploadRequest {
-  /** Required for app_logo uploads; omitted for authenticated payment_qr uploads. */
-  captchaId?: string;
-  /**
-     * Required for app_logo uploads; omitted for authenticated payment_qr uploads.
-     * @pattern ^[0-9]{4}$
-     */
-  captchaAnswer?: string;
   /** @maxLength 120 */
   fileName: string;
   contentType: UploadRequestContentType;

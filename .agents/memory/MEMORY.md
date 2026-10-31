@@ -7,6 +7,7 @@
 - [Preview and callback URLs](preview-callback-urls.md) — browser uploads should work on same-origin routes; GitHub build callbacks still need a reachable public API URL.
 - [APK download fee policy](apk-download-fee-policy.md) — retain the separate $5 ready-download fee and the existing payment, admin-unlock, and PIN-download flow.
 - [APK retention policy](apk-retention-policy.md) — preserve the 73-hour pre-download lease, then expire the PIN and related files two hours after the latest successful download.
+- [CAPTCHA scope](captcha-scope.md) — require CAPTCHA on app submission, not logo upload; preserve upload rate and file-size limits.
 - [Play Store profile retention](play-store-profile-retention.md) — preserve admin publishing profiles and logos for 14 days independently of customer PIN/APK expiry.
 - [Admin access and session expiry](admin-login-access-id.md) — preserve single-ID plus CAPTCHA login; send expired sessions to homepage while `/admin` remains branded 404.
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.

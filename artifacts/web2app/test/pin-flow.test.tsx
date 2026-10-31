@@ -300,7 +300,7 @@ describe('customer PIN return flow', () => {
     expect(screen.queryByTestId('link-footer-admin')).toBeNull();
   });
 
-  it('previews a selected logo immediately and uploads it with the CAPTCHA on submit', async () => {
+  it('uploads the selected logo without CAPTCHA and keeps CAPTCHA on app submission', async () => {
     const user = userEvent.setup();
     stubLogoImagePreparation();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
@@ -355,16 +355,20 @@ describe('customer PIN return flow', () => {
     await waitFor(() => {
       expect(mocks.uploadUrlRequest).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          captchaId: 'mock-captcha',
-          captchaAnswer: '1234',
           fileName: 'northside-16x9.webp',
           contentType: 'image/webp',
           purpose: 'app_logo',
         }),
       });
     });
+    expect(mocks.uploadUrlRequest.mock.calls[0][0].data).not.toHaveProperty('captchaId');
+    expect(mocks.uploadUrlRequest.mock.calls[0][0].data).not.toHaveProperty('captchaAnswer');
     expect(mocks.createRequest).toHaveBeenCalledWith({
-      data: expect.objectContaining({ logoObjectKey: '/objects/northside-logo.webp' }),
+      data: expect.objectContaining({
+        logoObjectKey: '/objects/northside-logo.webp',
+        captchaId: 'mock-captcha',
+        captchaAnswer: '1234',
+      }),
     });
   });
 

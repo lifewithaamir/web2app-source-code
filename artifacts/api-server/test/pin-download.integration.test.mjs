@@ -149,6 +149,20 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
   assert.equal(rejected.response.status, 400);
   assert.match(rejected.data.message, /verification code/i);
 
+  const missingCaptcha = await requestJson("/api/apps", {
+    method: "POST",
+    body: {
+      appName,
+      websiteUrl: "https://example.org",
+      themeColor: "#123456",
+      logoObjectKey,
+      selectedLanguages: ["en"],
+      defaultLanguage: "en",
+    },
+    ip,
+  });
+  assert.equal(missingCaptcha.response.status, 400, "app submission should still require CAPTCHA");
+
   const created = await requestJson("/api/apps", {
     method: "POST",
     body: requestBody,
@@ -261,7 +275,6 @@ async function runLogoUploadPath(driver) {
   const ip = `198.51.100.${nextIp++}`;
   clientIps.push(ip);
   trackRateLimitKeys(ip);
-  const challenge = await captcha(ip);
   const logoBytes = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/J5cAAAAASUVORK5CYII=",
     "base64",
@@ -278,8 +291,6 @@ async function runLogoUploadPath(driver) {
       method: "POST",
       ip,
       body: {
-        captchaId: challenge.id,
-        captchaAnswer: challenge.answer,
         fileName: "integration-logo.png",
         contentType: "image/png",
         sizeBytes: logoBytes.length,
@@ -292,7 +303,7 @@ async function runLogoUploadPath(driver) {
     if (originalReplitDevDomain === undefined) delete process.env.REPLIT_DEV_DOMAIN;
     else process.env.REPLIT_DEV_DOMAIN = originalReplitDevDomain;
   }
-  assert.equal(uploadTicket.response.status, 200, "a valid CAPTCHA should grant a logo upload URL");
+  assert.equal(uploadTicket.response.status, 200, "logo upload URL creation should not require CAPTCHA");
   assert.ok(uploadTicket.data.objectKey);
 
   const signedUploadUrl = new URL(uploadTicket.data.uploadUrl, apiOrigin);
