@@ -12,4 +12,5 @@ export type ContactCategory = typeof ContactCategory[keyof typeof ContactCategor
 export const ContactCategory = {
   unlock_download: 'unlock_download',
   playstore_publishing: 'playstore_publishing',
+  general_inquiry: 'general_inquiry',
 } as const;

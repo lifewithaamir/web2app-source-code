@@ -1068,7 +1068,7 @@ components:
       enum: [en, de, fr, es, it, nl, pt, pl, tr, ar, ur, ru, zh, ja, ko]
     ContactCategory:
       type: string
-      enum: [unlock_download, playstore_publishing]
+      enum: [unlock_download, playstore_publishing, general_inquiry]
     PublicContact:
       type: object
       properties:

@@ -90,6 +90,30 @@ function Brand({ small = false }: { small?: boolean }) {
     <span className="brand-name">WebToApp <i>Cloud</i></span>
   </Link>;
 }
+const DEFAULT_GENERAL_CONTACT_MESSAGE =
+  'Hello! I have a question about WebToApp Cloud. Please share more information.';
+const PIN_PLACEHOLDER_PATTERN = /\{PIN\}|\[\s*enter\s+pin\s*\]/i;
+function formatContactMessage(
+  template: string,
+  options: {
+    pin?: string;
+    appName?: string;
+    websiteUrl?: string;
+    fallback: string;
+  },
+) {
+  if (!options.pin && PIN_PLACEHOLDER_PATTERN.test(template)) return options.fallback;
+  let message = template
+    .replace(/\{PIN\}|\[\s*enter\s+pin\s*\]/gi, options.pin ?? '')
+    .replace(/\{APP_NAME\}/gi, options.appName || 'my app')
+    .replace(/\{URL\}/gi, options.websiteUrl || 'my website')
+    .trim();
+  if (options.pin && !message.includes(options.pin)) {
+    message = `${message}\nApp PIN: ${options.pin}`.trim();
+  }
+  return message || options.fallback;
+}
+
 function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
   return <><LocalizedTree><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
@@ -108,6 +132,8 @@ function Footer({ ads = false }: { ads?: boolean }) {
   const cfg=useGetPublicConfig();
   const trackContact=useRecordContactClick();
   const contacts=cfg.data?.contacts||[];
+  const generalContacts=contacts.filter(contact=>contact.category==='general_inquiry');
+  const footerContacts=generalContacts.length?generalContacts:contacts.slice(0,1);
   const year=new Date().getFullYear();
   return (
     <>
@@ -125,20 +151,23 @@ function Footer({ ads = false }: { ads?: boolean }) {
               <Link href="/create" data-testid="link-footer-start">Start a build</Link>
               <Link href="/status" data-testid="link-footer-status">Check a build</Link>
             </nav>
-            {contacts.length > 0 && (
+             {footerContacts.length > 0 && (
               <div className="footer-support">
                 <span className="footer-label">Support</span>
                 <div className="footer-contacts">
-                  {contacts.map((contact, index) => (
+                   {footerContacts.map((contact, index) => (
                     <a
                       key={`${contact.category}-${index}`}
-                      href={`https://wa.me/${contact.phoneNumber.replace(/\D/g, "")}?text=${encodeURIComponent(contact.messageTemplate)}`}
-                      onClick={() => trackContact.mutate({ data: { category: contact.category } })}
+                      href={`https://wa.me/${contact.phoneNumber.replace(/\D/g, "")}?text=${encodeURIComponent(formatContactMessage(
+                        contact.category==='general_inquiry'?contact.messageTemplate:'',
+                        {fallback:DEFAULT_GENERAL_CONTACT_MESSAGE},
+                      ))}`}
+                      onClick={() => trackContact.mutate({ data: { category: contact.category==='general_inquiry'?contact.category:'general_inquiry' } })}
                       target="_blank"
                       rel="noreferrer noopener"
                       data-testid={`link-support-contact-${index}`}
                     >
-                      {contact.labelName}
+                      {contact.category==='general_inquiry'?contact.labelName:'Ask a question'}
                       <ExternalLink size={12} />
                     </a>
                   ))}
@@ -378,7 +407,7 @@ function Home() {
           <strong data-testid="text-playstore-offer-price">{publishing!==undefined&&publishing>0?`$${publishing.toFixed(2)}`:'Price on request'}</strong>
         </div>
         <div className="playstore-promo-actions">
-          {publishingContact&&<a className="btn-quiet playstore-whatsapp-link" href={`https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(publishingContact.messageTemplate)}`} onClick={()=>trackContact.mutate({data:{category:publishingContact.category}})} target="_blank" rel="noreferrer noopener" aria-label="Contact us on WhatsApp about Google Play publishing" data-testid="link-playstore-inquiry"><WhatsAppMark/> Contact for publishing <ExternalLink size={13}/></a>}
+          {publishingContact&&<a className="btn-quiet playstore-whatsapp-link" href={`https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(formatContactMessage(publishingContact.messageTemplate,{fallback:'Hello, I would like to learn more about Google Play publishing through WebToApp Cloud. I have not submitted a build yet.'}))}`} onClick={()=>trackContact.mutate({data:{category:publishingContact.category}})} target="_blank" rel="noreferrer noopener" aria-label="Contact us on WhatsApp about Google Play publishing" data-testid="link-playstore-inquiry"><WhatsAppMark/> Contact for publishing <ExternalLink size={13}/></a>}
           <Link href="/create" className="btn-primary" data-testid="link-promo-create">Create your app <ArrowRight size={15}/></Link>
         </div>
       </section>
@@ -546,14 +575,12 @@ function CreatePage() {
     const isQueued=complete.status!=='failed'&&complete.queueNumber!==null&&complete.estimatedWaitMinutes!==null;
     const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
     const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
-    const rawPublishingMessage=publishingContact?.messageTemplate
-      .replaceAll('{PIN}',complete.pin)
-      .replace(/\[\s*enter\s+pin\s*\]/gi,complete.pin)
-      .replaceAll('{APP_NAME}',name.trim())
-      .replaceAll('{URL}',url.trim())??`Hello, I would like help publishing ${name.trim()} on Google Play.`;
-    const publishingMessage=rawPublishingMessage.includes(complete.pin)
-      ? rawPublishingMessage
-      : `${rawPublishingMessage}\nPIN: ${complete.pin}`;
+    const publishingMessage=formatContactMessage(publishingContact?.messageTemplate??'',{
+      pin:complete.pin,
+      appName:name.trim(),
+      websiteUrl:url.trim(),
+      fallback:`Hello, I would like help publishing ${name.trim()} on Google Play.`,
+    });
     const publishingHref=publishingContact
       ? `https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(publishingMessage)}`
       : null;
@@ -772,11 +799,12 @@ function StatusPage() {
    const playStoreContacts=config.data?.contacts.filter(contact=>contact.category==='playstore_publishing')||[];
    const playStoreMessage=(template:string)=>{
      const appPin=status?.pin??pin;
-     const message=template
-       .replaceAll('{PIN}',appPin)
-       .replaceAll('{APP_NAME}',status?.appName??'')
-       .replaceAll('{URL}',status?.websiteUrl??'');
-     return message.includes(appPin)?message:`${message}\nPIN: ${appPin}`;
+      return formatContactMessage(template,{
+        pin:appPin,
+        appName:status?.appName,
+        websiteUrl:status?.websiteUrl,
+        fallback:`Hello, I would like help publishing ${status?.appName||'my app'} on Google Play.`,
+      });
    };
    return <PublicFrame ads={!status}><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
      {!status&&<AdPlacementBlock placement="content"/>}
@@ -802,7 +830,7 @@ function StatusPage() {
            {status.isUnlocked&&status.status==='ready'
              ? <a className="btn-primary" href={`${API_BASE_URL}/api/apps/current/download`} aria-busy={availability.isFetching} onClick={(event)=>{event.preventDefault();if(!availability.isFetching)void startDownload();}} data-testid="button-download-app"><ArrowDownToLine size={16}/>{availability.isFetching?'Checking APK…':'Download APK'}</a>
             : canContactUnlockSupport&&unlockContacts.length>0
-              ? <div className="unlock-panel-actions">{unlockContacts.map((contact,index)=><a className="btn-quiet unlock-whatsapp-link" key={`${contact.phoneNumber}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(contact.messageTemplate.replaceAll('{PIN}',status.pin).replaceAll('{APP_NAME}',status.appName))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-unlock-contact-${index}`}><WhatsAppMark/>{status.status==='ready'?'WhatsApp to unlock':'WhatsApp support'}<ExternalLink size={14}/></a>)}</div>
+              ? <div className="unlock-panel-actions">{unlockContacts.map((contact,index)=><a className="btn-quiet unlock-whatsapp-link" key={`${contact.phoneNumber}-${index}`} href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(formatContactMessage(contact.messageTemplate,{pin:status.pin,appName:status.appName,websiteUrl:status.websiteUrl,fallback:`Hello, I need help with my ${status.appName} app download.`}))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-unlock-contact-${index}`}><WhatsAppMark/>{status.status==='ready'?'WhatsApp to unlock':'WhatsApp support'}<ExternalLink size={14}/></a>)}</div>
               : canContactUnlockSupport&&!unlockContacts.length
                 ? <small className="field-help" data-testid="empty-unlock-contact">No download-support WhatsApp contact is configured.</small>
                 : null}
@@ -1125,25 +1153,28 @@ function AdminSettings() {
   const createContact=useCreateContact();const updateContact=useUpdateContact();const deleteContact=useDeleteContact();
   const [modal,setModal]=useState<ModalKind>(null);const [editPayment,setEditPayment]=useState<PaymentMethod|null>(null);const [editContact,setEditContact]=useState<Contact|null>(null);
   const [currency,setCurrency]=useState('');const [details,setDetails]=useState('');const [qr,setQr]=useState('');const [qrFileName,setQrFileName]=useState('');const [uploadError,setUploadError]=useState('');const [uploadingQr,setUploadingQr]=useState(false);const [active,setActive]=useState(true);
-  const [category,setCategory]=useState<'unlock_download'|'playstore_publishing'>('unlock_download');const [label,setLabel]=useState('');const [phone,setPhone]=useState('');const [template,setTemplate]=useState('');
+  const [category,setCategory]=useState<Contact['category']>('general_inquiry');const [label,setLabel]=useState('');const [phone,setPhone]=useState('');const [template,setTemplate]=useState('');
+  const refreshContacts=()=>{void qc.invalidateQueries({queryKey:getListContactsQueryKey()});void qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});};
   const openPayment=(item?:PaymentMethod)=>{setEditPayment(item||null);setCurrency(item?.currencyName||'');setDetails(item?.extraDetails||'');setQr(item?.qrObjectKey||'');setQrFileName('');setUploadError('');setUploadingQr(false);setActive(item?.isActive??true);setModal('payment');};
-  const openContact=(item?:Contact)=>{setEditContact(item||null);setCategory(item?.category||'unlock_download');setLabel(item?.labelName||'');setPhone(item?.phoneNumber||'');setTemplate(item?.messageTemplate||'');setActive(item?.isActive??true);setModal('contact');};
+  const openContact=(item?:Contact)=>{setEditContact(item||null);setCategory(item?.category||'general_inquiry');setLabel(item?.labelName||'');setPhone(item?.phoneNumber||'');setTemplate(item?.messageTemplate||'');setActive(item?.isActive??true);setModal('contact');};
   const savePayment=(e:FormEvent)=>{e.preventDefault();if(uploadingQr)return;const data:PaymentMethodInput={currencyName:currency,extraDetails:details||null,qrObjectKey:qr||null,isActive:active};const done=()=>{qc.invalidateQueries({queryKey:getListPaymentMethodsQueryKey()});setModal(null);};if(editPayment)updatePayment.mutate({id:editPayment.id,data},{onSuccess:done});else createPayment.mutate({data},{onSuccess:done});};
-  const saveContact=(e:FormEvent)=>{e.preventDefault();const data:ContactInput={category,labelName:label,phoneNumber:phone,messageTemplate:template,isActive:active};const done=()=>{qc.invalidateQueries({queryKey:getListContactsQueryKey()});setModal(null);};if(editContact)updateContact.mutate({id:editContact.id,data},{onSuccess:done});else createContact.mutate({data},{onSuccess:done});};
+  const saveContact=(e:FormEvent)=>{e.preventDefault();const data:ContactInput={category,labelName:label,phoneNumber:phone,messageTemplate:template,isActive:active};const done=()=>{refreshContacts();setModal(null);};if(editContact)updateContact.mutate({id:editContact.id,data},{onSuccess:done});else createContact.mutate({data},{onSuccess:done});};
   const removePayment=(item:PaymentMethod)=>{if(confirm(`Remove ${item.currencyName}?`))deletePayment.mutate({id:item.id},{onSuccess:()=>qc.invalidateQueries({queryKey:getListPaymentMethodsQueryKey()})});};
-  const removeContact=(item:Contact)=>{if(confirm(`Remove ${item.labelName}?`))deleteContact.mutate({id:item.id},{onSuccess:()=>qc.invalidateQueries({queryKey:getListContactsQueryKey()})});};
+  const toggleContact=(item:Contact)=>{updateContact.mutate({id:item.id,data:{category:item.category,labelName:item.labelName,phoneNumber:item.phoneNumber,messageTemplate:item.messageTemplate,isActive:!item.isActive}},{onSuccess:refreshContacts});};
+  const removeContact=(item:Contact)=>{if(confirm(`Remove ${item.labelName}?`))deleteContact.mutate({id:item.id},{onSuccess:refreshContacts});};
+  const contactCategoryLabel=(item:Contact)=>item.category==='unlock_download'?'Download support':item.category==='playstore_publishing'?'Play Store publishing':'Homepage inquiries';
   const uploadQr=async(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024){setUploadError('Choose a PNG, JPG or WebP image under 5 MB.');return;}setUploadError('');setUploadingQr(true);try{const signed=await uploadUrl.mutateAsync({data:{fileName:file.name.slice(0,120),contentType:file.type as 'image/png'|'image/jpeg'|'image/webp',sizeBytes:file.size,purpose:'payment_qr'}});const uploadTarget=new URL(signed.uploadUrl,import.meta.env.VITE_API_BASE_URL?.trim()||window.location.origin).toString();const response=await fetch(uploadTarget,{method:'PUT',headers:{'Content-Type':file.type},body:file});if(!response.ok)throw new Error('The QR image could not be uploaded.');setQr(signed.objectKey);setQrFileName(file.name);}catch(err){setUploadError(errorMessage(err));}finally{setUploadingQr(false);}};
   return <AdminGate><AdminShell active="settings"><div className="admin-page-heading"><div><div className="eyebrow">SERVICE CONFIGURATION</div><h1>Settings</h1><p>Keep payment instructions and customer support contacts up to date.</p></div></div>
     <section className="settings-section"><div className="settings-heading"><div><h2>Payment methods</h2><p>Shown to customers when a download is ready to unlock.</p></div><button className="btn-primary" onClick={()=>openPayment()} data-testid="button-add-payment"><Plus size={16}/> Add payment method</button></div>
       {payments.isLoading?<div className="settings-skeleton"><i/><i/></div>:payments.isError?<LoadError retry={()=>payments.refetch()}/>:!payments.data?.length?<div className="settings-empty card-surface" data-testid="empty-payment-methods"><span><Settings2/></span><div><b>No payment methods yet</b><p>Add a method to provide customers with payment instructions.</p></div></div>:<div className="settings-list">{payments.data.map(item=><article className="setting-row card-surface" key={item.id} data-testid={`payment-method-${item.id}`}><div className="setting-kind payment-kind"><span className={`active-dot ${item.isActive?'':'inactive'}`}/><div><b>{item.currencyName}</b><small>{item.extraDetails||'No additional instructions'} · {item.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>openPayment(item)} aria-label={`Edit ${item.currencyName}`} data-testid={`button-edit-payment-${item.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>removePayment(item)} aria-label={`Delete ${item.currencyName}`} data-testid={`button-delete-payment-${item.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
     </section>
     <section className="settings-section"><div className="settings-heading"><div><h2>WhatsApp contacts</h2><p>Provide a helpful contact route for customer questions.</p></div><button className="btn-primary" onClick={()=>openContact()} data-testid="button-add-contact"><Plus size={16}/> Add contact</button></div>
-      {contacts.isLoading?<div className="settings-skeleton"><i/><i/></div>:contacts.isError?<LoadError retry={()=>contacts.refetch()}/>:!contacts.data?.length?<div className="settings-empty card-surface" data-testid="empty-contacts"><span><Globe2/></span><div><b>No contacts configured</b><p>Add a WhatsApp contact to help customers reach the right person.</p></div></div>:<div className="settings-list">{contacts.data.map(item=><article className="setting-row card-surface" key={item.id} data-testid={`contact-${item.id}`}><div className="setting-kind"><span className={`active-dot ${item.isActive?'':'inactive'}`}/><div><b>{item.labelName}</b><small>{item.phoneNumber} · {item.category==='unlock_download'?'Download support':'Play Store publishing'} · {item.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>openContact(item)} aria-label={`Edit ${item.labelName}`} data-testid={`button-edit-contact-${item.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>removeContact(item)} aria-label={`Delete ${item.labelName}`} data-testid={`button-delete-contact-${item.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
+      {contacts.isLoading?<div className="settings-skeleton"><i/><i/></div>:contacts.isError?<LoadError retry={()=>contacts.refetch()}/>:!contacts.data?.length?<div className="settings-empty card-surface" data-testid="empty-contacts"><span><Globe2/></span><div><b>No contacts configured</b><p>Add a homepage inquiry, download-support, or Play Store contact.</p></div></div>:<div className="settings-list">{contacts.data.map(item=><article className="setting-row card-surface" key={item.id} data-testid={`contact-${item.id}`}><div className="setting-kind"><span className={`active-dot ${item.isActive?'':'inactive'}`}/><div><b>{item.labelName}</b><small>{item.phoneNumber} · {contactCategoryLabel(item)} · {item.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="btn-quiet contact-toggle-button" onClick={()=>toggleContact(item)} disabled={updateContact.isPending} aria-pressed={item.isActive} data-testid={`button-toggle-contact-${item.id}`}>{item.isActive?'Disable':'Enable'}</button><button className="icon-button" onClick={()=>openContact(item)} aria-label={`Edit ${item.labelName}`} data-testid={`button-edit-contact-${item.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>removeContact(item)} aria-label={`Delete ${item.labelName}`} data-testid={`button-delete-contact-${item.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
     </section>
     {(deletePayment.isError||deleteContact.isError)&&<div className="error-box admin-action-error" data-testid="state-settings-delete-error">Could not remove that item. Please try again.</div>}
     {modal&&<div className="modal-backdrop" role="presentation" onClick={()=>setModal(null)}><div className="settings-modal card-surface" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">{modal==='payment'?'PAYMENT SETUP':'CONTACT SETUP'}</div><h2>{modal==='payment'?(editPayment?'Edit payment method':'Add payment method'):(editContact?'Edit contact':'Add WhatsApp contact')}</h2></div><button className="icon-button" onClick={()=>setModal(null)} aria-label="Close dialog" data-testid="button-close-settings-modal"><X/></button></div>
       <form onSubmit={modal==='payment'?savePayment:saveContact} className="settings-form">
-        {modal==='payment'?<><label><span className="label">Currency / method name</span><input className="field" required minLength={2} maxLength={50} value={currency} onChange={e=>setCurrency(e.target.value)} placeholder="e.g. Mobile Money" data-testid="input-payment-currency"/></label><label><span className="label">Payment instructions</span><textarea className="field" rows={3} maxLength={255} value={details} onChange={e=>setDetails(e.target.value)} placeholder="Instructions customers should follow" data-testid="input-payment-details"/></label><label><span className="label">Payment QR image <small className="optional">Optional</small></span><span className={`upload-wrap ${qr||uploadingQr?'upload-wrap-selected':''}`}><UploadCloud size={17}/><span>{uploadingQr?'Uploading image…':qrFileName||(qr?'QR image uploaded':'Choose PNG, JPG or WebP · up to 5 MB')}</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploadingQr} onChange={e=>{void uploadQr(e.currentTarget.files?.[0]);e.currentTarget.value='';}} data-testid="input-payment-qr-file" aria-label="Choose payment QR image"/></span><small className="payment-upload-hint">{uploadingQr?'Please wait for the image upload to finish.':'The image uploads when selected. Click Save changes to save the payment method.'}</small></label>{uploadError&&<div className="error-box" role="alert" data-testid="state-payment-qr-upload-error">{uploadError}</div>}</>:<><label><span className="label">Contact name</span><input className="field" required value={label} onChange={e=>setLabel(e.target.value)} placeholder="e.g. Download support" data-testid="input-contact-label"/></label><label><span className="label">WhatsApp phone number</span><input className="field" required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+1 555 012 3456" data-testid="input-contact-phone"/></label><label><span className="label">Contact purpose</span><select className="field" value={category} onChange={e=>setCategory(e.target.value as typeof category)} data-testid="select-contact-category"><option value="unlock_download">Download support</option><option value="playstore_publishing">Play Store publishing</option></select></label><label><span className="label">Message template</span><textarea className="field" required rows={4} value={template} onChange={e=>setTemplate(e.target.value)} placeholder="A suggested message for customers" data-testid="input-contact-template"/></label></>}
+        {modal==='payment'?<><label><span className="label">Currency / method name</span><input className="field" required minLength={2} maxLength={50} value={currency} onChange={e=>setCurrency(e.target.value)} placeholder="e.g. Mobile Money" data-testid="input-payment-currency"/></label><label><span className="label">Payment instructions</span><textarea className="field" rows={3} maxLength={255} value={details} onChange={e=>setDetails(e.target.value)} placeholder="Instructions customers should follow" data-testid="input-payment-details"/></label><label><span className="label">Payment QR image <small className="optional">Optional</small></span><span className={`upload-wrap ${qr||uploadingQr?'upload-wrap-selected':''}`}><UploadCloud size={17}/><span>{uploadingQr?'Uploading image…':qrFileName||(qr?'QR image uploaded':'Choose PNG, JPG or WebP · up to 5 MB')}</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploadingQr} onChange={e=>{void uploadQr(e.currentTarget.files?.[0]);e.currentTarget.value='';}} data-testid="input-payment-qr-file" aria-label="Choose payment QR image"/></span><small className="payment-upload-hint">{uploadingQr?'Please wait for the image upload to finish.':'The image uploads when selected. Click Save changes to save the payment method.'}</small></label>{uploadError&&<div className="error-box" role="alert" data-testid="state-payment-qr-upload-error">{uploadError}</div>}</>:<><label><span className="label">Contact name</span><input className="field" required value={label} onChange={e=>setLabel(e.target.value)} placeholder="e.g. Download support" data-testid="input-contact-label"/></label><label><span className="label">WhatsApp phone number</span><input className="field" required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+1 555 012 3456" data-testid="input-contact-phone"/></label><label><span className="label">Contact purpose</span><select className="field" value={category} onChange={e=>setCategory(e.target.value as typeof category)} data-testid="select-contact-category"><option value="general_inquiry">Homepage inquiry</option><option value="unlock_download">Download support</option><option value="playstore_publishing">Play Store publishing</option></select></label><label><span className="label">Message template</span><textarea className="field" required rows={4} value={template} onChange={e=>setTemplate(e.target.value)} placeholder={category==='general_inquiry'?'Hello! I have a question about WebToApp Cloud. Please share more information.':'Use {PIN}, {APP_NAME}, and {URL} to fill in request details.'} data-testid="input-contact-template"/><small className="field-help" data-testid="contact-template-hint">{category==='general_inquiry'?'Homepage visitors may not have an app PIN. Do not include a PIN placeholder.':'Use {PIN} or [Enter PIN] to insert the customer PIN in status or build messages. {APP_NAME} and {URL} are filled when available.'}</small></label></>}
         <label className="active-toggle"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)} data-testid="input-setting-active"/> Active and available to customers</label>
         {(createPayment.isError||updatePayment.isError||createContact.isError||updateContact.isError)&&<div className="error-box" data-testid="state-settings-save-error">Could not save changes. Please check the fields and try again.</div>}
         <div className="modal-actions"><button type="button" className="btn-quiet" onClick={()=>setModal(null)} data-testid="button-cancel-settings">Cancel</button><button type="submit" className="btn-primary" disabled={uploadingQr||createPayment.isPending||updatePayment.isPending||createContact.isPending||updateContact.isPending} data-testid="button-save-settings">{uploadingQr?'Uploading image…':createPayment.isPending||updatePayment.isPending||createContact.isPending||updateContact.isPending?'Saving…':'Save changes'} <Check size={15}/></button></div>

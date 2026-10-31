@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     paymentMethods: [],
     contacts: [] as { category: string; labelName: string; phoneNumber: string; messageTemplate: string }[],
   },
+  adminContacts: [] as { id: number; category: string; labelName: string; phoneNumber: string; messageTemplate: string; isActive: boolean }[],
   configError: false,
   captcha: { id: 'mock-captcha', imageDataUrl: 'data:image/png;base64,AA==' },
   currentStatus: null as unknown,
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   })),
   adminLogin: vi.fn(),
   generatePlayStoreRequest: vi.fn(),
+  updateContact: vi.fn(),
   downloadRequest: vi.fn(),
   uploadUrlRequest: vi.fn(),
   clipboardWrite: vi.fn(),
@@ -109,6 +111,21 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     })),
     useRequestUploadUrl: vi.fn(() => ({ mutateAsync: mocks.uploadUrlRequest })),
     useRecordContactClick: vi.fn(() => ({ mutate: vi.fn() })),
+    useListContacts: vi.fn(() => ({ data: mocks.adminContacts, isLoading: false, isError: false, refetch: vi.fn() })),
+    useListPaymentMethods: vi.fn(() => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() })),
+    useCreatePaymentMethod: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
+    useUpdatePaymentMethod: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
+    useDeletePaymentMethod: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
+    useCreateContact: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
+    useUpdateContact: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      mutate: (input: unknown, callbacks?: { onSuccess?: () => void }) => {
+        mocks.updateContact(input);
+        callbacks?.onSuccess?.();
+      },
+    })),
+    useDeleteContact: vi.fn(() => ({ isPending: false, isError: false, mutate: vi.fn() })),
     useCreateAppRequest: vi.fn(() => ({
       isPending: false,
       isError: false,
@@ -238,6 +255,7 @@ beforeEach(() => {
   mocks.config.playStoreOfferUsd = 0;
   mocks.config.activeAds = [];
   mocks.config.contacts = [];
+  mocks.adminContacts = [];
   mocks.currentStatus = null;
   mocks.nextStatus = null;
   mocks.adminAuthenticated = false;
@@ -252,6 +270,7 @@ beforeEach(() => {
   mocks.accessRequest.mockClear();
   mocks.adminLogin.mockReset();
   mocks.generatePlayStoreRequest.mockClear();
+  mocks.updateContact.mockClear();
   mocks.downloadRequest.mockClear();
   mocks.uploadUrlRequest.mockReset();
   mocks.clipboardWrite.mockResolvedValue(undefined);
@@ -300,7 +319,7 @@ describe('customer PIN return flow', () => {
       category: 'playstore_publishing',
       labelName: 'Play Store publishing',
       phoneNumber: '+1 555 123 4567',
-      messageTemplate: 'I would like help publishing my app.',
+      messageTemplate: 'I would like help publishing my app. My App PIN is [Enter PIN].',
     }] as never[];
     mocks.config.activeAds = [
       { id: 1, name: 'Header banner', placement: 'header', clientId: 'ca-pub-1234567890123456', slotId: '1111111111', format: 'auto', responsive: true },
@@ -315,6 +334,9 @@ describe('customer PIN return flow', () => {
     const publishingLink = screen.getByTestId('link-playstore-inquiry') as HTMLAnchorElement;
     expect(publishingLink.textContent).toContain('Contact for publishing');
     expect(publishingLink.getAttribute('href')).toContain('wa.me/15551234567');
+    const publishingMessage = new URL(publishingLink.href).searchParams.get('text') ?? '';
+    expect(publishingMessage).toContain('I would like to learn more about Google Play publishing');
+    expect(publishingMessage).not.toMatch(/PIN|\[Enter PIN\]/i);
     expect(publishingLink.querySelector('.whatsapp-mark')).toBeTruthy();
     expect(document.querySelector('.google-play-mark')).toBeTruthy();
     expect(document.querySelector('.ad-header ins')).toBeTruthy();
@@ -347,6 +369,68 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('link-footer-start').getAttribute('href')).toBe('/create');
     expect(screen.getByTestId('link-footer-status').getAttribute('href')).toBe('/status');
     expect(screen.queryByTestId('link-footer-admin')).toBeNull();
+  });
+
+  it('uses the configured homepage inquiry message without requiring an app PIN', () => {
+    mocks.config.contacts = [{
+      category: 'general_inquiry',
+      labelName: 'Ask a question',
+      phoneNumber: '+1 555 123 4567',
+      messageTemplate: 'Hello! I have a general question about WebToApp Cloud.',
+    }];
+    render(<App />);
+
+    const link = screen.getByTestId('link-support-contact-0') as HTMLAnchorElement;
+    const message = new URL(link.href).searchParams.get('text') ?? '';
+    expect(message).toBe('Hello! I have a general question about WebToApp Cloud.');
+    expect(message).not.toMatch(/PIN|\[Enter PIN\]/i);
+  });
+
+  it('falls back to a PIN-free homepage question when no general contact exists', () => {
+    mocks.config.contacts = [{
+      category: 'playstore_publishing',
+      labelName: 'Play Store publishing',
+      phoneNumber: '+1 555 123 4567',
+      messageTemplate: 'I need help. My App PIN is [Enter PIN].',
+    }];
+    render(<App />);
+
+    const link = screen.getByTestId('link-support-contact-0') as HTMLAnchorElement;
+    const message = new URL(link.href).searchParams.get('text') ?? '';
+    expect(link.textContent).toContain('Ask a question');
+    expect(message).toBe('Hello! I have a question about WebToApp Cloud. Please share more information.');
+    expect(message).not.toMatch(/PIN|\[Enter PIN\]/i);
+  });
+
+  it('lets admins toggle a general inquiry contact and add PIN-free templates', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminContacts = [{
+      id: 19,
+      category: 'general_inquiry',
+      labelName: 'Homepage questions',
+      phoneNumber: '+1 555 123 4567',
+      messageTemplate: 'Hello! I have a question about WebToApp Cloud.',
+      isActive: true,
+    }];
+    goTo('/admin/settings');
+    render(<App />);
+
+    expect(screen.getByText(/Homepage inquiries · Active/)).toBeTruthy();
+    await userEvent.click(screen.getByTestId('button-toggle-contact-19'));
+    expect(mocks.updateContact).toHaveBeenCalledWith({
+      id: 19,
+      data: {
+        category: 'general_inquiry',
+        labelName: 'Homepage questions',
+        phoneNumber: '+1 555 123 4567',
+        messageTemplate: 'Hello! I have a question about WebToApp Cloud.',
+        isActive: false,
+      },
+    });
+
+    await userEvent.click(screen.getByTestId('button-add-contact'));
+    expect((screen.getByTestId('select-contact-category') as HTMLSelectElement).value).toBe('general_inquiry');
+    expect(screen.getByTestId('contact-template-hint').textContent).toContain('Do not include a PIN placeholder');
   });
 
   it('uploads the selected logo without CAPTCHA and keeps CAPTCHA on app submission', async () => {
@@ -628,7 +712,7 @@ describe('customer PIN return flow', () => {
       category: 'unlock_download',
       labelName: 'Download support',
       phoneNumber: '+1 (555) 123-4567',
-      messageTemplate: 'Hi, help me unlock {APP_NAME}; PIN {PIN}.',
+      messageTemplate: 'Hi, help me unlock {APP_NAME}; My 6-digit App PIN is: [Enter PIN].',
     }];
     mocks.nextStatus = { ...readyUnlockedBuild, isUnlocked: false };
     goTo('/status');
@@ -649,7 +733,7 @@ describe('customer PIN return flow', () => {
     expect(whatsappUrl.host).toBe('wa.me');
     expect(whatsappUrl.pathname).toBe('/15551234567');
     expect(whatsappUrl.searchParams.get('text')).toBe(
-      'Hi, help me unlock Northside Bakery; PIN 482913.',
+      'Hi, help me unlock Northside Bakery; My 6-digit App PIN is: 482913.',
     );
   });
 

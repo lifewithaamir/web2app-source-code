@@ -805,6 +805,7 @@ td>small { display:block;margin-top:4px; }
 .active-dot { width:8px;height:8px;border-radius:50%;background:#5eaa75;flex:none; }
 .active-dot.inactive { background:#b5bfbe; }
 .row-actions { display:flex;gap:5px;flex:none; }
+.contact-toggle-button { min-height:30px;padding:6px 9px;font-size:11px;white-space:nowrap; }
 .icon-button { color:#71868e;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;transition:background .16s,color .16s; }
 .icon-button:hover { background:#eaf2f2;color:#2678a7; }
 .danger-icon:hover { background:#fff0ec;color:#aa4a39; }

@@ -50,7 +50,7 @@ export const GetPublicConfigResponse = zod.object({
   "qrUrl": zod.string().nullish()
 })),
   "contacts": zod.array(zod.object({
-  "category": zod.enum(['unlock_download', 'playstore_publishing']),
+  "category": zod.enum(['unlock_download', 'playstore_publishing', 'general_inquiry']),
   "labelName": zod.string(),
   "phoneNumber": zod.string(),
   "messageTemplate": zod.string()
@@ -72,7 +72,7 @@ export const CreateCaptchaResponse = zod.object({
  * @summary Record an anonymous customer interest click
  */
 export const RecordContactClickBody = zod.object({
-  "category": zod.enum(['unlock_download', 'playstore_publishing'])
+  "category": zod.enum(['unlock_download', 'playstore_publishing', 'general_inquiry'])
 })
 
 export const RecordContactClickResponse = zod.object({
@@ -609,7 +609,7 @@ export const ListAdminAppsResponse = zod.object({
 
 
 /**
- * @summary List app profiles retained for Play Store preparation
+ * @summary List selected Play Store package requests
  */
 export const listAdminPlayStoreRequestsQueryPageDefault = 1;
 
@@ -943,7 +943,7 @@ export const DeletePaymentMethodResponse = zod.object({
  */
 export const ListContactsResponseItem = zod.object({
   "id": zod.number(),
-  "category": zod.enum(['unlock_download', 'playstore_publishing']),
+  "category": zod.enum(['unlock_download', 'playstore_publishing', 'general_inquiry']),
   "labelName": zod.string(),
   "phoneNumber": zod.string(),
   "messageTemplate": zod.string(),
@@ -964,7 +964,7 @@ export const createContactBodyMessageTemplateMax = 1000;
 
 
 export const CreateContactBody = zod.object({
-  "category": zod.enum(['unlock_download', 'playstore_publishing']),
+  "category": zod.enum(['unlock_download', 'playstore_publishing', 'general_inquiry']),
   "labelName": zod.string().min(createContactBodyLabelNameMin).max(createContactBodyLabelNameMax),
   "phoneNumber": zod.string().regex(createContactBodyPhoneNumberRegExp),
   "messageTemplate": zod.string().min(1).max(createContactBodyMessageTemplateMax),
@@ -973,7 +973,7 @@ export const CreateContactBody = zod.object({
 
 export const CreateContactResponse = zod.object({
   "id": zod.number(),
-  "category": zod.enum(['unlock_download', 'playstore_publishing']),
+  "category": zod.enum(['unlock_download', 'playstore_publishing', 'general_inquiry']),
   "labelName": zod.string(),
   "phoneNumber": zod.string(),
   "messageTemplate": zod.string(),
@@ -1000,7 +1000,7 @@ export const updateContactBodyMessageTemplateMax = 1000;
 
 
 export const UpdateContactBody = zod.object({
-  "category": zod.enum(['unlock_download', 'playstore_publishing']),
+  "category": zod.enum(['unlock_download', 'playstore_publishing', 'general_inquiry']),
   "labelName": zod.string().min(updateContactBodyLabelNameMin).max(updateContactBodyLabelNameMax),
   "phoneNumber": zod.string().regex(updateContactBodyPhoneNumberRegExp),
   "messageTemplate": zod.string().min(1).max(updateContactBodyMessageTemplateMax),
@@ -1009,7 +1009,7 @@ export const UpdateContactBody = zod.object({
 
 export const UpdateContactResponse = zod.object({
   "id": zod.number(),
-  "category": zod.enum(['unlock_download', 'playstore_publishing']),
+  "category": zod.enum(['unlock_download', 'playstore_publishing', 'general_inquiry']),
   "labelName": zod.string(),
   "phoneNumber": zod.string(),
   "messageTemplate": zod.string(),

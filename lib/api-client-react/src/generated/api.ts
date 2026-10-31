@@ -2208,7 +2208,7 @@ export const getListAdminPlayStoreRequestsUrl = (params?: ListAdminPlayStoreRequ
 }
 
 /**
- * @summary List app profiles retained for Play Store preparation
+ * @summary List selected Play Store package requests
  */
 export const listAdminPlayStoreRequests = async (params?: ListAdminPlayStoreRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStoreRequestPage> => {
 
@@ -2255,7 +2255,7 @@ export type ListAdminPlayStoreRequestsQueryError = ErrorType<unknown>
 
 
 /**
- * @summary List app profiles retained for Play Store preparation
+ * @summary List selected Play Store package requests
  */
 
 export function useListAdminPlayStoreRequests<TData = Awaited<ReturnType<typeof listAdminPlayStoreRequests>>, TError = ErrorType<unknown>>(
