@@ -7,6 +7,7 @@ const CLEANUP_LOCK_NAMESPACE = 73_000;
 const CLEANUP_LOCK_ID = 1;
 const REQUEST_BATCH_SIZE = 500;
 const TICKET_BATCH_SIZE = 1_000;
+const PLAY_STORE_PACKAGE_BATCH_SIZE = 500;
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1_000;
 
 type ExpiredRequest = {
@@ -24,6 +25,88 @@ type ExpiredUploadTicket = {
   tokenHash: string;
   objectKey: string;
 };
+
+async function cleanupExpiredPlayStorePackages(
+  client: CleanupClient,
+): Promise<void> {
+  const expiredPackages = await client.query<{
+    id: number;
+    objectKey: string;
+  }>(
+    `WITH candidates AS (
+       SELECT id
+         FROM web2app_app_requests
+        WHERE (
+          (
+            play_store_status = 'ready'
+            AND play_store_package_object_key IS NOT NULL
+            AND (
+              (
+                play_store_package_first_download_at IS NOT NULL
+                AND play_store_package_first_download_at <=
+                  CURRENT_TIMESTAMP - INTERVAL '2 hours'
+              )
+              OR (
+                play_store_package_first_download_at IS NULL
+                AND COALESCE(play_store_package_generated_at, created_at) <=
+                  CURRENT_TIMESTAMP - INTERVAL '3 days'
+              )
+            )
+          )
+          OR (
+            play_store_status = 'expired'
+            AND play_store_package_object_key IS NOT NULL
+          )
+        )
+        ORDER BY COALESCE(
+          play_store_package_first_download_at,
+          play_store_package_generated_at,
+          created_at
+        )
+        LIMIT $1
+        FOR UPDATE SKIP LOCKED
+     )
+     UPDATE web2app_app_requests AS request
+        SET play_store_status = 'expired'
+       FROM candidates
+      WHERE request.id = candidates.id
+     RETURNING request.id,
+               request.play_store_package_object_key AS "objectKey"`,
+    [PLAY_STORE_PACKAGE_BATCH_SIZE],
+  );
+
+  for (const item of expiredPackages.rows) {
+    if (!item.objectKey || !isValidObjectKey(item.objectKey)) {
+      logger.warn(
+        { appRequestId: item.id, objectKey: item.objectKey },
+        "Expired Play Store package has an invalid object key",
+      );
+      continue;
+    }
+    try {
+      await deleteStoredObject(item.objectKey);
+      await client.query(
+        `UPDATE web2app_app_requests
+            SET play_store_package_object_key = NULL
+          WHERE id = $1
+            AND play_store_package_object_key = $2
+            AND play_store_status = 'expired'`,
+        [item.id, item.objectKey],
+      );
+      await client.query(
+        `UPDATE web2app_upload_tickets
+            SET expires_at = LEAST(expires_at, CURRENT_TIMESTAMP)
+          WHERE object_key = $1`,
+        [item.objectKey],
+      );
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: item.id, objectKey: item.objectKey },
+        "Could not remove an expired Play Store ZIP; cleanup will retry",
+      );
+    }
+  }
+}
 
 type CleanupClient = {
   query<T>(
@@ -138,6 +221,7 @@ export async function cleanupExpiredRequests(): Promise<{
     }
 
     await retireExpiredCustomerAccess(client);
+    await cleanupExpiredPlayStorePackages(client);
     const expiredRequests = await client.query<ExpiredRequest>(
       `SELECT id,
               pin,

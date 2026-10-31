@@ -15,4 +15,5 @@ export const AdminPlayStorePackageStatus = {
   ready: 'ready',
   failed: 'failed',
   removed_early: 'removed_early',
+  expired: 'expired',
 } as const;

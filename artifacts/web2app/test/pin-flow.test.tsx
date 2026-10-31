@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   adminSessionError: null as unknown,
   adminAppsQueryArgs: [] as unknown[],
   adminAppsResult: { items: [], page: 1, pageSize: 10, total: 11 } as unknown,
+  adminPlayStoreQueryArgs: [] as unknown[],
+  adminPlayStoreResult: { items: [], page: 1, pageSize: 10, total: 0 } as unknown,
   adminSystemLogsQueryArgs: [] as unknown[],
   adminSystemLogsResult: { items: [], page: 1, pageSize: 20, total: 0 } as unknown,
   createRequest: vi.fn(),
@@ -36,6 +38,7 @@ const mocks = vi.hoisted(() => ({
     error: null,
   })),
   adminLogin: vi.fn(),
+  generatePlayStoreRequest: vi.fn(),
   downloadRequest: vi.fn(),
   uploadUrlRequest: vi.fn(),
   clipboardWrite: vi.fn(),
@@ -63,6 +66,25 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       mocks.adminAppsQueryArgs.push(params);
       return { data: mocks.adminAppsResult, isLoading: false, isError: false, refetch: vi.fn() };
     }),
+    useListAdminPlayStoreRequests: vi.fn((params: unknown) => {
+      mocks.adminPlayStoreQueryArgs.push(params);
+      return {
+        data: mocks.adminPlayStoreResult,
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+        refetch: vi.fn(),
+      };
+    }),
+    useGenerateAdminPlayStorePackage: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      variables: null,
+      mutate: (input: unknown, callbacks?: { onSuccess?: () => void }) => {
+        mocks.generatePlayStoreRequest(input);
+        callbacks?.onSuccess?.();
+      },
+    })),
     useListAdminSystemLogs: vi.fn((params: unknown) => {
       mocks.adminSystemLogsQueryArgs.push(params);
       const page = (params as { page?: number }).page ?? 1;
@@ -221,11 +243,15 @@ beforeEach(() => {
   mocks.adminAuthenticated = false;
   mocks.adminSessionError = null;
   mocks.adminAppsQueryArgs.length = 0;
+  mocks.adminAppsResult = { items: [], page: 1, pageSize: 10, total: 11 };
+  mocks.adminPlayStoreQueryArgs.length = 0;
+  mocks.adminPlayStoreResult = { items: [], page: 1, pageSize: 10, total: 0 };
   mocks.adminSystemLogsQueryArgs.length = 0;
   mocks.adminSystemLogsResult = { items: [], page: 1, pageSize: 20, total: 0 };
   mocks.createRequest.mockClear();
   mocks.accessRequest.mockClear();
   mocks.adminLogin.mockReset();
+  mocks.generatePlayStoreRequest.mockClear();
   mocks.downloadRequest.mockClear();
   mocks.uploadUrlRequest.mockReset();
   mocks.clipboardWrite.mockResolvedValue(undefined);
@@ -712,6 +738,14 @@ describe('customer PIN return flow', () => {
     expect(screen.queryByTestId('input-search-app-pin')).toBeNull();
   });
 
+  it('shows the Play Store packages navigation on a direct admin page load', async () => {
+    mocks.adminAuthenticated = true;
+    goTo('/admin/google-ads');
+    render(<App />);
+
+    expect(await screen.findByTestId('link-admin-playstore')).toBeTruthy();
+  });
+
   it('keeps the bare /admin path on the branded not-found page', async () => {
     goTo('/admin');
     render(<App />);
@@ -750,6 +784,74 @@ describe('customer PIN return flow', () => {
       expect(mocks.adminSystemLogsQueryArgs.at(-1)).toMatchObject({ page: 2, pageSize: 20 });
     });
     expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+  });
+
+  it('starts a Play Store package for the selected app request', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminAppsResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Play Store test app',
+        websiteUrl: 'https://example.com',
+        status: 'ready',
+        isUnlocked: true,
+        createdAt: '2026-10-30T09:00:00.000Z',
+        expiresAt: '2026-11-02T09:00:00.000Z',
+        playStoreStatus: 'available',
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/apps');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-generate-playstore-609434'));
+    expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
+      pin: '609434',
+      data: { applicationId: 'com.webtoappcloud.apps.app609434' },
+    });
+  });
+
+  it('shows only selected Play Store packages and keeps pagination available', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminPlayStoreResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Selected app',
+        websiteUrl: 'https://example.com',
+        themeColor: '#17243A',
+        logoRatio: '1:1',
+        logoUrl: null,
+        selectedLanguages: ['en'],
+        defaultLanguage: 'en',
+        status: 'ready',
+        customerExpiresAt: '2026-11-02T09:00:00.000Z',
+        profileExpiresAt: '2026-11-13T09:00:00.000Z',
+        packageStatus: 'ready',
+        applicationId: 'com.webtoappcloud.apps.app609434',
+        packageError: null,
+        packageGeneratedAt: '2026-10-30T09:00:00.000Z',
+        packageExpiresAt: '2026-11-02T09:00:00.000Z',
+        packageRemovedEarlyAt: null,
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 21,
+    };
+    goTo('/admin/playstore');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Play Store packages' })).toBeTruthy();
+    expect(screen.getByTestId('row-playstore-609434')).toBeTruthy();
+    expect(screen.getByText('21 selected requests')).toBeTruthy();
+    expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => {
+      expect(mocks.adminPlayStoreQueryArgs.at(-1)).toMatchObject({ page: 2, pageSize: 10 });
+    });
+    expect(screen.getByText('Page 2 of 3')).toBeTruthy();
   });
 
   it('searches app requests by PIN and resets pagination before querying', async () => {

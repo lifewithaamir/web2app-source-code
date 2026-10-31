@@ -599,6 +599,7 @@ export const ListAdminAppsResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
   "expiresAt": zod.coerce.date(),
+  "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "queueNumber": zod.number().min(1).multipleOf(listAdminAppsResponseItemsItemQueueNumberMultipleOf).nullish()
 })),
   "page": zod.number(),
@@ -638,10 +639,11 @@ export const ListAdminPlayStoreRequestsResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed']),
   "customerExpiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),
-  "packageStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early']),
+  "packageStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "applicationId": zod.string(),
   "packageError": zod.string().nullish(),
   "packageGeneratedAt": zod.coerce.date().nullish(),
+  "packageExpiresAt": zod.coerce.date().nullable(),
   "packageRemovedEarlyAt": zod.coerce.date().nullish()
 })),
   "page": zod.number(),
@@ -686,10 +688,11 @@ export const GenerateAdminPlayStorePackageResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed']),
   "customerExpiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),
-  "packageStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early']),
+  "packageStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "applicationId": zod.string(),
   "packageError": zod.string().nullish(),
   "packageGeneratedAt": zod.coerce.date().nullish(),
+  "packageExpiresAt": zod.coerce.date().nullable(),
   "packageRemovedEarlyAt": zod.coerce.date().nullish()
 })
 
@@ -839,6 +842,7 @@ export const UpdateAdminAppResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
   "expiresAt": zod.coerce.date(),
+  "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "queueNumber": zod.number().min(1).multipleOf(updateAdminAppResponseQueueNumberMultipleOf).nullish()
 })
 

@@ -951,8 +951,15 @@ function AdminApps() {
   const appStatus=status&& !queueOnly?status as 'queued'|'building'|'ready'|'failed':undefined;
   const listParams={page,pageSize:10,...(appStatus?{status:appStatus}:{}),...(queueOnly?{queueOnly:true}:{}),...(pinFilter?{pin:pinFilter}:{})};
   const query=useListAdminApps(listParams);
-  const update=useUpdateAdminApp();const qc=useQueryClient();const result=query.data;
+  const update=useUpdateAdminApp();const generatePlayStore=useGenerateAdminPlayStorePackage();const qc=useQueryClient();const result=query.data;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
+  const startPlayStorePackage=(pin:string)=>generatePlayStore.mutate(
+    {pin,data:{applicationId:`com.webtoappcloud.apps.app${pin}`}},
+    {onSuccess:()=>{
+      void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)});
+      void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey({page:1,pageSize:10})});
+    }},
+  );
   const submitPinSearch=(event:FormEvent)=>{event.preventDefault();if(pinInput.length!==6)return;setPage(1);setPinFilter(pinInput);};
   const clearPinSearch=()=>{setPage(1);setPinInput('');setPinFilter('');};
   return <AdminGate><AdminShell active="apps">
@@ -989,7 +996,7 @@ function AdminApps() {
     <div className="table-card card-surface">
       {query.isLoading?<div className="table-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
         <div className="empty-state"><div className="empty-icon"><AppWindow/></div><h3>{pinFilter?'No matching request':queueOnly?'The build queue is empty':'No requests here yet'}</h3><p>{pinFilter?`No app request matches PIN ${pinFilter}.`:queueOnly?'There are no active builds waiting or running right now.':'When customers request an app, their build details will appear here.'}</p></div>:
-        <div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>CREATED</th><th>DOWNLOAD</th><th/></tr></thead>
+        <div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>CREATED</th><th>DOWNLOAD</th><th>PLAY STORE</th><th>ACTIONS</th></tr></thead>
           <tbody>{result.items.map(app=><tr key={app.pin} data-testid={`row-app-${app.pin}`}>
             {queueOnly&&<td className="font-mono" data-testid={`text-queue-number-${app.pin}`}>{app.queueNumber===null||app.queueNumber===undefined?'—':`#${app.queueNumber}`}</td>}
             <td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small></td>
@@ -997,11 +1004,18 @@ function AdminApps() {
             <td><span className={`status-pill status-${app.status}`}>{app.status}</span></td>
             <td>{new Date(app.createdAt).toLocaleDateString()}</td>
             <td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td>
+            <td>{!app.playStoreStatus||app.playStoreStatus==='available'
+              ? <button className="small-action playstore-action" type="button" disabled={generatePlayStore.isPending&&generatePlayStore.variables?.pin===app.pin} onClick={()=>startPlayStorePackage(app.pin)} aria-label={`Generate Play Store ZIP for ${app.appName}`} data-testid={`button-generate-playstore-${app.pin}`}>
+                  {generatePlayStore.isPending&&generatePlayStore.variables?.pin===app.pin?<><RefreshCw size={12} className="spin"/> Starting…</>:<><GooglePlayMark/> Generate ZIP</>}
+                </button>
+              : <Link className="small-action playstore-action" href="/admin/playstore" data-testid={`link-playstore-package-${app.pin}`}>View package</Link>}
+            </td>
             <td><button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button></td>
           </tr>)}</tbody>
         </table></div>}
     </div>
     {update.isError&&<div className="error-box admin-action-error" data-testid="state-lock-error">Could not update download access. Please retry the action.</div>}
+    {generatePlayStore.isError&&<div className="error-box admin-action-error" role="alert">The Play Store ZIP could not be started. Check storage and build settings, then retry.</div>}
     <div className="pagination"><span>{result?`Page ${result.page} of ${Math.max(1,Math.ceil(result.total/result.pageSize))}`:'—'}</span><div>
       <button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button>
       <button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=Math.ceil(result.total/result.pageSize)} aria-label="Next page" data-testid="button-page-next"><ChevronRight size={16}/></button>
@@ -1016,44 +1030,30 @@ function AdminPlayStoreRequests() {
   const query=useListAdminPlayStoreRequests(params,{query:{queryKey:getListAdminPlayStoreRequestsQueryKey(params),refetchInterval:15_000}});
   const generate=useGenerateAdminPlayStorePackage();
   const qc=useQueryClient();
-  const [applicationIds,setApplicationIds]=useState<Record<string,string>>({});
   const result=query.data;
-  useEffect(()=>{
-    if(!result)return;
-    setApplicationIds(current=>{
-      const next={...current};
-      result.items.forEach(item=>{if(!next[item.pin])next[item.pin]=item.applicationId;});
-      return next;
-    });
-  },[result]);
   const pageCount=Math.max(1,Math.ceil((result?.total??0)/pageSize));
   const packageHref=(pin:string)=>`${API_BASE_URL}/api/admin/playstore-requests/${encodeURIComponent(pin)}/download`;
   return <AdminGate><AdminShell active="playstore">
     <div className="admin-page-heading">
-      <div><div className="eyebrow">PRIVATE APP PROFILES</div><h1>Play Store packages</h1><p>Generate a signed Android App Bundle and store-preparation ZIP from a saved app request.</p></div>
+      <div><div className="eyebrow">SELECTED REQUESTS</div><h1>Play Store packages</h1><p>Package status and ZIP downloads.</p></div>
       <button className="btn-quiet" onClick={()=>query.refetch()} disabled={query.isFetching} data-testid="button-refresh-playstore"><RefreshCw size={15}/> Refresh</button>
     </div>
-    <div className="storage-policy-note playstore-retention-note">
-      <b>14-day admin retention</b>
-      <p>App profiles and package files are kept for up to 14 days from the original request. Customer PIN access and APK cleanup keep their separate existing expiry. Storage-cap cleanup can remove a package early.</p>
-    </div>
-    <div className="playstore-security-note"><ShieldCheck size={17}/><span>The ZIP contains a private upload key and password. Download it only on a trusted device and store it securely. Packages are not published automatically.</span></div>
-    <div className="table-toolbar"><div className="table-count">{result?`${result.total} retained profile${result.total===1?'':'s'}`:'Loading profiles'}</div><span className="field-help">Newest request first</span></div>
+    <div className="playstore-security-note"><ShieldCheck size={15}/><span>ZIP files contain a private signing key. Store them securely.</span></div>
+    <div className="table-toolbar"><div className="table-count">{result?`${result.total} selected request${result.total===1?'':'s'}`:'Loading packages'}</div><span className="field-help">Newest first</span></div>
     {query.isLoading?<div className="table-card card-surface"><div className="table-skeleton"><i/><i/><i/></div></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
-      <div className="empty-state card-surface"><div className="empty-icon"><GooglePlayMark/></div><h3>No retained app profiles</h3><p>Profiles eligible for Play Store package preparation will appear here for 14 days after request submission.</p></div>:
+      <div className="empty-state card-surface"><div className="empty-icon"><GooglePlayMark/></div><h3>No selected requests</h3><p>Start a Play Store ZIP from the App requests tab.</p></div>:
       <div className="playstore-request-list">{result.items.map(app=>{
         const generating=generate.isPending&&generate.variables?.pin===app.pin;
-        const expired=Date.parse(app.customerExpiresAt)<=Date.now();
+        const retrying=app.packageStatus==='failed';
         return <article className="playstore-request-card card-surface" key={app.pin} data-testid={`row-playstore-${app.pin}`}>
           <div className="playstore-request-main">
             {app.logoUrl?<img className="playstore-request-logo" src={app.logoUrl} alt={`${app.appName} app logo`} loading="lazy"/>:<span className="playstore-request-logo is-empty"><Smartphone size={20}/></span>}
             <div className="playstore-request-details">
-              <div className="playstore-request-title"><div><h2>{app.appName}</h2><span className="pin-small font-mono">PIN {app.pin}</span></div><span className={`status-pill status-${app.packageStatus==='ready'?'ready':app.packageStatus==='failed'?'failed':app.packageStatus==='building'?'building':'queued'}`}>{app.packageStatus.replace('_',' ')}</span></div>
+              <div className="playstore-request-title"><div><h2>{app.appName}</h2><span className="pin-small font-mono">PIN {app.pin}</span></div><span className={`status-pill status-${app.packageStatus==='ready'?'ready':app.packageStatus==='building'?'building':app.packageStatus==='available'?'queued':'failed'}`}>{app.packageStatus.replace('_',' ')}</span></div>
               <a className="table-link" href={app.websiteUrl} target="_blank" rel="noreferrer">{app.websiteUrl}<ExternalLink size={12}/></a>
-              <div className="playstore-request-meta"><span>{expired?'Customer PIN expired':'Customer PIN active until'} {new Date(app.customerExpiresAt).toLocaleString()}</span><span>Publishing profile until {new Date(app.profileExpiresAt).toLocaleDateString()}</span></div>
+              <div className="playstore-request-meta"><span className="font-mono">{app.applicationId}</span>{app.packageStatus==='ready'&&app.packageExpiresAt&&<span>ZIP expires {new Date(app.packageExpiresAt).toLocaleString()}</span>}</div>
               {app.packageRemovedEarlyAt&&<p className="storage-warning" role="status">Storage cleanup removed the previous package early on {new Date(app.packageRemovedEarlyAt).toLocaleString()}. The saved profile is still available.</p>}
               {app.packageError&&<p className="storage-warning" role="alert">{app.packageError}</p>}
-              <label className="application-id-field"><span>Android application ID</span><input className="field font-mono" value={applicationIds[app.pin]??app.applicationId} onChange={event=>setApplicationIds(current=>({...current,[app.pin]:event.target.value.toLowerCase().trim()}))} maxLength={255} aria-label={`Android application ID for ${app.appName}`} data-testid={`input-application-id-${app.pin}`}/><small>Must be globally unique in Google Play. The ID is fixed once the app is published.</small></label>
             </div>
           </div>
           <div className="playstore-request-actions">
@@ -1061,9 +1061,11 @@ function AdminPlayStoreRequests() {
               ? <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
               : app.packageStatus==='building'
                 ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
+                : app.packageStatus==='expired'
+                  ? <span className="playstore-building-state">ZIP expired and deleted.</span>
                 : app.packageStatus==='removed_early'
-                  ? <span className="playstore-building-state">ZIP removed to free storage. Use your saved ZIP to preserve its signing key; contact support before requesting a replacement.</span>
-                : <button className="btn-primary" type="button" disabled={generating||!applicationIds[app.pin]?.trim()} onClick={()=>generate.mutate({pin:app.pin,data:{applicationId:(applicationIds[app.pin]??app.applicationId).trim()}},{onSuccess:()=>void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey(params)})})} data-testid={`button-generate-playstore-${app.pin}`}>{generating?'Starting…':app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
+                  ? <span className="playstore-building-state">ZIP removed to free storage. The saved profile is still available.</span>
+                : <button className="btn-primary" type="button" disabled={generating} onClick={()=>generate.mutate({pin:app.pin,data:{applicationId:app.applicationId}},{onSuccess:()=>void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey(params)})})} data-testid={`button-generate-playstore-${app.pin}`}>{generating?'Starting…':retrying?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
           </div>
         </article>;
       })}</div>}

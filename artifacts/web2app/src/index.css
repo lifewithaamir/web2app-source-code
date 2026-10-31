@@ -760,6 +760,9 @@ td>small { display:block;margin-top:4px; }
 .small-action { display:inline-flex;align-items:center;gap:5px;border-radius:8px;padding:7px 9px;font-size:9px;font-weight:800; }
 .lock-action { background:#eef1ef;color:#687b7d; }
 .unlock-action { background:#e4f1e8;color:#43805b; }
+.playstore-action { border:0;background:#e7f1f4;color:#286e8d;cursor:pointer;white-space:nowrap;text-decoration:none; }
+.playstore-action svg { width:12px;height:12px;flex:none; }
+.playstore-action:disabled { opacity:.65;cursor:wait; }
 .pagination { display:flex;align-items:center;justify-content:space-between;padding:14px 3px;color:#8a989c;font-size:10px; }
 .admin-action-error { margin-top:12px; }
 .pagination>div { display:flex;gap:7px; }

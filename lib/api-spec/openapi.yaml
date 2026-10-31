@@ -608,7 +608,7 @@ paths:
     get:
       operationId: listAdminPlayStoreRequests
       tags: [admin]
-      summary: List app profiles retained for Play Store preparation
+      summary: List selected Play Store package requests
       security:
         - adminSession: []
       parameters:
@@ -627,7 +627,7 @@ paths:
             default: 20
       responses:
         "200":
-          description: Paginated profiles available for Play Store package preparation
+          description: Paginated requests selected for Play Store package preparation
           content:
             application/json:
               schema:
@@ -687,6 +687,8 @@ paths:
                 format: binary
         "404":
           description: Package not found or profile retention ended
+        "410":
+          description: Package retention ended or the ZIP has expired
   /admin/playstore-requests/{pin}/logo:
     get:
       operationId: getAdminPlayStoreRequestLogo

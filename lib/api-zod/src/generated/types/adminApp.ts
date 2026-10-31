@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminPlayStorePackageStatus } from './adminPlayStorePackageStatus';
 import type { BuildStatus } from './buildStatus';
 
 export interface AdminApp {
@@ -15,6 +16,7 @@ export interface AdminApp {
   isUnlocked: boolean;
   createdAt: Date;
   expiresAt: Date;
+  playStoreStatus: AdminPlayStorePackageStatus;
   /**
      * @minimum 1
      * @nullable

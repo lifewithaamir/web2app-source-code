@@ -31,5 +31,7 @@ export interface AdminPlayStoreRequest {
   /** @nullable */
   packageGeneratedAt?: Date | null;
   /** @nullable */
+  packageExpiresAt: Date | null;
+  /** @nullable */
   packageRemovedEarlyAt?: Date | null;
 }

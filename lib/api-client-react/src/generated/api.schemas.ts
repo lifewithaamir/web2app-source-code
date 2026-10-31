@@ -348,6 +348,18 @@ export interface UpdateAdminStorageLimit {
   limitGb: number;
 }
 
+export type AdminPlayStorePackageStatus = typeof AdminPlayStorePackageStatus[keyof typeof AdminPlayStorePackageStatus];
+
+
+export const AdminPlayStorePackageStatus = {
+  available: 'available',
+  building: 'building',
+  ready: 'ready',
+  failed: 'failed',
+  removed_early: 'removed_early',
+  expired: 'expired',
+} as const;
+
 export interface AdminApp {
   pin: string;
   appName: string;
@@ -356,6 +368,7 @@ export interface AdminApp {
   isUnlocked: boolean;
   createdAt: string;
   expiresAt: string;
+  playStoreStatus: AdminPlayStorePackageStatus;
   /**
      * @minimum 1
      * @nullable
@@ -369,17 +382,6 @@ export interface AdminAppPage {
   pageSize: number;
   total: number;
 }
-
-export type AdminPlayStorePackageStatus = typeof AdminPlayStorePackageStatus[keyof typeof AdminPlayStorePackageStatus];
-
-
-export const AdminPlayStorePackageStatus = {
-  available: 'available',
-  building: 'building',
-  ready: 'ready',
-  failed: 'failed',
-  removed_early: 'removed_early',
-} as const;
 
 export type AdminPlayStoreRequestLogoRatio = typeof AdminPlayStoreRequestLogoRatio[keyof typeof AdminPlayStoreRequestLogoRatio];
 
@@ -411,6 +413,8 @@ export interface AdminPlayStoreRequest {
   packageError?: string | null;
   /** @nullable */
   packageGeneratedAt?: string | null;
+  /** @nullable */
+  packageExpiresAt: string | null;
   /** @nullable */
   packageRemovedEarlyAt?: string | null;
 }

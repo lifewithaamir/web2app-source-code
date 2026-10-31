@@ -287,6 +287,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         isUnlocked: appRequestsTable.isUnlocked,
         createdAt: appRequestsTable.createdAt,
         expiresAt: appRequestsTable.expiresAt,
+        playStoreStatus: appRequestsTable.playStoreStatus,
         queueNumber,
       })
       .from(appRequestsTable)
@@ -335,8 +336,20 @@ function adminPlayStoreRequestPayload(app: {
   playStoreApplicationId: string | null;
   playStorePackageError: string | null;
   playStorePackageGeneratedAt: Date | null;
+  playStorePackageFirstDownloadAt: Date | null;
   playStorePackageRemovedEarlyAt: Date | null;
 }) {
+  const packageExpiresAt =
+    app.playStoreStatus === "ready" || app.playStoreStatus === "expired"
+      ? new Date(
+          (app.playStorePackageFirstDownloadAt ??
+            app.playStorePackageGeneratedAt ??
+            app.createdAt).getTime() +
+            (app.playStorePackageFirstDownloadAt
+              ? 2 * 60 * 60 * 1000
+              : 3 * 24 * 60 * 60 * 1000),
+        ).toISOString()
+      : null;
   return {
     pin: app.pin,
     appName: app.appName,
@@ -358,6 +371,7 @@ function adminPlayStoreRequestPayload(app: {
     applicationId: app.playStoreApplicationId ?? `com.webtoappcloud.apps.app${app.pin}`,
     packageError: app.playStorePackageError,
     packageGeneratedAt: app.playStorePackageGeneratedAt?.toISOString() ?? null,
+    packageExpiresAt,
     packageRemovedEarlyAt: app.playStorePackageRemovedEarlyAt?.toISOString() ?? null,
   };
 }
@@ -371,7 +385,10 @@ router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
   const params = ListAdminPlayStoreRequestsQueryParams.parse(req.query);
   const page = Math.max(1, Math.floor(params.page ?? 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize ?? 20)));
-  const filters = retainedPlayStoreProfile;
+  const filters = and(
+    retainedPlayStoreProfile,
+    sql`${appRequestsTable.playStoreStatus} <> 'available'`,
+  );
   const [rows, totalRows] = await Promise.all([
     db
       .select()
@@ -444,6 +461,10 @@ router.post(
       res.status(409).json({ message: "This Play Store package is already being prepared." });
       return;
     }
+    if (app.playStoreStatus === "expired" || app.playStoreStatus === "removed_early") {
+      res.status(410).json({ message: "This Play Store ZIP has expired or was removed." });
+      return;
+    }
 
     const buildToken = randomBytes(32).toString("hex");
     const tokenHash = tokenDigest(buildToken);
@@ -476,6 +497,7 @@ router.post(
         playStorePackageObjectKey: objectKey,
         playStorePackageError: null,
         playStorePackageGeneratedAt: null,
+        playStorePackageFirstDownloadAt: null,
         playStorePackageRemovedEarlyAt: null,
         playStoreBuildTokenHash: tokenHash,
       })
@@ -566,6 +588,9 @@ router.get(
         appName: appRequestsTable.appName,
         packageKey: appRequestsTable.playStorePackageObjectKey,
         status: appRequestsTable.playStoreStatus,
+        packageGeneratedAt: appRequestsTable.playStorePackageGeneratedAt,
+        packageFirstDownloadAt: appRequestsTable.playStorePackageFirstDownloadAt,
+        createdAt: appRequestsTable.createdAt,
       })
       .from(appRequestsTable)
       .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
@@ -579,8 +604,43 @@ router.get(
       res.status(404).json({ message: "The Play Store package is not available." });
       return;
     }
+    const packageExpiresAt =
+      (app.packageFirstDownloadAt ?? app.packageGeneratedAt ?? app.createdAt).getTime() +
+      (app.packageFirstDownloadAt ? 2 * 60 * 60 * 1000 : 3 * 24 * 60 * 60 * 1000);
+    if (Date.now() >= packageExpiresAt) {
+      await db
+        .update(appRequestsTable)
+        .set({ playStoreStatus: "expired" })
+        .where(
+          and(
+            eq(appRequestsTable.pin, pin),
+            eq(appRequestsTable.playStoreStatus, "ready"),
+            eq(appRequestsTable.playStorePackageObjectKey, app.packageKey),
+          ),
+        );
+      res.status(410).json({ message: "This Play Store ZIP has expired." });
+      return;
+    }
     try {
       const object = await readStoredObject(app.packageKey);
+      const [downloadable] = await db
+        .update(appRequestsTable)
+        .set({
+          playStorePackageFirstDownloadAt: sql`COALESCE(${appRequestsTable.playStorePackageFirstDownloadAt}, CURRENT_TIMESTAMP)`,
+        })
+        .where(
+          and(
+            eq(appRequestsTable.pin, pin),
+            eq(appRequestsTable.playStoreStatus, "ready"),
+            eq(appRequestsTable.playStorePackageObjectKey, app.packageKey),
+            retainedPlayStoreProfile,
+          ),
+        )
+        .returning({ pin: appRequestsTable.pin });
+      if (!downloadable) {
+        res.status(410).json({ message: "This Play Store ZIP is no longer available." });
+        return;
+      }
       res.setHeader("Content-Type", "application/zip");
       if (object.contentLength !== undefined) {
         res.setHeader("Content-Length", String(object.contentLength));

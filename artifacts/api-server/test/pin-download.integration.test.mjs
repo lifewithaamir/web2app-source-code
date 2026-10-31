@@ -595,6 +595,10 @@ async function runPlayStoreProfileRetentionPath() {
   clientIps.push(ip);
   trackRateLimitKeys(ip);
   const created = await createAppRequest(ip, "Retained Play Store profile");
+  const unselectedIp = `198.51.100.${nextIp++}`;
+  clientIps.push(unselectedIp);
+  trackRateLimitKeys(unselectedIp);
+  const unselected = await createAppRequest(unselectedIp, "Unselected app profile");
   const session = await accessPin(ip, created.pin);
   assert.equal(session.response.status, 200, "the customer PIN should work before expiry");
   const logoObjectKey = `${randomUUID()}.png`;
@@ -644,12 +648,87 @@ async function runPlayStoreProfileRetentionPath() {
   assert.equal(s3Objects.has(created.apkObjectKey), false);
   assert.equal(s3Objects.has(logoObjectKey), true);
   assert.equal(s3Objects.has(packageObjectKey), true);
+  const packageList = await requestJson(
+    "/api/admin/playstore-requests?page=1&pageSize=100",
+    { ip, cookie: adminCookie },
+  );
+  assert.equal(packageList.response.status, 200);
+  assert.ok(packageList.data.items.some((item) => item.pin === created.pin));
+  assert.ok(
+    !packageList.data.items.some((item) => item.pin === unselected.pin),
+    "unselected app requests must stay out of Play Store packages",
+  );
   const expiredAccess = await accessPin(ip, created.pin);
   assert.equal(expiredAccess.response.status, 401, "customer access must expire independently");
 
-  await pool.query("DELETE FROM web2app_app_requests WHERE pin = $1", [created.pin]);
+  await pool.query(
+    "DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])",
+    [[created.pin, unselected.pin]],
+  );
   s3Objects.delete(logoObjectKey);
   s3Objects.delete(packageObjectKey);
+}
+
+async function runPlayStorePackageExpiryPath() {
+  const olderIp = `198.51.100.${nextIp++}`;
+  const recentDownloadIp = `198.51.100.${nextIp++}`;
+  clientIps.push(olderIp, recentDownloadIp);
+  trackRateLimitKeys(olderIp);
+  trackRateLimitKeys(recentDownloadIp);
+  const notDownloaded = await createAppRequest(olderIp, "Undownloaded package");
+  const downloaded = await createAppRequest(recentDownloadIp, "Downloaded package");
+  const notDownloadedKey = `${randomUUID()}.zip`;
+  const downloadedKey = `${randomUUID()}.zip`;
+  for (const key of [notDownloadedKey, downloadedKey]) {
+    s3Objects.set(key, { bytes: Buffer.from("zip fixture"), contentType: "application/zip" });
+    objectKeys.add(key);
+  }
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET play_store_profile_expires_at = NOW() + INTERVAL '10 days',
+            play_store_status = 'ready',
+            play_store_package_object_key = $2,
+            play_store_package_generated_at = NOW() - INTERVAL '4 days',
+            play_store_package_first_download_at = NULL
+      WHERE pin = $1`,
+    [notDownloaded.pin, notDownloadedKey],
+  );
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET play_store_profile_expires_at = NOW() + INTERVAL '10 days',
+            play_store_status = 'ready',
+            play_store_package_object_key = $2,
+            play_store_package_generated_at = NOW() - INTERVAL '1 day',
+            play_store_package_first_download_at = NOW() - INTERVAL '3 hours'
+      WHERE pin = $1`,
+    [downloaded.pin, downloadedKey],
+  );
+
+  const { cleanupExpiredRequests } = await import(
+    `${pathToFileURL(new URL("../dist/expiry-cleanup.mjs", import.meta.url).pathname)}?package-expiry-test=${randomUUID()}`
+  );
+  await cleanupExpiredRequests();
+  const expired = await pool.query(
+    `SELECT pin, play_store_status, play_store_package_object_key
+       FROM web2app_app_requests
+      WHERE pin = ANY($1::text[])
+      ORDER BY pin`,
+    [[notDownloaded.pin, downloaded.pin]],
+  );
+  assert.equal(expired.rowCount, 2);
+  for (const row of expired.rows) {
+    assert.equal(row.play_store_status, "expired");
+    assert.equal(row.play_store_package_object_key, null);
+  }
+  assert.equal(s3Objects.has(notDownloadedKey), false, "an undownloaded ZIP expires after three days");
+  assert.equal(s3Objects.has(downloadedKey), false, "a ZIP expires two hours after its first download");
+
+  await pool.query(
+    "DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])",
+    [[notDownloaded.pin, downloaded.pin]],
+  );
+  s3Objects.delete(notDownloadedKey);
+  s3Objects.delete(downloadedKey);
 }
 
 async function runAdminAppsSearchPath(ip) {
@@ -1071,6 +1150,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     const s3Build = await runStorageHappyPath("s3");
     await runExpiredRequestPath();
     await runPlayStoreProfileRetentionPath();
+    await runPlayStorePackageExpiryPath();
     await runFailedBuildPath();
     await runRejectedUploadPath("local");
     await runRejectedUploadPath("s3");
