@@ -602,7 +602,9 @@ body {
 .build-guidance p { margin:5px 0;font-size:11px;line-height:1.55;color:#607989; }
 .build-guidance small { display:block;font-size:10px;line-height:1.5;color:#778c97; }
 .status-eta { margin:0 0 22px; }
-.success-card .btn-primary { display:flex;width:max-content;margin:0 auto; }
+.success-actions { display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:2px; }
+.success-actions .playstore-publishing-cta,.success-actions .btn-primary { display:flex;width:fit-content;max-width:100%;margin:0 auto;text-align:center; }
+.success-actions .playstore-publishing-cta { flex-wrap:wrap;line-height:1.4; }
 .success-card .back-link { margin:17px auto 0; }
 .status-wrap { max-width:860px;padding-top:40px;padding-bottom:82px; }
 .status-heading { display:flex;justify-content:space-between;align-items:center;margin-bottom:23px; }

@@ -548,6 +548,7 @@ function CreatePage() {
     const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
     const rawPublishingMessage=publishingContact?.messageTemplate
       .replaceAll('{PIN}',complete.pin)
+      .replace(/\[\s*enter\s+pin\s*\]/gi,complete.pin)
       .replaceAll('{APP_NAME}',name.trim())
       .replaceAll('{URL}',url.trim())??`Hello, I would like help publishing ${name.trim()} on Google Play.`;
     const publishingMessage=rawPublishingMessage.includes(complete.pin)
@@ -564,8 +565,10 @@ function CreatePage() {
       <div className="success-expiry">Customer build access until {new Date(complete.expiresAt).toLocaleDateString()}</div>
       <div className="build-guidance" data-testid="notice-build-estimate"><Clock size={17}/><div>{isQueued?<><b>Your app is in the build queue.</b><p>You’re number {complete.queueNumber} in line. We estimate your app will be ready in about {complete.estimatedWaitMinutes} minutes. Save your PIN and return after that time. Choose “I have a PIN” to check progress and download your APK when it is ready.</p><small>Queue and build times can vary, so this is an estimate—not a guaranteed finish time.</small></>:<><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status or contact support if it remains failed.</p></>}</div></div>
       <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days so we can prepare a Google Play package if you ask. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
-      {publishingHref&&<a className="btn-quiet playstore-publishing-cta" href={publishingHref} target="_blank" rel="noreferrer noopener" data-testid="link-created-playstore-contact"><GooglePlayMark/><WhatsAppMark/> Ask about Google Play publishing <ExternalLink size={14}/></a>}
-      <Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link>
+      <div className="success-actions">
+        {publishingHref&&<a className="btn-quiet playstore-publishing-cta" href={publishingHref} target="_blank" rel="noreferrer noopener" data-testid="link-created-playstore-contact"><GooglePlayMark/><WhatsAppMark/> Ask about Google Play publishing <ExternalLink size={14}/></a>}
+        <Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link>
+      </div>
       <Link href="/" className="back-link" data-testid="link-home">Back to home</Link>
     </div></main></PublicFrame>;
   }

@@ -244,6 +244,29 @@ afterEach(() => {
 });
 
 describe('customer PIN return flow', () => {
+  it('replaces the square-bracket PIN placeholder in the Play Store WhatsApp message', async () => {
+    mocks.config.contacts = [{
+      category: 'playstore_publishing',
+      labelName: 'Play Store publishing',
+      phoneNumber: '+1 555 123 4567',
+      messageTemplate: 'Hello! My App PIN is: [Enter PIN]. Please share the details.',
+    }];
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    const contactLink = await screen.findByTestId('link-created-playstore-contact') as HTMLAnchorElement;
+    const message = new URL(contactLink.href).searchParams.get('text');
+    expect(message).toBe('Hello! My App PIN is: 482913. Please share the details.');
+    expect(message).not.toContain('[Enter PIN]');
+    expect(message).not.toContain('PIN: 482913');
+  });
+
   it('shows the current Play Store offer and renders configured public ad placements', () => {
     goTo('/');
     mocks.config.playStoreOfferUsd = 47.5;
