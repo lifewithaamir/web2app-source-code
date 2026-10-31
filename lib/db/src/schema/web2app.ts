@@ -48,6 +48,10 @@ export const appRequestsTable = pgTable(
     playStorePackageGeneratedAt: timestamp("play_store_package_generated_at", {
       withTimezone: true,
     }),
+    playStorePackageFirstDownloadAt: timestamp(
+      "play_store_package_first_download_at",
+      { withTimezone: true },
+    ),
     playStorePackageRemovedEarlyAt: timestamp("play_store_package_removed_early_at", {
       withTimezone: true,
     }),
@@ -59,6 +63,11 @@ export const appRequestsTable = pgTable(
     index("web2app_app_requests_expiry_idx").on(table.expiresAt),
     index("web2app_app_requests_play_store_expiry_idx").on(table.playStoreProfileExpiresAt),
     index("web2app_app_requests_play_store_status_idx").on(table.playStoreStatus, table.createdAt),
+    index("web2app_app_requests_play_store_package_download_idx").on(
+      table.playStoreStatus,
+      table.playStorePackageFirstDownloadAt,
+      table.playStorePackageGeneratedAt,
+    ),
   ],
 );
 

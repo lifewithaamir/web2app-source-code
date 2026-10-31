@@ -1454,11 +1454,13 @@ components:
         expiresAt:
           type: string
           format: date-time
+        playStoreStatus:
+          $ref: "#/components/schemas/AdminPlayStorePackageStatus"
         queueNumber:
           type: ["number", "null"]
           minimum: 1
           multipleOf: 1
-      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, expiresAt]
+      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, expiresAt, playStoreStatus]
     AdminAppPage:
       type: object
       properties:
@@ -1475,7 +1477,7 @@ components:
       required: [items, page, pageSize, total]
     AdminPlayStorePackageStatus:
       type: string
-      enum: [available, building, ready, failed, removed_early]
+      enum: [available, building, ready, failed, removed_early, expired]
     AdminPlayStoreRequest:
       type: object
       properties:
@@ -1516,10 +1518,13 @@ components:
         packageGeneratedAt:
           type: ["string", "null"]
           format: date-time
+        packageExpiresAt:
+          type: ["string", "null"]
+          format: date-time
         packageRemovedEarlyAt:
           type: ["string", "null"]
           format: date-time
-      required: [pin, appName, websiteUrl, themeColor, logoRatio, selectedLanguages, defaultLanguage, status, customerExpiresAt, profileExpiresAt, packageStatus, applicationId]
+      required: [pin, appName, websiteUrl, themeColor, logoRatio, selectedLanguages, defaultLanguage, status, customerExpiresAt, profileExpiresAt, packageStatus, applicationId, packageExpiresAt]
     AdminPlayStoreRequestPage:
       type: object
       properties:

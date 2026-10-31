@@ -160,7 +160,7 @@ async function nextEvictionCandidate(
                 0 AS cleanup_group,
                 COALESCE(play_store_package_generated_at, created_at) AS cleanup_at
            FROM web2app_app_requests
-           WHERE play_store_status IN ('ready', 'failed')
+           WHERE play_store_status IN ('ready', 'failed', 'expired')
             AND play_store_package_object_key = ANY($1::text[])
              AND COALESCE(play_store_profile_expires_at, created_at + INTERVAL '14 days') > CURRENT_TIMESTAMP
        ) AS candidates

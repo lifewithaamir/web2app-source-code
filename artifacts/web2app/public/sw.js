@@ -1,5 +1,6 @@
-const CACHE_NAME = "web2app-shell-v2";
+const CACHE_NAME = "web2app-shell-v3";
 const SCOPE_URL = new URL(self.registration.scope);
+const ADMIN_ROOT_PATH = new URL("admin", SCOPE_URL).pathname.replace(/\/$/, "");
 const SHELL_URLS = [
   new URL("./", SCOPE_URL).href,
   new URL("manifest.webmanifest", SCOPE_URL).href,
@@ -34,6 +35,8 @@ self.addEventListener("fetch", (event) => {
   if (
     request.method !== "GET" ||
     url.origin !== self.location.origin ||
+    url.pathname === ADMIN_ROOT_PATH ||
+    url.pathname.startsWith(`${ADMIN_ROOT_PATH}/`) ||
     url.pathname === "/api" ||
     url.pathname.startsWith("/api/")
   ) {
