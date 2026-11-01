@@ -15,6 +15,7 @@ export interface AdminSiteSettings {
      * @maximum 99999999.99
      */
   playStoreOfferUsd: number;
+  downloadFeeRequired: boolean;
   /** @nullable */
   googleTagId: string | null;
 }

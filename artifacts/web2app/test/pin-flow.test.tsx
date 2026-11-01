@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     brandName: 'WebToApp Cloud',
     slogan: 'Practical apps for the businesses behind the web.',
     downloadFeeUsd: 5,
+    downloadFeeRequired: false,
     playStoreOfferUsd: 0,
     buildEstimateMinutes: 25,
     siteUrl: 'https://webtoappcloud.com',
@@ -25,6 +26,13 @@ const mocks = vi.hoisted(() => ({
   nextStatus: null as unknown,
   adminAuthenticated: false,
   adminSessionError: null as unknown,
+  adminSiteSettings: {
+    demoVideoTitle: 'A quick look at the build process',
+    demoVideoUrl: null,
+    playStoreOfferUsd: 0,
+    downloadFeeRequired: false,
+    googleTagId: null,
+  },
   adminAppsQueryArgs: [] as unknown[],
   adminAppsResult: { items: [], page: 1, pageSize: 10, total: 11 } as unknown,
   adminPlayStoreQueryArgs: [] as unknown[],
@@ -41,6 +49,7 @@ const mocks = vi.hoisted(() => ({
   adminLogin: vi.fn(),
   generatePlayStoreRequest: vi.fn(),
   updateContact: vi.fn(),
+  updateSiteSettings: vi.fn(),
   downloadRequest: vi.fn(),
   uploadUrlRequest: vi.fn(),
   clipboardWrite: vi.fn(),
@@ -68,6 +77,22 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       mocks.adminAppsQueryArgs.push(params);
       return { data: mocks.adminAppsResult, isLoading: false, isError: false, refetch: vi.fn() };
     }),
+    useGetAdminSiteSettings: vi.fn(() => ({
+      data: mocks.adminSiteSettings,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    })),
+    useUpdateAdminSiteSettings: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      mutate: (input: unknown, callbacks?: { onSuccess?: (data: unknown) => void }) => {
+        mocks.updateSiteSettings(input);
+        const data = (input as { data: typeof mocks.adminSiteSettings }).data;
+        mocks.adminSiteSettings = { ...data };
+        callbacks?.onSuccess?.(mocks.adminSiteSettings);
+      },
+    })),
     useListAdminPlayStoreRequests: vi.fn((params: unknown) => {
       mocks.adminPlayStoreQueryArgs.push(params);
       return {
@@ -252,14 +277,23 @@ function stubLogoImagePreparation() {
 beforeEach(() => {
   mocks.configError = false;
   mocks.config.downloadFeeUsd = 5;
+  mocks.config.downloadFeeRequired = false;
   mocks.config.playStoreOfferUsd = 0;
   mocks.config.activeAds = [];
+  mocks.config.paymentMethods = [];
   mocks.config.contacts = [];
   mocks.adminContacts = [];
   mocks.currentStatus = null;
   mocks.nextStatus = null;
   mocks.adminAuthenticated = false;
   mocks.adminSessionError = null;
+  mocks.adminSiteSettings = {
+    demoVideoTitle: 'A quick look at the build process',
+    demoVideoUrl: null,
+    playStoreOfferUsd: 0,
+    downloadFeeRequired: false,
+    googleTagId: null,
+  };
   mocks.adminAppsQueryArgs.length = 0;
   mocks.adminAppsResult = { items: [], page: 1, pageSize: 10, total: 11 };
   mocks.adminPlayStoreQueryArgs.length = 0;
@@ -271,6 +305,7 @@ beforeEach(() => {
   mocks.adminLogin.mockReset();
   mocks.generatePlayStoreRequest.mockClear();
   mocks.updateContact.mockClear();
+  mocks.updateSiteSettings.mockClear();
   mocks.downloadRequest.mockClear();
   mocks.uploadUrlRequest.mockReset();
   mocks.clipboardWrite.mockResolvedValue(undefined);
@@ -708,6 +743,12 @@ describe('customer PIN return flow', () => {
   });
 
   it('explains the maintenance fee and opens the configured WhatsApp unlock contact', async () => {
+    mocks.config.downloadFeeRequired = true;
+    mocks.config.paymentMethods = [{
+      currencyName: 'Mobile wallet',
+      extraDetails: 'Send the fee using this account.',
+      qrUrl: null,
+    }];
     mocks.config.contacts = [{
       category: 'unlock_download',
       labelName: 'Download support',
@@ -727,6 +768,8 @@ describe('customer PIN return flow', () => {
     expect(notice.textContent).toContain('server maintenance');
     expect(notice.textContent).toContain('cloud hosting');
     expect(notice.textContent).toContain('final APK');
+    expect(await screen.findByTestId('section-payment-instructions')).toBeTruthy();
+    expect(screen.getByTestId('public-payment-method-0').textContent).toContain('Mobile wallet');
 
     const whatsapp = screen.getByTestId('link-unlock-contact-0') as HTMLAnchorElement;
     const whatsappUrl = new URL(whatsapp.href);
@@ -735,6 +778,36 @@ describe('customer PIN return flow', () => {
     expect(whatsappUrl.searchParams.get('text')).toBe(
       'Hi, help me unlock Northside Bakery; My 6-digit App PIN is: 482913.',
     );
+  });
+
+  it('keeps a ready download free by default and leaves the Play Store offer visible', async () => {
+    mocks.config.downloadFeeRequired = false;
+    mocks.config.paymentMethods = [{
+      currencyName: 'Mobile wallet',
+      extraDetails: 'This should stay hidden while downloads are globally unlocked.',
+      qrUrl: null,
+    }];
+    mocks.config.contacts = [{
+      category: 'unlock_download',
+      labelName: 'Download support',
+      phoneNumber: '+1 555 123 4567',
+      messageTemplate: 'Help with [Enter PIN].',
+    }];
+    mocks.nextStatus = readyUnlockedBuild;
+    goTo('/status');
+    render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-pin'), { target: { value: '482913' } });
+    fireEvent.change(screen.getByTestId('input-status-captcha'), {
+      target: { value: '1234' },
+    });
+    fireEvent.click(screen.getByTestId('button-access-status'));
+
+    expect(await screen.findByTestId('button-download-app')).toBeTruthy();
+    expect(screen.getByTestId('notice-download-fee').textContent).toContain('No payment is required');
+    expect(screen.queryByTestId('section-payment-instructions')).toBeNull();
+    expect(screen.queryByTestId('link-unlock-contact-0')).toBeNull();
+    expect(screen.getByTestId('section-playstore-offer')).toBeTruthy();
   });
 
   it('accepts the saved PIN and reaches the ready, unlocked APK download state without downloading', async () => {
@@ -868,6 +941,26 @@ describe('customer PIN return flow', () => {
       expect(mocks.adminSystemLogsQueryArgs.at(-1)).toMatchObject({ page: 2, pageSize: 20 });
     });
     expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+  });
+
+  it('lets an admin switch between global free downloads and the payment lock', async () => {
+    mocks.adminAuthenticated = true;
+    goTo('/admin/apps');
+    render(<App />);
+
+    const toggle = await screen.findByTestId('switch-global-download-policy');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('section-global-download-policy').textContent).toContain(
+      'Downloads are unlocked for everyone by default',
+    );
+
+    fireEvent.click(toggle);
+    expect(mocks.updateSiteSettings).toHaveBeenCalledWith({
+      data: {
+        ...mocks.adminSiteSettings,
+        downloadFeeRequired: true,
+      },
+    });
   });
 
   it('starts a Play Store package for the selected app request', async () => {

@@ -702,7 +702,7 @@ function StatusPage() {
   const [downloadStarted,setDownloadStarted] = useState(false);
   const [downloadRetentionUpdated,setDownloadRetentionUpdated] = useState(false);
   const [downloadError,setDownloadError] = useState<string | null>(null);
-  const current = useGetCurrentAppStatus({query:{enabled:false,queryKey:getGetCurrentAppStatusQueryKey()}});
+  const current = useGetCurrentAppStatus({query:{enabled:pinVerified,queryKey:getGetCurrentAppStatusQueryKey(),refetchInterval:15_000}});
   const status=pinVerified ? current.data : undefined;
   usePageMeta(
     status ? `Download App #${status.pin} — WebToApp Cloud` : 'Build Status — WebToApp Cloud',
@@ -785,16 +785,20 @@ function StatusPage() {
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
   const estimatedReadyAt=status?new Date(new Date(status.createdAt).getTime()+estimateMinutes*60_000):null;
    const canContactUnlockSupport=status?.status==='ready'||status?.status==='failed';
-   const unlockMessage=status?.isUnlocked
-     ? 'Your APK is unlocked and ready. Download it below.'
-     : status?.status==='failed'
-       ? 'This build did not complete, so no payment is due for it. Contact support if you need help with this PIN.'
+   const unlockMessage=status?.status==='failed'
+     ? 'This build did not complete, so no payment is due for it. Contact support if you need help with this PIN.'
+     : status?.isUnlocked
+       ? status.status==='ready'
+         ? config.data?.downloadFeeRequired
+           ? 'Your APK is unlocked and ready. Download it below.'
+           : 'Your APK is ready to download. No payment is required.'
+         : 'Your app is being prepared. Download access is open, so no payment will be needed when it is ready.'
        : downloadFeeUsd>0
          ? status?.status==='ready'
            ? `A one-time $${downloadFeeUsd.toFixed(2)} server maintenance and cloud hosting fee is required to cover the cost of running and storing builds. Follow the payment instructions below, then contact support on WhatsApp with your PIN. We unlock the final APK after payment is confirmed.`
            : `Your APK is still being built. When it is ready, a one-time $${downloadFeeUsd.toFixed(2)} server maintenance and cloud hosting fee will be required to unlock the final download. Please wait until the build is ready before paying.`
          : status?.status==='ready'
-           ? 'Your APK is ready. There is no mandatory download fee currently; contact support to request the download unlock.'
+           ? 'Your APK is ready. Download access is currently locked; contact support to request an unlock.'
            : 'Your APK is still being built. You can return with your PIN when it is ready to continue to the download steps.';
    const playStoreContacts=config.data?.contacts.filter(contact=>contact.category==='playstore_publishing')||[];
    const playStoreMessage=(template:string)=>{
@@ -821,9 +825,9 @@ function StatusPage() {
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
       {status.status==='building'&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</b><p>This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary, so you can leave and check again with your PIN.</p></>:<><b>This build is taking longer than the estimate</b><p>Recent builds take about {estimateMinutes} minutes, but that is not a guarantee. Your PIN remains valid for 73 hours; check again shortly.</p></>}</div></div>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.status==='failed'?'We could not complete this build. Please contact support and share your PIN.':errorMessage(status.errorMessage)}</div>}
-        <div className={`unlock-panel ${status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">
+        <div className={`unlock-panel ${status.status==='ready'&&status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">
           <div className="unlock-panel-copy">
-            <b>{status.isUnlocked?'Your app is ready to download':status.status==='ready'?'Unlock your final APK download':status.status==='failed'?'Build not completed':'Your app is being prepared'}</b>
+            <b>{status.status==='failed'?'Build not completed':status.status==='ready'?(status.isUnlocked?'Your app is ready to download':'Unlock your final APK download'):'Your app is being prepared'}</b>
             <p data-testid="notice-download-fee">{unlockMessage}</p>
             {status.status==='ready'&&<small className="field-help" data-testid="notice-download-retention">Your PIN and related app files expire 2 hours after your most recent successful download. Save the APK to your device.</small>}
           </div>
@@ -979,8 +983,21 @@ function AdminApps() {
   const appStatus=status&& !queueOnly?status as 'queued'|'building'|'ready'|'failed':undefined;
   const listParams={page,pageSize:10,...(appStatus?{status:appStatus}:{}),...(queueOnly?{queueOnly:true}:{}),...(pinFilter?{pin:pinFilter}:{})};
   const query=useListAdminApps(listParams);
-  const update=useUpdateAdminApp();const generatePlayStore=useGenerateAdminPlayStorePackage();const qc=useQueryClient();const result=query.data;
+  const downloadPolicy=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
+  const update=useUpdateAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const generatePlayStore=useGenerateAdminPlayStorePackage();const qc=useQueryClient();const result=query.data;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
+  const toggleGlobalDownloadPolicy=()=>{
+    const settings=downloadPolicy.data;
+    if(!settings||updatePolicy.isPending)return;
+    updatePolicy.mutate(
+      {data:{...settings,downloadFeeRequired:!settings.downloadFeeRequired}},
+      {onSuccess:(saved)=>{
+        qc.setQueryData(getGetAdminSiteSettingsQueryKey(),saved);
+        void qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});
+        void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
+      }},
+    );
+  };
   const startPlayStorePackage=(pin:string)=>generatePlayStore.mutate(
     {pin,data:{applicationId:`com.webtoappcloud.apps.app${pin}`}},
     {onSuccess:()=>{
@@ -1006,6 +1023,34 @@ function AdminApps() {
         <span>Play Store packages</span><small>Profiles retained for 14 days</small>
       </Link>
     </div>
+    <section className="download-policy-card card-surface" data-testid="section-global-download-policy">
+      <div>
+        <div className="eyebrow">GLOBAL APK DOWNLOAD ACCESS</div>
+        <h2>Download button access</h2>
+        <p>{downloadPolicy.data?.downloadFeeRequired
+          ? 'Locked mode is active. Customers see the existing payment instructions and download-support WhatsApp option. You can still unlock an individual request after payment.'
+          : 'Downloads are unlocked for everyone by default. No payment or payment WhatsApp option is shown; the Google Play publishing offer stays available.'}</p>
+        {updatePolicy.isError&&<p className="error-inline" role="alert" data-testid="state-download-policy-error">Download access could not be updated. Please try again.</p>}
+        {downloadPolicy.isError&&<p className="error-inline" role="alert" data-testid="state-download-policy-load-error">Download access setting could not be loaded.</p>}
+      </div>
+      {downloadPolicy.isLoading
+        ? <span className="field-help">Loading access setting…</span>
+        : downloadPolicy.isError
+          ? <button className="btn-quiet" type="button" onClick={()=>downloadPolicy.refetch()} data-testid="button-retry-download-policy">Retry</button>
+          : <button
+              className={`download-policy-switch ${downloadPolicy.data?.downloadFeeRequired?'is-locked':''}`}
+              type="button"
+              role="switch"
+              aria-checked={!downloadPolicy.data?.downloadFeeRequired}
+              aria-label="Unlock APK downloads for everyone"
+              disabled={updatePolicy.isPending}
+              onClick={toggleGlobalDownloadPolicy}
+              data-testid="switch-global-download-policy"
+            >
+              <span aria-hidden="true"/>
+              <b>{updatePolicy.isPending?'Saving…':downloadPolicy.data?.downloadFeeRequired?'Payment required':'Unlocked for everyone'}</b>
+            </button>}
+    </section>
     <div className="table-toolbar">
       <div className="table-count">{result?`${result.total} ${queueOnly?'active build':'request'}${result.total===1?'':'s'}`:'Loading requests'}</div>
       <div className="table-toolbar-controls">
@@ -1038,11 +1083,13 @@ function AdminApps() {
                 </button>
               : <Link className="small-action playstore-action" href="/admin/playstore" data-testid={`link-playstore-package-${app.pin}`}>View package</Link>}
             </td>
-            <td><button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button></td>
+             <td>{downloadPolicy.data?.downloadFeeRequired
+               ? <button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button>
+               : <span className="access-tag is-unlocked" data-testid={`text-global-access-${app.pin}`}>Global</span>}</td>
           </tr>)}</tbody>
         </table></div>}
     </div>
-    {update.isError&&<div className="error-box admin-action-error" data-testid="state-lock-error">Could not update download access. Please retry the action.</div>}
+    {update.isError&&<div className="error-box admin-action-error" data-testid="state-lock-error">Could not update request-specific download access. Please retry the action.</div>}
     {generatePlayStore.isError&&<div className="error-box admin-action-error" role="alert">The Play Store ZIP could not be started. Check storage and build settings, then retry.</div>}
     <div className="pagination"><span>{result?`Page ${result.page} of ${Math.max(1,Math.ceil(result.total/result.pageSize))}`:'—'}</span><div>
       <button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button>
@@ -1191,9 +1238,10 @@ function AdminVideoSettings() {
   const [videoUrl,setVideoUrl]=useState('');
   const [tagId,setTagId]=useState('');
   const [playStoreOfferUsd,setPlayStoreOfferUsd]=useState('');
+  const [downloadFeeRequired,setDownloadFeeRequired]=useState(false);
   const [saved,setSaved]=useState(false);
-  useEffect(()=>{if(query.data){setTitle(query.data.demoVideoTitle);setVideoUrl(query.data.demoVideoUrl||'');setTagId(query.data.googleTagId||'');setPlayStoreOfferUsd(query.data.playStoreOfferUsd.toFixed(2));}},[query.data]);
-  const submit=(e:FormEvent)=>{e.preventDefault();setSaved(false);const data:AdminSiteSettingsInput={demoVideoTitle:title.trim(),demoVideoUrl:videoUrl.trim()||null,playStoreOfferUsd:Number(playStoreOfferUsd),googleTagId:tagId.trim()||null};update.mutate({data},{onSuccess:()=>{setSaved(true);qc.invalidateQueries({queryKey:getGetAdminSiteSettingsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
+  useEffect(()=>{if(query.data){setTitle(query.data.demoVideoTitle);setVideoUrl(query.data.demoVideoUrl||'');setTagId(query.data.googleTagId||'');setPlayStoreOfferUsd(query.data.playStoreOfferUsd.toFixed(2));setDownloadFeeRequired(query.data.downloadFeeRequired);}},[query.data]);
+  const submit=(e:FormEvent)=>{e.preventDefault();setSaved(false);const data:AdminSiteSettingsInput={demoVideoTitle:title.trim(),demoVideoUrl:videoUrl.trim()||null,playStoreOfferUsd:Number(playStoreOfferUsd),downloadFeeRequired,googleTagId:tagId.trim()||null};update.mutate({data},{onSuccess:()=>{setSaved(true);qc.invalidateQueries({queryKey:getGetAdminSiteSettingsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
   return <AdminGate><AdminShell active="video"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC HOMEPAGE</div><h1>Site settings & offers</h1><p>Set the live Play Store publishing offer, homepage tutorial and public GA4 or GTM tag.</p></div></div>
     {query.isLoading?<div className="settings-skeleton"><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()} message="Homepage settings could not be loaded."/>:<form className="editor-panel card-surface settings-form" onSubmit={submit}>
       <div className="editor-section-title"><span className="quick-icon"><Smartphone size={18}/></span><div><b>Google Play publishing offer</b><small>This optional service is separate from the APK build. The amount is public and updates without a redeploy.</small></div></div>

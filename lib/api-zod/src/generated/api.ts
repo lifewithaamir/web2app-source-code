@@ -29,6 +29,7 @@ export const GetPublicConfigResponse = zod.object({
   "brandName": zod.string(),
   "slogan": zod.string(),
   "downloadFeeUsd": zod.number(),
+  "downloadFeeRequired": zod.boolean(),
   "playStoreOfferUsd": zod.number(),
   "buildEstimateMinutes": zod.number().min(1).max(getPublicConfigResponseBuildEstimateMinutesMax).multipleOf(getPublicConfigResponseBuildEstimateMinutesMultipleOf),
   "siteUrl": zod.string(),
@@ -422,6 +423,7 @@ export const GetAdminSiteSettingsResponse = zod.object({
   "demoVideoTitle": zod.string(),
   "demoVideoUrl": zod.string().nullable(),
   "playStoreOfferUsd": zod.number().min(getAdminSiteSettingsResponsePlayStoreOfferUsdMin).max(getAdminSiteSettingsResponsePlayStoreOfferUsdMax).multipleOf(getAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf),
+  "downloadFeeRequired": zod.boolean(),
   "googleTagId": zod.string().nullable()
 })
 
@@ -445,6 +447,7 @@ export const UpdateAdminSiteSettingsBody = zod.object({
   "demoVideoTitle": zod.string().min(updateAdminSiteSettingsBodyDemoVideoTitleMin).max(updateAdminSiteSettingsBodyDemoVideoTitleMax),
   "demoVideoUrl": zod.string().max(updateAdminSiteSettingsBodyDemoVideoUrlMax).nullable(),
   "playStoreOfferUsd": zod.number().min(updateAdminSiteSettingsBodyPlayStoreOfferUsdMin).max(updateAdminSiteSettingsBodyPlayStoreOfferUsdMax).multipleOf(updateAdminSiteSettingsBodyPlayStoreOfferUsdMultipleOf),
+  "downloadFeeRequired": zod.boolean(),
   "googleTagId": zod.string().regex(updateAdminSiteSettingsBodyGoogleTagIdRegExp).nullable()
 })
 
@@ -458,6 +461,7 @@ export const UpdateAdminSiteSettingsResponse = zod.object({
   "demoVideoTitle": zod.string(),
   "demoVideoUrl": zod.string().nullable(),
   "playStoreOfferUsd": zod.number().min(updateAdminSiteSettingsResponsePlayStoreOfferUsdMin).max(updateAdminSiteSettingsResponsePlayStoreOfferUsdMax).multipleOf(updateAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf),
+  "downloadFeeRequired": zod.boolean(),
   "googleTagId": zod.string().nullable()
 })
 

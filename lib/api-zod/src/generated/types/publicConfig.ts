@@ -13,6 +13,7 @@ export interface PublicConfig {
   brandName: string;
   slogan: string;
   downloadFeeUsd: number;
+  downloadFeeRequired: boolean;
   playStoreOfferUsd: number;
   /**
      * @minimum 1

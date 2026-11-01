@@ -23,6 +23,10 @@ import {
 } from "../lib/auth";
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import { dispatchBuild, publicUrl } from "../lib/builds";
+import {
+  isAppDownloadUnlocked,
+  isDownloadFeeRequired,
+} from "../lib/download-access";
 import { logger } from "../lib/logger";
 import {
   allowRequest,
@@ -175,13 +179,14 @@ async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promis
   return Math.max(1, Number(result?.value ?? 0));
 }
 
-function appStatus(app: typeof appRequestsTable.$inferSelect) {
+async function appStatus(app: typeof appRequestsTable.$inferSelect) {
+  const downloadFeeRequired = await isDownloadFeeRequired();
   return GetCurrentAppStatusResponse.parse({
     pin: app.pin,
     appName: app.appName,
     websiteUrl: app.websiteUrl,
     status: app.status,
-    isUnlocked: app.isUnlocked,
+    isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
     expiresAt: app.expiresAt.toISOString(),
     createdAt: app.createdAt.toISOString(),
     errorMessage: app.buildError,
@@ -408,7 +413,7 @@ router.post("/apps/access", async (req, res) => {
     sessionToken,
     sessionCookieOptions(Math.max(0, app.expiresAt.getTime() - Date.now())),
   );
-  res.json(AccessAppStatusResponse.parse(appStatus(app)));
+  res.json(AccessAppStatusResponse.parse(await appStatus(app)));
 });
 
 router.post("/apps/logout", async (req, res): Promise<void> => {
@@ -429,7 +434,7 @@ router.get("/apps/current", async (req, res) => {
     res.status(401).json({ message: "App PIN session expired. Enter your PIN again." });
     return;
   }
-  res.json(appStatus(app));
+  res.json(await appStatus(app));
 });
 
 router.get(
@@ -441,7 +446,7 @@ router.get(
       res.status(401).json({ message: "Your PIN session has ended. Enter your PIN again." });
       return;
     }
-    if (!app.isUnlocked) {
+    if (!isAppDownloadUnlocked(app.isUnlocked, await isDownloadFeeRequired())) {
       res.status(403).json({ message: "This download is not available yet." });
       return;
     }
@@ -477,7 +482,7 @@ router.get("/apps/current/download", async (req, res) => {
     res.status(401).json({ message: "App PIN session expired. Enter your PIN again." });
     return;
   }
-  if (!app.isUnlocked) {
+  if (!isAppDownloadUnlocked(app.isUnlocked, await isDownloadFeeRequired())) {
     res.status(403).json({ message: "This download is still locked." });
     return;
   }

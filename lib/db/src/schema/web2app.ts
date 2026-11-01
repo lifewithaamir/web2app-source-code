@@ -145,6 +145,7 @@ export const siteSettingsTable = pgTable("web2app_site_settings", {
   playStoreOfferUsd: numeric("play_store_offer_usd", { precision: 10, scale: 2 })
     .notNull()
     .default("0.00"),
+  downloadFeeRequired: boolean("download_fee_required").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

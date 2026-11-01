@@ -60,6 +60,10 @@ import {
   verifyCaptcha,
 } from "../lib/security";
 import {
+  isAppDownloadUnlocked,
+  isDownloadFeeRequired,
+} from "../lib/download-access";
+import {
   createObjectKey,
   createUploadUrl,
   deleteStoredObject,
@@ -245,6 +249,7 @@ router.put("/admin/storage", requireAdmin, async (req, res) => {
 
 router.get("/admin/apps", requireAdmin, async (req, res) => {
   const params = ListAdminAppsQueryParams.parse(req.query);
+  const downloadFeeRequired = await isDownloadFeeRequired();
   const page = Math.max(1, Math.floor(params.page ?? 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize ?? 20)));
   const filters = and(
@@ -301,6 +306,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
     ListAdminAppsResponse.parse({
       items: rows.map((app) => ({
         ...app,
+        isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
         status: app.status,
         createdAt: app.createdAt.toISOString(),
         expiresAt: app.expiresAt.toISOString(),

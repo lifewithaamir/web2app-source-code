@@ -1090,6 +1090,8 @@ components:
           type: string
         downloadFeeUsd:
           type: number
+        downloadFeeRequired:
+          type: boolean
         playStoreOfferUsd:
           type: number
         buildEstimateMinutes:
@@ -1117,7 +1119,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicContact"
-      required: [brandName, slogan, downloadFeeUsd, playStoreOfferUsd, buildEstimateMinutes, siteUrl, demoVideoTitle, demoVideoEmbedUrl, googleTagId, activeAds, paymentMethods, contacts]
+      required: [brandName, slogan, downloadFeeUsd, downloadFeeRequired, playStoreOfferUsd, buildEstimateMinutes, siteUrl, demoVideoTitle, demoVideoEmbedUrl, googleTagId, activeAds, paymentMethods, contacts]
     AdPlacement:
       type: string
       enum: [header, sidebar, content, footer]
@@ -1151,9 +1153,11 @@ components:
           minimum: 0
           maximum: 99999999.99
           multipleOf: 0.01
+        downloadFeeRequired:
+          type: boolean
         googleTagId:
           type: ["string", "null"]
-      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, googleTagId]
+      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, downloadFeeRequired, googleTagId]
     AdminSiteSettingsInput:
       type: object
       properties:
@@ -1169,10 +1173,12 @@ components:
           minimum: 0
           maximum: 99999999.99
           multipleOf: 0.01
+        downloadFeeRequired:
+          type: boolean
         googleTagId:
           type: ["string", "null"]
           pattern: "^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$"
-      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, googleTagId]
+      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, downloadFeeRequired, googleTagId]
     AdminAdUnit:
       type: object
       properties:

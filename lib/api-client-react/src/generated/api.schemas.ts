@@ -99,6 +99,7 @@ export interface PublicConfig {
   brandName: string;
   slogan: string;
   downloadFeeUsd: number;
+  downloadFeeRequired: boolean;
   playStoreOfferUsd: number;
   /**
      * @minimum 1
@@ -125,6 +126,7 @@ export interface AdminSiteSettings {
      * @maximum 99999999.99
      */
   playStoreOfferUsd: number;
+  downloadFeeRequired: boolean;
   /** @nullable */
   googleTagId: string | null;
 }
@@ -145,6 +147,7 @@ export interface AdminSiteSettingsInput {
      * @maximum 99999999.99
      */
   playStoreOfferUsd: number;
+  downloadFeeRequired: boolean;
   /**
      * @nullable
      * @pattern ^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$

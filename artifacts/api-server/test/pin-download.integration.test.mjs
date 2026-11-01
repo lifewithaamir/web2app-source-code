@@ -329,6 +329,7 @@ async function runLogoUploadPath(driver) {
   }
   assert.equal(uploadResponse.status, 200, `${driver} should store the uploaded logo`);
 
+  const challenge = await captcha(ip);
   const created = await createAppRequest(
     ip,
     `Logo integration ${driver}`,
@@ -416,25 +417,12 @@ async function runStorageHappyPath(driver) {
   const pinAccess = await accessPin(ip, created.pin);
   assert.equal(pinAccess.response.status, 200);
   assert.equal(pinAccess.data.status, "ready");
-  assert.equal(pinAccess.data.isUnlocked, false);
+  assert.equal(pinAccess.data.isUnlocked, true, "downloads are globally unlocked by default");
   const appCookie = pinAccess.response.headers
     .getSetCookie()
     .find((value) => value.startsWith("web2app_app_session="))
     ?.split(";")[0];
   assert.ok(appCookie, "PIN access should create an app session cookie");
-
-  const lockedDownload = await fetch(new URL("/api/apps/current/download", apiOrigin), {
-    headers: { cookie: appCookie, "x-forwarded-for": ip },
-  });
-  assert.equal(lockedDownload.status, 403, "ready builds must remain locked until admin unlock");
-  const lockedExpiry = await pool.query(
-    "SELECT expires_at FROM web2app_app_requests WHERE pin = $1",
-    [created.pin],
-  );
-  assert.ok(
-    new Date(lockedExpiry.rows[0].expires_at).getTime() > Date.now() + 71 * 60 * 60 * 1000,
-    "a locked download attempt must not start the two-hour retention period",
-  );
 
   if (!adminCookie) {
     const rejectedChallenge = await captcha(ip);
@@ -482,14 +470,20 @@ async function runStorageHappyPath(driver) {
     assert.ok(adminCookie, "admin login should create an admin session");
   }
 
-  const unlocked = await requestJson(`/api/admin/apps/${created.pin}`, {
-    method: "PATCH",
+  const storedLock = await pool.query(
+    "SELECT is_unlocked FROM web2app_app_requests WHERE pin = $1",
+    [created.pin],
+  );
+  assert.equal(storedLock.rows[0].is_unlocked, false);
+  const effectiveStatus = await requestJson("/api/apps/current", {
     ip,
-    cookie: adminCookie,
-    body: { isUnlocked: true },
+    cookie: appCookie,
   });
-  assert.equal(unlocked.response.status, 200);
-  assert.equal(unlocked.data.isUnlocked, true);
+  assert.equal(
+    effectiveStatus.data.isUnlocked,
+    true,
+    "the global free mode must remain authoritative over a request-level lock",
+  );
 
   const availability = await requestJson("/api/apps/current/download/availability", {
     ip,
@@ -1027,7 +1021,7 @@ async function cleanup() {
 
 after(cleanup);
 
-test("PIN request, CAPTCHA, GitHub build callback, upload, admin unlock, and APK download", async () => {
+test("PIN request, CAPTCHA, GitHub build callback, upload, global free download, and APK download", async () => {
   process.env.FILE_STORAGE_DRIVER = "local";
   process.env.S3_BUCKET = "web2app-integration-test";
   process.env.S3_ACCESS_KEY_ID = "integration-test-access-key";

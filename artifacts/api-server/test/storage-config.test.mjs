@@ -9,6 +9,7 @@ import {
   validateStorageConfiguration,
   writeStoredImage,
 } from "../src/lib/storage.ts";
+import { isAppDownloadUnlocked } from "../src/lib/download-policy.ts";
 
 const storageVariables = [
   "FILE_STORAGE_DRIVER",
@@ -23,6 +24,13 @@ const storageVariables = [
   "R2_ENDPOINT",
   "R2_REGION",
 ];
+
+test("global free-download policy unlocks requests unless the fee gate is enabled", () => {
+  assert.equal(isAppDownloadUnlocked(false, false), true);
+  assert.equal(isAppDownloadUnlocked(false, true), false);
+  assert.equal(isAppDownloadUnlocked(true, true), true);
+  assert.equal(isAppDownloadUnlocked(true, false), true);
+});
 
 function withStorageVariables(values, callback) {
   const previous = new Map(

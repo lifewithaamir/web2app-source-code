@@ -183,7 +183,17 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
         `ALTER TABLE web2app_app_requests
            ADD COLUMN IF NOT EXISTS last_successful_download_at timestamptz`,
       );
-      logger.info("Storage capacity settings and download history schema are ready.");
+      await client.query(
+        `DO $$
+         BEGIN
+           IF to_regclass('web2app_site_settings') IS NOT NULL THEN
+             ALTER TABLE web2app_site_settings
+               ADD COLUMN IF NOT EXISTS download_fee_required boolean NOT NULL DEFAULT false;
+           END IF;
+         END
+         $$`,
+      );
+      logger.info("Storage capacity, site settings, and download history schema are ready.");
     } catch (error) {
       logger.warn(
         { err: error },
