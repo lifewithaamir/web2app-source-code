@@ -652,11 +652,34 @@ async function runExpiredRequestPath() {
      VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() + INTERVAL '2 hours')`,
     [unexpiredTicketTokenHash, logoObjectKey, logoBytes.length],
   );
+  const oldVisitorHash = keyedDigest(`old-analytics:${randomUUID()}`);
+  const retainedVisitorHash = keyedDigest(`retained-analytics:${randomUUID()}`);
+  await pool.query(
+    `INSERT INTO web2app_visitor_analytics (ip_hash, user_agent, visited_at)
+     VALUES
+       ($1, 'cleanup-test', NOW() - INTERVAL '91 days'),
+       ($2, 'cleanup-test', NOW() - INTERVAL '89 days')`,
+    [oldVisitorHash, retainedVisitorHash],
+  );
   const { cleanupExpiredRequests } = await import(
     `${pathToFileURL(new URL("../dist/expiry-cleanup.mjs", import.meta.url).pathname)}?test=${randomUUID()}`
   );
   const cleanupResult = await cleanupExpiredRequests();
   assert.equal(cleanupResult.skipped, false);
+  const oldVisitor = await pool.query(
+    "SELECT 1 FROM web2app_visitor_analytics WHERE ip_hash = $1",
+    [oldVisitorHash],
+  );
+  assert.equal(oldVisitor.rowCount, 0, "visitor records older than 90 days should be removed");
+  const retainedVisitor = await pool.query(
+    "SELECT 1 FROM web2app_visitor_analytics WHERE ip_hash = $1",
+    [retainedVisitorHash],
+  );
+  assert.equal(retainedVisitor.rowCount, 1, "visitor records within the 90-day window should remain");
+  await pool.query(
+    "DELETE FROM web2app_visitor_analytics WHERE ip_hash = $1",
+    [retainedVisitorHash],
+  );
   const remaining = await pool.query(
     "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
     [created.pin],
@@ -1236,6 +1259,10 @@ async function cleanup() {
       await pool.query("DELETE FROM web2app_rate_limits WHERE key_hash = ANY($1::text[])", [
         [...rateLimitKeys],
       ]);
+      await pool.query(
+        "DELETE FROM web2app_visitor_analytics WHERE ip_hash = ANY($1::text[])",
+        [clientIps.map((ip) => keyedDigest(`visitor:${ip}`))],
+      );
       await pool.query("DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])", [pins]);
       if (adminUsername) {
         await pool.query("DELETE FROM web2app_admin_users WHERE username = $1", [adminUsername]);

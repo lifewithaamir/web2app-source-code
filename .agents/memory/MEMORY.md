@@ -18,3 +18,4 @@
 - [Database portability](database-portability.md) — use DATABASE_URL across hosts, safely prepare external schemas, and keep Replit-managed database changes on its publish flow.
 - [APK object storage](apk-object-storage.md) — keep APK binaries out of the database; prefer durable object storage and migrate active files before cutover.
 - [S3 integration isolation](s3-integration-isolation.md) — S3 test fixtures must override inherited R2 settings so they cannot target the configured bucket.
+- [Visitor analytics retention](visitor-analytics-retention.md) — keep visitor analytics for 90 days, matching the returning-visitor window.

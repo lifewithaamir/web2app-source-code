@@ -8,6 +8,7 @@ const CLEANUP_LOCK_ID = 1;
 const REQUEST_BATCH_SIZE = 500;
 const TICKET_BATCH_SIZE = 1_000;
 const PLAY_STORE_PACKAGE_BATCH_SIZE = 500;
+const VISITOR_ANALYTICS_BATCH_SIZE = 1_000;
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1_000;
 
 type ExpiredRequest = {
@@ -219,6 +220,25 @@ export async function cleanupExpiredRequests(): Promise<{
     if (!lockAcquired) {
       return { deletedRequests: 0, deletedUploadTickets: 0, skipped: true };
     }
+
+    const deletedVisitorAnalyticsResult = await client.query<{ id: number }>(
+      `WITH candidates AS (
+         SELECT id
+           FROM web2app_visitor_analytics
+          WHERE visited_at < CURRENT_TIMESTAMP - INTERVAL '90 days'
+          ORDER BY visited_at
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED
+       )
+       DELETE FROM web2app_visitor_analytics AS visitor
+        USING candidates
+        WHERE visitor.id = candidates.id
+       RETURNING visitor.id`,
+      [VISITOR_ANALYTICS_BATCH_SIZE],
+    );
+    const deletedVisitorAnalytics =
+      deletedVisitorAnalyticsResult.rowCount ??
+      deletedVisitorAnalyticsResult.rows.length;
 
     await retireExpiredCustomerAccess(client);
     await cleanupExpiredPlayStorePackages(client);
@@ -453,6 +473,7 @@ export async function cleanupExpiredRequests(): Promise<{
     if (
       deletedRequests ||
       deletedUploadTickets ||
+      deletedVisitorAnalytics ||
       failedObjectKeys.size ||
       failedTicketKeys.size ||
       failedArtifactRequestIds.size
@@ -461,6 +482,7 @@ export async function cleanupExpiredRequests(): Promise<{
         {
           deletedRequests,
           deletedUploadTickets,
+          deletedVisitorAnalytics,
           retryingRequestFiles: failedObjectKeys.size,
           retryingUploadFiles: failedTicketKeys.size,
           retryingGithubArtifacts: failedArtifactRequestIds.size,
