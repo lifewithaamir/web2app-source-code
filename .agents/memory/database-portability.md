@@ -5,6 +5,12 @@ description: Durable database setup expectations when WebToApp Cloud moves betwe
 
 Use the standard `DATABASE_URL` setting so the service can move between PostgreSQL providers. For external hosts, prepare the schema idempotently at startup without force-applying destructive changes; if the schema already matches, leave it unchanged. Replit-managed PostgreSQL must continue using Replit's publish/post-merge schema flow. Changing database URLs selects a different database; it does not transfer existing records.
 
+For external PostgreSQL, hold a database advisory lock during schema preparation, skip repeated Drizzle pushes only after the saved schema fingerprint and live table/column/index checks match, and do not accept requests if preparation fails. Never use forced schema pushes to bypass data-loss prompts.
+
+**Why:** Northflank startup schema checks previously timed out while the API continued serving, and repeating a full Drizzle inspection on every restart wastes limited CPU. Startup must avoid both broken-schema traffic and unsafe destructive changes.
+
+**How to apply:** Keep the fingerprint derived from Drizzle definitions, verify actual required objects before skipping, and let only the default non-forced schema push apply differences. Replit-managed PostgreSQL remains outside this startup DDL path.
+
 When Linux startup schema synchronization launches `pnpm`/Drizzle, isolate it in a process group and terminate the whole group on timeout. Killing only the package-manager parent can leave child processes running and consuming CPU after the API starts.
 
 **Why:** Northflank logs showed the schema-sync process timing out and being force-killed; a parent-only signal does not guarantee its descendants stop.

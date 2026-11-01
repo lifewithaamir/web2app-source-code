@@ -876,6 +876,30 @@ paths:
                 $ref: "#/components/schemas/AdminApp"
         "404":
           description: App not found
+    delete:
+      operationId: deleteAdminApp
+      tags: [admin]
+      summary: Permanently delete an app request and its stored files
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+      responses:
+        "200":
+          description: App request and related data removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: App request not found
+        "503":
+          description: Related files could not all be removed; request was retained
   /admin/payment-methods:
     get:
       operationId: listPaymentMethods

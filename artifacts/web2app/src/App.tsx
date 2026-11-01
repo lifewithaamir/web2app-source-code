@@ -1,6 +1,10 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
@@ -8,16 +12,16 @@ import {
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useListAdminApps,
-  useUpdateAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
+  useUpdateAdminApp, useDeleteAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
   getGetCurrentAppStatusQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
     useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
     useListAdminPlayStoreRequests, useGenerateAdminPlayStorePackage,
-    getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
+  getGetAdminDashboardQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
 } from '@workspace/api-client-react';
-import type { AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
+import type { AdminApp, AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cloud, Copy,
   ExternalLink, Globe2, LockKeyhole, Menu, RefreshCw, ShieldCheck, Smartphone, UploadCloud,
@@ -979,12 +983,13 @@ function AdminStorage() {
 }
 function AdminApps() {
   const [page,setPage]=useState(1);const [status,setStatus]=useState('');const [pinInput,setPinInput]=useState('');const [pinFilter,setPinFilter]=useState('');
+  const [deleteTarget,setDeleteTarget]=useState<AdminApp|null>(null);
   const queueOnly=status==='queue';
   const appStatus=status&& !queueOnly?status as 'queued'|'building'|'ready'|'failed':undefined;
   const listParams={page,pageSize:10,...(appStatus?{status:appStatus}:{}),...(queueOnly?{queueOnly:true}:{}),...(pinFilter?{pin:pinFilter}:{})};
   const query=useListAdminApps(listParams);
   const downloadPolicy=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
-  const update=useUpdateAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const generatePlayStore=useGenerateAdminPlayStorePackage();const qc=useQueryClient();const result=query.data;
+  const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const generatePlayStore=useGenerateAdminPlayStorePackage();const qc=useQueryClient();const result=query.data;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
   const toggleGlobalDownloadPolicy=()=>{
     const settings=downloadPolicy.data;
@@ -1005,6 +1010,18 @@ function AdminApps() {
       void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey({page:1,pageSize:10})});
     }},
   );
+  const permanentlyDeleteRequest=()=>{
+    if(!deleteTarget||deleteRequest.isPending)return;
+    deleteRequest.mutate({pin:deleteTarget.pin},{onSuccess:()=>{
+      setDeleteTarget(null);
+      setPage(1);
+      setPinInput('');
+      setPinFilter('');
+      void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
+      void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey()});
+      void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()});
+    }});
+  };
   const submitPinSearch=(event:FormEvent)=>{event.preventDefault();if(pinInput.length!==6)return;setPage(1);setPinFilter(pinInput);};
   const clearPinSearch=()=>{setPage(1);setPinInput('');setPinFilter('');};
   return <AdminGate><AdminShell active="apps">
@@ -1083,18 +1100,55 @@ function AdminApps() {
                 </button>
               : <Link className="small-action playstore-action" href="/admin/playstore" data-testid={`link-playstore-package-${app.pin}`}>View package</Link>}
             </td>
-             <td>{downloadPolicy.data?.downloadFeeRequired
-               ? <button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button>
-               : <span className="access-tag is-unlocked" data-testid={`text-global-access-${app.pin}`}>Global</span>}</td>
+             <td><div className="admin-app-actions">
+               {downloadPolicy.data?.downloadFeeRequired
+                 ? <button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button>
+                 : <span className="access-tag is-unlocked" data-testid={`text-global-access-${app.pin}`}>Global</span>}
+               <button
+                 className="small-action delete-action"
+                 type="button"
+                 onClick={()=>{deleteRequest.reset();setDeleteTarget(app);}}
+                 disabled={deleteRequest.isPending}
+                 aria-label={`Delete ${app.appName} permanently`}
+                 data-testid={`button-delete-app-${app.pin}`}
+               ><Trash2 size={13}/> Delete</button>
+             </div></td>
           </tr>)}</tbody>
         </table></div>}
     </div>
     {update.isError&&<div className="error-box admin-action-error" data-testid="state-lock-error">Could not update request-specific download access. Please retry the action.</div>}
+    {deleteRequest.isError&&<div className="error-box admin-action-error" role="alert" data-testid="state-delete-app-error">The request was not removed completely. Its record was kept; check storage and GitHub access, then retry.</div>}
     {generatePlayStore.isError&&<div className="error-box admin-action-error" role="alert">The Play Store ZIP could not be started. Check storage and build settings, then retry.</div>}
     <div className="pagination"><span>{result?`Page ${result.page} of ${Math.max(1,Math.ceil(result.total/result.pageSize))}`:'—'}</span><div>
       <button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button>
       <button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=Math.ceil(result.total/result.pageSize)} aria-label="Next page" data-testid="button-page-next"><ChevronRight size={16}/></button>
     </div></div>
+    <AlertDialog
+      open={Boolean(deleteTarget)}
+      onOpenChange={(open)=>{if(!open&&!deleteRequest.isPending)setDeleteTarget(null);}}
+    >
+      <AlertDialogContent data-testid="dialog-delete-app">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Permanently delete this app request?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {deleteTarget
+              ? `This will permanently remove “${deleteTarget.appName}” (PIN ${deleteTarget.pin}), its saved app details, PIN sessions, APK, logo, Play Store package and related upload records. This cannot be undone.`
+              : 'This request and all its related data will be permanently removed.'}
+          </AlertDialogDescription>
+          {deleteRequest.isError&&<p className="delete-dialog-error" role="alert" data-testid="state-delete-app-dialog-error">Some files could not be removed. The request is still saved; retry after storage and GitHub are available.</p>}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleteRequest.isPending}>Cancel</AlertDialogCancel>
+          <button
+            className="btn-danger-confirm"
+            type="button"
+            onClick={permanentlyDeleteRequest}
+            disabled={deleteRequest.isPending}
+            data-testid="button-confirm-delete-app"
+          >{deleteRequest.isPending?'Deleting files…':'Delete permanently'}</button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </AdminShell></AdminGate>;
 }
 

@@ -23,6 +23,16 @@ const APK_BYTES = Buffer.from([
 const TEST_SECRET = "integration-test-session-secret-long-enough";
 const ADMIN_LOGIN_ID = "1234";
 const ADMIN_DISPLAY_NAME = `integration-${randomUUID()}`;
+const R2_ENV_KEYS = [
+  "R2_BUCKET_NAME",
+  "R2_ACCESS_KEY_ID",
+  "R2_SECRET_ACCESS_KEY",
+  "R2_ENDPOINT",
+  "R2_REGION",
+];
+const originalR2Environment = new Map(
+  R2_ENV_KEYS.map((key) => [key, process.env[key]]),
+);
 const tempDirectory = await mkdtemp(path.join(os.tmpdir(), "web2app-pin-test-"));
 const s3Objects = new Map();
 const pins = [];
@@ -923,6 +933,128 @@ async function runAdminAppsSearchPath(ip) {
   );
 }
 
+async function runAdminDeletePath(unrelatedPin) {
+  const originalDriver = process.env.FILE_STORAGE_DRIVER;
+  const originalR2Values = new Map(R2_ENV_KEYS.map((key) => [key, process.env[key]]));
+  process.env.FILE_STORAGE_DRIVER = "s3";
+  for (const key of R2_ENV_KEYS) delete process.env[key];
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  let pin;
+  while (!pin) {
+    const candidate = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
+    const existing = await pool.query(
+      "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+      [candidate],
+    );
+    if (!existing.rowCount) pin = candidate;
+  }
+  const objectKeysForRequest = [
+    `${randomUUID()}.png`,
+    `${randomUUID()}.apk`,
+    `${randomUUID()}.apk`,
+    `${randomUUID()}.zip`,
+  ];
+  const [logoKey, apkKey, uploadKey, packageKey] = objectKeysForRequest;
+  const insert = await pool.query(
+    `INSERT INTO web2app_app_requests
+      (pin, app_name, website_url, theme_color, selected_languages, default_language,
+       status, is_unlocked, github_artifact_id, github_run_id, logo_object_key,
+       apk_object_key, build_upload_object_key, play_store_status,
+       play_store_package_object_key, expires_at, play_store_profile_expires_at)
+     VALUES ($1, 'Permanent deletion fixture', 'https://example.org', '#123456',
+       '["en"]'::jsonb, 'en', 'ready', TRUE, '9000001', '9000002',
+       $2, $3, $4, 'ready', $5, NOW() + INTERVAL '3 days', NOW() + INTERVAL '14 days')
+     RETURNING id`,
+    [pin, logoKey, apkKey, uploadKey, packageKey],
+  );
+  const requestId = insert.rows[0].id;
+  for (const [index, key] of objectKeysForRequest.entries()) {
+    const contentType = index === 0 ? "image/png" : index === 3 ? "application/zip" : APK_MIME;
+    s3Objects.set(key, {
+      bytes: index === 1 ? APK_BYTES : Buffer.from(`related-file-${index}`),
+      contentType,
+    });
+    objectKeys.add(key);
+    await pool.query(
+      `INSERT INTO web2app_upload_tickets
+        (token_hash, object_key, content_type, size_bytes, purpose, uploaded_at, expires_at)
+       VALUES ($1, $2, $3, 64, $4, NOW(), NOW() + INTERVAL '1 day')`,
+      [
+        keyedDigest(randomUUID()),
+        key,
+        contentType,
+        index === 0 ? "app_logo" : index === 3 ? "play_store_package" : "apk_build",
+      ],
+    );
+  }
+  await pool.query(
+    `INSERT INTO system_logs (level, message, meta)
+     VALUES ('error', 'Request-specific test log', $1::jsonb)`,
+    [JSON.stringify({ appRequestId: String(requestId) })],
+  );
+  const pinAccess = await accessPin(ip, pin);
+  assert.equal(pinAccess.response.status, 200);
+  const appCookie = pinAccess.response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("web2app_app_session="))
+    ?.split(";")[0];
+  assert.ok(appCookie);
+  const unauthorizedDelete = await requestJson(`/api/admin/apps/${pin}`, {
+    method: "DELETE",
+    ip,
+  });
+  assert.equal(unauthorizedDelete.response.status, 401, "permanent deletion must require an admin session");
+
+  try {
+    const deletion = await requestJson(`/api/admin/apps/${pin}`, {
+      method: "DELETE",
+      ip,
+      cookie: adminCookie,
+    });
+    assert.equal(deletion.response.status, 200, JSON.stringify(deletion.data));
+    assert.deepEqual(deletion.data, { success: true });
+    const deletedRows = await pool.query(
+      `SELECT
+         (SELECT COUNT(*) FROM web2app_app_requests WHERE id = $1) AS requests,
+         (SELECT COUNT(*) FROM web2app_app_sessions WHERE app_request_id = $1) AS sessions,
+         (SELECT COUNT(*) FROM web2app_upload_tickets WHERE object_key = ANY($2::text[])) AS tickets,
+         (SELECT COUNT(*) FROM system_logs WHERE meta->>'appRequestId' = $1::text) AS logs`,
+      [requestId, objectKeysForRequest],
+    );
+    assert.equal(Number(deletedRows.rows[0].requests), 0, "the request and PIN should be deleted");
+    assert.equal(Number(deletedRows.rows[0].sessions), 0, "PIN sessions should be deleted");
+    assert.equal(Number(deletedRows.rows[0].tickets), 0, "linked upload ticket records should be deleted");
+    assert.equal(Number(deletedRows.rows[0].logs), 0, "request-specific error logs should be deleted");
+    for (const key of objectKeysForRequest) {
+      assert.equal(s3Objects.has(key), false, `linked stored object ${key} should be deleted`);
+    }
+    assert.ok(
+      globalThis.__deletedGithubArtifacts.some(({ url }) =>
+        url.endsWith("/actions/artifacts/9000001"),
+      ),
+      "the associated GitHub Actions APK artifact should be deleted",
+    );
+    const deletedPinSession = await requestJson("/api/apps/current", {
+      ip,
+      cookie: appCookie,
+    });
+    assert.equal(deletedPinSession.response.status, 401, "deletion should revoke all existing PIN sessions");
+    const unrelatedRequest = await pool.query(
+      "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+      [unrelatedPin],
+    );
+    assert.equal(unrelatedRequest.rowCount, 1, "deleting one app must leave unrelated requests untouched");
+  } finally {
+    process.env.FILE_STORAGE_DRIVER = originalDriver;
+    for (const [key, value] of originalR2Values) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 async function runAdminPaymentQrUploadPath() {
   process.env.FILE_STORAGE_DRIVER = "local";
   const ip = `198.51.100.${nextIp++}`;
@@ -1086,6 +1218,10 @@ async function startS3Stub() {
 
 async function cleanup() {
   originalFetch && (globalThis.fetch = originalFetch);
+  for (const [key, value] of originalR2Environment) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   if (server) await new Promise((resolve) => server.close(resolve));
   if (secondaryServer) await new Promise((resolve) => secondaryServer.close(resolve));
   if (s3Server) await new Promise((resolve) => s3Server.close(resolve));
@@ -1234,7 +1370,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     await runAdminAppsSearchPath(localBuild.ip);
     await runAdminPaymentQrUploadPath();
     const s3Build = await runStorageHappyPath("s3");
-    await runExpiredRequestPath();
+    await runAdminDeletePath(localBuild.pin);
     await runPlayStoreProfileRetentionPath();
     await runPlayStorePackageExpiryPath();
     await runFailedBuildPath();
@@ -1291,6 +1427,8 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
       },
     });
     assert.equal(afterLogout.status, 401, "a revoked PIN session must not access app status");
+
+    await runExpiredRequestPath();
   } finally {
     globalThis.fetch = originalFetch;
   }

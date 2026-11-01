@@ -852,6 +852,21 @@ export const UpdateAdminAppResponse = zod.object({
 
 
 /**
+ * @summary Permanently delete an app request and its stored files
+ */
+export const deleteAdminAppPathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const DeleteAdminAppParams = zod.object({
+  "pin": zod.coerce.string().regex(deleteAdminAppPathPinRegExp)
+})
+
+export const DeleteAdminAppResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
  * @summary List payment methods
  */
 export const ListPaymentMethodsResponseItem = zod.object({

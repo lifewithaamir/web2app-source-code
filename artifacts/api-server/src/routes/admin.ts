@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, asc, count, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   AdminLoginBody,
@@ -8,6 +8,7 @@ import {
   CreateContactResponse,
   CreatePaymentMethodBody,
   CreatePaymentMethodResponse,
+  DeleteAdminAppParams,
   DeleteContactResponse,
   DeletePaymentMethodResponse,
   GetAdminDashboardResponse,
@@ -74,6 +75,7 @@ import {
 } from "../lib/storage";
 import { logger } from "../lib/logger";
 import { dispatchPlayStoreBuild, publicUrl, publicUrlOrRelative } from "../lib/builds";
+import { deleteBuildArtifact } from "../lib/github-artifacts";
 import {
   createUploadTicketWithCapacity,
   getStorageUsageSnapshot,
@@ -722,6 +724,147 @@ router.patch("/admin/apps/:pin", requireAdmin, async (req, res) => {
       expiresAt: app.expiresAt.toISOString(),
     }),
   );
+});
+
+router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
+  const params = DeleteAdminAppParams.parse(req.params);
+  const [app] = await db
+    .select()
+    .from(appRequestsTable)
+    .where(eq(appRequestsTable.pin, params.pin))
+    .limit(1);
+  if (!app) {
+    res.status(404).json({ message: "App request not found." });
+    return;
+  }
+
+  const requestObjectKeys = [
+    app.logoObjectKey,
+    app.apkObjectKey,
+    app.buildUploadObjectKey,
+    app.playStorePackageObjectKey,
+  ].filter((key): key is string => Boolean(key));
+  const ticketConditions = [
+    requestObjectKeys.length
+      ? inArray(uploadTicketsTable.objectKey, requestObjectKeys)
+      : undefined,
+    app.playStoreBuildTokenHash
+      ? eq(uploadTicketsTable.tokenHash, app.playStoreBuildTokenHash)
+      : undefined,
+  ];
+  const linkedTickets = ticketConditions.some(Boolean)
+    ? await db
+        .select({
+          tokenHash: uploadTicketsTable.tokenHash,
+          objectKey: uploadTicketsTable.objectKey,
+        })
+        .from(uploadTicketsTable)
+        .where(or(...ticketConditions))
+    : [];
+  const objectKeys = [
+    ...new Set([
+      ...requestObjectKeys,
+      ...linkedTickets.map((ticket) => ticket.objectKey),
+    ]),
+  ];
+  if (objectKeys.some((key) => !isValidObjectKey(key))) {
+    logger.error(
+      { appRequestId: app.id },
+      "App request contains an invalid stored object key; deletion was stopped",
+    );
+    res.status(503).json({
+      message: "This request has a file reference that cannot be safely removed. The request was kept.",
+    });
+    return;
+  }
+
+  const referenceConditions = [
+    inArray(appRequestsTable.logoObjectKey, objectKeys),
+    inArray(appRequestsTable.apkObjectKey, objectKeys),
+    inArray(appRequestsTable.buildUploadObjectKey, objectKeys),
+    inArray(appRequestsTable.playStorePackageObjectKey, objectKeys),
+  ];
+  const otherReferences = objectKeys.length
+    ? await db
+        .select({
+          logoObjectKey: appRequestsTable.logoObjectKey,
+          apkObjectKey: appRequestsTable.apkObjectKey,
+          buildUploadObjectKey: appRequestsTable.buildUploadObjectKey,
+          playStorePackageObjectKey: appRequestsTable.playStorePackageObjectKey,
+        })
+        .from(appRequestsTable)
+        .where(
+          and(
+            ne(appRequestsTable.id, app.id),
+            or(...referenceConditions),
+          ),
+        )
+    : [];
+  const sharedObjectKeys = new Set(
+    otherReferences
+      .flatMap((row) => [
+        row.logoObjectKey,
+        row.apkObjectKey,
+        row.buildUploadObjectKey,
+        row.playStorePackageObjectKey,
+      ])
+      .filter((key): key is string => Boolean(key)),
+  );
+  const objectKeysToDelete = objectKeys.filter((key) => !sharedObjectKeys.has(key));
+  const ticketHashesToDelete = linkedTickets
+    .filter(
+      (ticket) =>
+        !sharedObjectKeys.has(ticket.objectKey) ||
+        ticket.tokenHash === app.playStoreBuildTokenHash,
+    )
+    .map((ticket) => ticket.tokenHash);
+
+  try {
+    await deleteBuildArtifact({
+      pin: app.pin,
+      artifactId: app.githubArtifactId,
+    });
+    for (const objectKey of objectKeysToDelete) {
+      await deleteStoredObject(objectKey);
+    }
+
+    await db.transaction(async (tx) => {
+      const ticketDeleteConditions = [
+        ticketHashesToDelete.length
+          ? inArray(uploadTicketsTable.tokenHash, ticketHashesToDelete)
+          : undefined,
+        objectKeysToDelete.length
+          ? inArray(uploadTicketsTable.objectKey, objectKeysToDelete)
+          : undefined,
+      ];
+      if (ticketDeleteConditions.some(Boolean)) {
+        await tx.delete(uploadTicketsTable).where(or(...ticketDeleteConditions));
+      }
+      await tx
+        .delete(systemLogsTable)
+        .where(sql`(${systemLogsTable.meta}->>'appRequestId' = ${String(app.id)}
+          OR ${systemLogsTable.meta}->>'pin' = ${app.pin})`);
+      const [deleted] = await tx
+        .delete(appRequestsTable)
+        .where(eq(appRequestsTable.id, app.id))
+        .returning({ id: appRequestsTable.id });
+      if (!deleted) {
+        throw new Error("App request changed while permanent deletion was in progress.");
+      }
+    });
+  } catch (error) {
+    logger.error(
+      { err: error, appRequestId: app.id },
+      "Could not completely remove an app request and its stored files",
+    );
+    res.status(503).json({
+      message:
+        "Some related files could not be removed, so the request was kept. Please retry after storage and GitHub are available.",
+    });
+    return;
+  }
+
+  res.json({ success: true });
 });
 
 async function ensurePaymentImage(objectKey: string | null | undefined): Promise<boolean> {

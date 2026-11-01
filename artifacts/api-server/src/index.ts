@@ -16,7 +16,9 @@ const envFile =
 loadEnv(envFile ? { path: envFile } : {});
 
 const { ensureExternalDatabaseSchema } = await import("./lib/database-bootstrap");
-await ensureExternalDatabaseSchema();
+if (!(await ensureExternalDatabaseSchema())) {
+  throw new Error("Database schema initialization failed; API startup was stopped.");
+}
 
 const { persistSystemLog, startSystemLogCleanupWorker } = await import(
   "./lib/system-logs"

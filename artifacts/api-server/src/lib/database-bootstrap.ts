@@ -1,13 +1,38 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
+import {
+  PgTable,
+  getTableConfig,
+  type AnyPgTable,
+} from "drizzle-orm/pg-core";
+import * as drizzleSchema from "@workspace/db/schema";
 import { logger } from "./logger";
 import { shouldSyncExternalDatabaseSchema } from "./database-bootstrap-policy";
 
-const SCHEMA_SYNC_TIMEOUT_MS = 90_000;
+const SCHEMA_SYNC_TIMEOUT_MS = 180_000;
 const SCHEMA_LOCK_NAMESPACE = 1_466_124_609;
 const SCHEMA_LOCK_ID = 1_112_139_091;
 const MAX_SCHEMA_OUTPUT_CHARS = 6_000;
+
+type RequiredSchemaTable = {
+  name: string;
+  columns: string[];
+  indexes: string[];
+};
+
+type ExpectedSchema = {
+  tables: RequiredSchemaTable[];
+  fingerprint: string;
+};
+
+type SchemaQueryClient = {
+  query<T extends Record<string, unknown> = Record<string, unknown>>(
+    text: string,
+    values?: any[],
+  ): Promise<{ rows: T[] }>;
+};
 
 type PushResult = {
   exitCode: number | null;
@@ -16,6 +41,120 @@ type PushResult = {
   spawnFailed: boolean;
   output: string;
 };
+
+function getExpectedSchema(): ExpectedSchema {
+  const tables: RequiredSchemaTable[] = [];
+  const definitions: Array<Record<string, unknown>> = [];
+  for (const value of Object.values(drizzleSchema)) {
+    if (!(value instanceof PgTable)) continue;
+    const config = getTableConfig(value as AnyPgTable);
+    const columns = config.columns
+      .map((column) => ({
+        name: column.name,
+        type: column.getSQLType(),
+        notNull: column.notNull,
+        primaryKey: column.primary,
+        hasDefault: column.hasDefault,
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+    const indexes = config.indexes
+      .map((index) => ({
+        name: index.config.name ?? "",
+        unique: index.config.unique,
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+    tables.push({
+      name: config.name,
+      columns: columns.map((column) => column.name),
+      indexes: indexes.map((index) => index.name).filter(Boolean),
+    });
+    definitions.push({
+      name: config.name,
+      columns,
+      indexes,
+      primaryKeyCount: config.primaryKeys.length,
+      uniqueConstraintCount: config.uniqueConstraints.length,
+      foreignKeyCount: config.foreignKeys.length,
+      checkConstraintCount: config.checks.length,
+    });
+  }
+  tables.sort((left, right) => left.name.localeCompare(right.name));
+  definitions.sort((left, right) =>
+    String(left.name).localeCompare(String(right.name)),
+  );
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify(definitions))
+    .digest("hex");
+  return { tables, fingerprint };
+}
+
+async function findMissingSchemaElements(
+  client: SchemaQueryClient,
+  tables: RequiredSchemaTable[],
+): Promise<string[]> {
+  const tableNames = tables.map((table) => table.name);
+  const result = await client.query<{ tableName: string; columnName: string }>(
+    `SELECT table_name AS "tableName", column_name AS "columnName"
+       FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = ANY($1::text[])`,
+    [tableNames],
+  );
+  const presentColumns = new Map<string, Set<string>>();
+  for (const row of result.rows) {
+    const columns = presentColumns.get(row.tableName) ?? new Set<string>();
+    columns.add(row.columnName);
+    presentColumns.set(row.tableName, columns);
+  }
+  const missing = tables.flatMap((table) => {
+    const columns = presentColumns.get(table.name);
+    if (!columns) return [`${table.name} (table)`];
+    return table.columns
+      .filter((column) => !columns.has(column))
+      .map((column) => `${table.name}.${column}`);
+  });
+  const expectedIndexes = tables.flatMap((table) =>
+    table.indexes.map((index) => ({ tableName: table.name, indexName: index })),
+  );
+  if (!expectedIndexes.length) return missing;
+
+  const indexesResult = await client.query<{
+    tableName: string;
+    indexName: string;
+  }>(
+    `SELECT tablename AS "tableName", indexname AS "indexName"
+       FROM pg_indexes
+      WHERE schemaname = current_schema()
+        AND tablename = ANY($1::text[])`,
+    [tableNames],
+  );
+  const presentIndexes = new Set(
+    indexesResult.rows.map((row) => `${row.tableName}.${row.indexName}`),
+  );
+  for (const index of expectedIndexes) {
+    if (!presentIndexes.has(`${index.tableName}.${index.indexName}`)) {
+      missing.push(`${index.tableName} index ${index.indexName}`);
+    }
+  }
+  return missing;
+}
+
+async function isSchemaCurrent(
+  client: SchemaQueryClient,
+  expected: ExpectedSchema,
+): Promise<{ current: boolean; missing: string[] }> {
+  const missing = await findMissingSchemaElements(client, expected.tables);
+  if (missing.length) return { current: false, missing };
+  const marker = await client.query<{ fingerprint: string }>(
+    `SELECT fingerprint
+       FROM web2app_schema_state
+      WHERE id = 1`,
+  );
+  return {
+    current: marker.rows[0]?.fingerprint === expected.fingerprint,
+    missing: [],
+  };
+}
 
 function redactDatabaseCredentials(value: string): string {
   return value
@@ -167,6 +306,26 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
     ]);
     lockAcquired = true;
 
+    const expectedSchema = getExpectedSchema();
+    const initialState = await isSchemaCurrent(client, expectedSchema).catch(
+      () => ({ current: false, missing: ["schema state"] }),
+    );
+    if (initialState.current) {
+      logger.info(
+        { fingerprint: expectedSchema.fingerprint },
+        "Database schema is complete and unchanged; schema push skipped.",
+      );
+      return true;
+    }
+    logger.info(
+      {
+        fingerprint: expectedSchema.fingerprint,
+        missingElements: initialState.missing,
+        schemaChanged: initialState.missing.length === 0,
+      },
+      "Database schema is new, incomplete, or changed; applying required schema updates.",
+    );
+
     try {
       await client.query(
         `CREATE TABLE IF NOT EXISTS web2app_storage_settings (
@@ -203,8 +362,31 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
 
     const result = await runSchemaPush(workspaceRoot, process.env);
     if (result.exitCode === 0) {
+      const missingAfterPush = await findMissingSchemaElements(
+        client,
+        expectedSchema.tables,
+      );
+      if (missingAfterPush.length) {
+        logger.error(
+          { missingElements: missingAfterPush },
+          "Schema push completed but required database tables or columns are still missing.",
+        );
+        return false;
+      }
+      await client.query(
+        `INSERT INTO web2app_schema_state (id, fingerprint, updated_at)
+         VALUES (1, $1, CURRENT_TIMESTAMP)
+         ON CONFLICT (id) DO UPDATE
+         SET fingerprint = EXCLUDED.fingerprint,
+             updated_at = EXCLUDED.updated_at`,
+        [expectedSchema.fingerprint],
+      );
       logger.info(
-        "External database schema check completed; Drizzle applied only required differences.",
+        {
+          fingerprint: expectedSchema.fingerprint,
+          tableCount: expectedSchema.tables.length,
+        },
+        "External database schema is ready; required differences were applied.",
       );
       return true;
     }
@@ -217,7 +399,7 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
         spawnFailed: result.spawnFailed,
         schemaPushOutput: result.output || undefined,
       },
-      "External database schema check failed; API will remain running and use the configured DATABASE_URL.",
+      "External database schema setup failed; the API must not start with an incomplete schema.",
     );
     return false;
   } catch (error) {
@@ -230,7 +412,7 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
         errorType: error instanceof Error ? error.name : "unknown",
         errorMessage,
       },
-      "External database schema check could not connect; API will remain running and use the configured DATABASE_URL.",
+      "External database schema setup could not connect; the API must not start.",
     );
     return false;
   } finally {

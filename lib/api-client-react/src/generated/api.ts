@@ -2908,6 +2908,77 @@ export const useUpdateAdminApp = <TError = ErrorType<void>,
       return useMutation(getUpdateAdminAppMutationOptions(options));
     }
 
+export const getDeleteAdminAppUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/apps/${pin}`
+}
+
+/**
+ * @summary Permanently delete an app request and its stored files
+ */
+export const deleteAdminApp = async (pin: string, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getDeleteAdminAppUrl(pin),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminAppMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminApp>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminApp>>, TError,{pin: string}, TContext> => {
+
+const mutationKey = ['deleteAdminApp'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminApp>>, {pin: string}> = (props) => {
+          const {pin} = props ?? {};
+
+          return  deleteAdminApp(pin,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminAppMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminApp>>>
+
+    export type DeleteAdminAppMutationError = ErrorType<void>
+
+    /**
+ * @summary Permanently delete an app request and its stored files
+ */
+export const useDeleteAdminApp = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminApp>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminApp>>,
+        TError,
+        {pin: string},
+        TContext
+      > => {
+      return useMutation(getDeleteAdminAppMutationOptions(options));
+    }
+
 export const getListPaymentMethodsUrl = () => {
 
 
