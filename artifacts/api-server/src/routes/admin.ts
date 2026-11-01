@@ -709,6 +709,7 @@ router.patch("/admin/apps/:pin", requireAdmin, async (req, res) => {
       isUnlocked: appRequestsTable.isUnlocked,
       createdAt: appRequestsTable.createdAt,
       expiresAt: appRequestsTable.expiresAt,
+      playStoreStatus: appRequestsTable.playStoreStatus,
     });
   if (!app) {
     res.status(404).json({ message: "App request not found." });

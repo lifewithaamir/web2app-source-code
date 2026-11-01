@@ -475,6 +475,98 @@ async function runStorageHappyPath(driver) {
     [created.pin],
   );
   assert.equal(storedLock.rows[0].is_unlocked, false);
+
+  const previousSettings = await requestJson("/api/admin/site-settings", {
+    ip,
+    cookie: adminCookie,
+  });
+  assert.equal(previousSettings.response.status, 200);
+  const originalSettings = previousSettings.data;
+  try {
+    const lockedSettings = await requestJson("/api/admin/site-settings", {
+      method: "PUT",
+      ip,
+      cookie: adminCookie,
+      body: { ...originalSettings, downloadFeeRequired: true },
+    });
+    assert.equal(lockedSettings.response.status, 200);
+    assert.equal(
+      lockedSettings.data.downloadFeeRequired,
+      true,
+      "admin site settings should enable the global download fee lock",
+    );
+
+    const lockedStatus = await requestJson("/api/apps/current", {
+      ip,
+      cookie: appCookie,
+    });
+    assert.equal(lockedStatus.response.status, 200);
+    assert.equal(lockedStatus.data.isUnlocked, false);
+
+    const lockedAvailability = await requestJson("/api/apps/current/download/availability", {
+      ip,
+      cookie: appCookie,
+    });
+    assert.equal(lockedAvailability.response.status, 403);
+    assert.equal(lockedAvailability.data.available, undefined);
+
+    const lockedDownload = await fetch(new URL("/api/apps/current/download", apiOrigin), {
+      headers: { cookie: appCookie, "x-forwarded-for": ip },
+    });
+    assert.equal(lockedDownload.status, 403);
+    assert.notDeepEqual(
+      Buffer.from(await lockedDownload.arrayBuffer()),
+      APK_BYTES,
+      "a globally locked request must not stream APK bytes",
+    );
+
+    const individuallyUnlocked = await requestJson(`/api/admin/apps/${created.pin}`, {
+      method: "PATCH",
+      ip,
+      cookie: adminCookie,
+      body: { isUnlocked: true },
+    });
+    assert.equal(
+      individuallyUnlocked.response.status,
+      200,
+      `admin should unlock the ready request: ${JSON.stringify(individuallyUnlocked.data)}`,
+    );
+    assert.equal(individuallyUnlocked.data.isUnlocked, true);
+
+    const unlockedStatus = await requestJson("/api/apps/current", {
+      ip,
+      cookie: appCookie,
+    });
+    assert.equal(unlockedStatus.response.status, 200);
+    assert.equal(unlockedStatus.data.isUnlocked, true);
+
+    const unlockedAvailability = await requestJson("/api/apps/current/download/availability", {
+      ip,
+      cookie: appCookie,
+    });
+    assert.equal(unlockedAvailability.response.status, 200);
+    assert.deepEqual(unlockedAvailability.data, { available: true });
+
+    const unlockedDownload = await fetch(new URL("/api/apps/current/download", apiOrigin), {
+      headers: { cookie: appCookie, "x-forwarded-for": ip },
+    });
+    assert.equal(unlockedDownload.status, 200);
+    assert.deepEqual(Buffer.from(await unlockedDownload.arrayBuffer()), APK_BYTES);
+  } finally {
+    const restoredSettings = await requestJson("/api/admin/site-settings", {
+      method: "PUT",
+      ip,
+      cookie: adminCookie,
+      body: originalSettings,
+    });
+    assert.equal(restoredSettings.response.status, 200);
+    assert.deepEqual(
+      restoredSettings.data,
+      originalSettings,
+      "the integration test should restore the previous global download policy",
+    );
+  }
+
   const effectiveStatus = await requestJson("/api/apps/current", {
     ip,
     cookie: appCookie,
@@ -482,7 +574,7 @@ async function runStorageHappyPath(driver) {
   assert.equal(
     effectiveStatus.data.isUnlocked,
     true,
-    "the global free mode must remain authoritative over a request-level lock",
+    "an individually unlocked request should remain available after restoring global settings",
   );
 
   const availability = await requestJson("/api/apps/current/download/availability", {
@@ -1021,7 +1113,7 @@ async function cleanup() {
 
 after(cleanup);
 
-test("PIN request, CAPTCHA, GitHub build callback, upload, global free download, and APK download", async () => {
+test("PIN request, CAPTCHA, build callback, uploads, global fee lock, and APK download", async () => {
   process.env.FILE_STORAGE_DRIVER = "local";
   process.env.S3_BUCKET = "web2app-integration-test";
   process.env.S3_ACCESS_KEY_ID = "integration-test-access-key";
