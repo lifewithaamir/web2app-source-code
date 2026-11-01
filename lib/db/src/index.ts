@@ -13,8 +13,10 @@ if (!process.env.DATABASE_URL) {
 
 export const pool = new Pool({
   ...getPoolConnectionOptions(),
+  max: 4,
   connectionTimeoutMillis: 5_000,
-  idleTimeoutMillis: 30_000,
+  idleTimeoutMillis: 10_000,
+  application_name: "webtoappcloud-api",
 });
 export const db = drizzle(pool, { schema });
 
