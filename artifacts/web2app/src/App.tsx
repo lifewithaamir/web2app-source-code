@@ -120,13 +120,37 @@ function formatContactMessage(
 
 function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuButtonRef.current?.contains(target) || navRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
   return <><LocalizedTree><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
     <Brand/>
-    <button className="icon-button mobile-menu" aria-label="Toggle navigation" data-testid="button-menu" onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
-    <nav className={`public-nav ${open ? 'nav-open' : ''}`}>
-      <Link href="/#how" data-testid="link-how">How it works</Link>
-      <Link href="/status" data-testid="link-status">Check a build</Link>
-      <Link href="/create" className="nav-cta" data-testid="link-start">Start a build <ArrowRight size={15}/></Link>
+    <button ref={menuButtonRef} className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="public-navigation" data-testid="button-menu" onClick={() => setOpen((value) => !value)}>{open ? <X/> : <Menu/>}</button>
+    <nav ref={navRef} id="public-navigation" className={`public-nav ${open ? 'nav-open' : ''}`}>
+      <Link href="/#how" data-testid="link-how" onClick={() => setOpen(false)}>How it works</Link>
+      <Link href="/status" data-testid="link-status" onClick={() => setOpen(false)}>Check a build</Link>
+      <Link href="/create" className="nav-cta" data-testid="link-start" onClick={() => setOpen(false)}>Start a build <ArrowRight size={15}/></Link>
       <SiteLanguageSelect/>
     </nav>
   </header></div></LocalizedTree>{ads&&<AdPlacementBlock placement="header"/>}</>;

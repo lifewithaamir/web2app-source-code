@@ -205,6 +205,7 @@ export default function ViewerScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
+            enabled={Platform.OS !== 'android' || scrollY <= 0}
             tintColor={theme.accent}
             colors={[theme.accent]}
           />

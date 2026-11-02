@@ -323,6 +323,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('public mobile navigation', () => {
+  it('closes the menu when the user taps outside it', () => {
+    render(<App />);
+
+    const menuButton = screen.getByTestId('button-menu');
+    fireEvent.click(menuButton);
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.pointerDown(document.body);
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes the menu after selecting a navigation link', () => {
+    render(<App />);
+
+    const menuButton = screen.getByTestId('button-menu');
+    fireEvent.click(menuButton);
+    fireEvent.click(screen.getByTestId('link-status'));
+
+    expect(screen.getByTestId('button-menu').getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
 describe('customer PIN return flow', () => {
   it('replaces the square-bracket PIN placeholder in the Play Store WhatsApp message', async () => {
     mocks.config.contacts = [{
