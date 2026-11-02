@@ -291,6 +291,8 @@ export interface AppStatus {
   isUnlocked: boolean;
   expiresAt: string;
   createdAt: string;
+  /** @minimum 0 */
+  downloadCount: number;
   /** @nullable */
   errorMessage?: string | null;
 }

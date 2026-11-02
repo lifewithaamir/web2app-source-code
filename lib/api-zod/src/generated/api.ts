@@ -236,6 +236,11 @@ export const AccessAppStatusBody = zod.object({
   "captchaAnswer": zod.string().regex(accessAppStatusBodyCaptchaAnswerRegExp)
 })
 
+export const accessAppStatusResponseDownloadCountMin = 0;
+export const accessAppStatusResponseDownloadCountMultipleOf = 1;
+
+
+
 export const AccessAppStatusResponse = zod.object({
   "pin": zod.string(),
   "appName": zod.string(),
@@ -244,6 +249,7 @@ export const AccessAppStatusResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
+  "downloadCount": zod.number().min(accessAppStatusResponseDownloadCountMin).multipleOf(accessAppStatusResponseDownloadCountMultipleOf),
   "errorMessage": zod.string().nullish()
 })
 
@@ -257,6 +263,11 @@ export const LogoutAppSessionResponse = zod.void()
 /**
  * @summary Get the status of the app associated with the current access cookie
  */
+export const getCurrentAppStatusResponseDownloadCountMin = 0;
+export const getCurrentAppStatusResponseDownloadCountMultipleOf = 1;
+
+
+
 export const GetCurrentAppStatusResponse = zod.object({
   "pin": zod.string(),
   "appName": zod.string(),
@@ -265,6 +276,7 @@ export const GetCurrentAppStatusResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
+  "downloadCount": zod.number().min(getCurrentAppStatusResponseDownloadCountMin).multipleOf(getCurrentAppStatusResponseDownloadCountMultipleOf),
   "errorMessage": zod.string().nullish()
 })
 

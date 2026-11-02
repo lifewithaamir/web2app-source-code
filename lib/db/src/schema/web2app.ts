@@ -33,6 +33,9 @@ export const appRequestsTable = pgTable(
     lastSuccessfulDownloadAt: timestamp("last_successful_download_at", {
       withTimezone: true,
     }),
+    successfulDownloadCount: integer("successful_download_count")
+      .notNull()
+      .default(0),
     buildError: text("build_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

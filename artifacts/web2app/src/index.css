@@ -617,6 +617,8 @@ body {
 .status-access .captcha-line { margin-top:-3px; }
 .status-result { padding:29px 32px; }
 .result-top { display:flex;align-items:center;justify-content:space-between;gap:15px; }
+.status-app-heading { display:flex;align-items:center;gap:12px;min-width:0; }
+.status-brand-logo { display:block;flex:none;width:44px;height:44px;object-fit:cover;border-radius:12px;background:#f8f5ee; }
 .result-top h2 { font:600 25px 'Space Grotesk',sans-serif;margin:7px 0 0;letter-spacing:-.04em; }
 .site-link { display:inline-flex;align-items:center;gap:6px;color:#5284a2;font-size:12px;margin-top:7px; }
 .status-dot { width:7px;height:7px;border-radius:50%;background:currentColor; }

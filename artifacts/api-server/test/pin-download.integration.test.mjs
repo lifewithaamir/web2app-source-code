@@ -74,13 +74,14 @@ function trackRateLimitKeys(ip) {
   }
 }
 
-async function waitForPostDownloadExpiry(pin) {
+async function waitForPostDownloadExpiry(pin, expectedDownloadCount = 1) {
   const retentionMs = 2 * 60 * 60 * 1000;
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     const result = await pool.query(
       `SELECT app.expires_at AS "appExpiresAt",
-              session.expires_at AS "sessionExpiresAt"
+              session.expires_at AS "sessionExpiresAt",
+              app.successful_download_count AS "downloadCount"
          FROM web2app_app_requests AS app
          JOIN web2app_app_sessions AS session ON session.app_request_id = app.id
         WHERE app.pin = $1
@@ -90,10 +91,15 @@ async function waitForPostDownloadExpiry(pin) {
     if (result.rowCount) {
       const appExpiresAt = new Date(result.rows[0].appExpiresAt).getTime();
       const remainingMs = appExpiresAt - Date.now();
-      if (remainingMs > 0 && remainingMs <= retentionMs + 30_000) {
+      if (
+        Number(result.rows[0].downloadCount) >= expectedDownloadCount &&
+        remainingMs > 0 &&
+        remainingMs <= retentionMs + 30_000
+      ) {
         return {
           appExpiresAt,
           sessionExpiresAt: new Date(result.rows[0].sessionExpiresAt).getTime(),
+          downloadCount: Number(result.rows[0].downloadCount),
         };
       }
     }
@@ -529,6 +535,11 @@ async function runStorageHappyPath(driver) {
       APK_BYTES,
       "a globally locked request must not stream APK bytes",
     );
+    const statusAfterLockedDownload = await requestJson("/api/apps/current", {
+      ip,
+      cookie: appCookie,
+    });
+    assert.equal(statusAfterLockedDownload.data.downloadCount, 0);
 
     const individuallyUnlocked = await requestJson(`/api/admin/apps/${created.pin}`, {
       method: "PATCH",
@@ -602,7 +613,14 @@ async function runStorageHappyPath(driver) {
   assert.equal(download.headers.get("x-content-type-options"), "nosniff");
   assert.match(download.headers.get("content-disposition"), /\.apk"/);
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), APK_BYTES);
-  const downloadExpiry = await waitForPostDownloadExpiry(created.pin);
+  const downloadExpiry = await waitForPostDownloadExpiry(created.pin, 2);
+  assert.equal(downloadExpiry.downloadCount, 2);
+  const statusWithDownloadCount = await requestJson("/api/apps/current", {
+    ip,
+    cookie: appCookie,
+  });
+  assert.equal(statusWithDownloadCount.response.status, 200);
+  assert.equal(statusWithDownloadCount.data.downloadCount, 2);
   assert.ok(
     Math.abs(downloadExpiry.appExpiresAt - downloadExpiry.sessionExpiresAt) < 1_000,
     "the PIN session should expire with the downloaded app record",

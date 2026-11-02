@@ -1377,9 +1377,13 @@ components:
         createdAt:
           type: string
           format: date-time
+        downloadCount:
+          type: number
+          minimum: 0
+          multipleOf: 1
         errorMessage:
           type: ["string", "null"]
-      required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt]
+      required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt, downloadCount]
     DownloadAvailability:
       type: object
       properties:

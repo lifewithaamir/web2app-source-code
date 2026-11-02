@@ -207,6 +207,7 @@ const readyUnlockedBuild = {
   websiteUrl: 'https://northside.example',
   status: 'ready',
   isUnlocked: true,
+  downloadCount: 2,
   createdAt: '2026-10-25T09:00:00.000Z',
   expiresAt: '2026-10-28T09:00:00.000Z',
 };
@@ -845,6 +846,8 @@ describe('customer PIN return flow', () => {
     fireEvent.click(screen.getByTestId('button-access-status'));
 
     expect((await screen.findByTestId('status-build')).textContent).toContain('ready');
+    expect(screen.getByTestId('img-status-brand-logo').getAttribute('src')).toContain('webtoapp-cloud-mark.png');
+    expect(screen.getByTestId('text-download-count').textContent).toContain('2');
     expect(screen.getByTestId('status-build-result').textContent).toContain(
       'Your app is ready to download',
     );

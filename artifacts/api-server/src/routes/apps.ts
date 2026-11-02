@@ -85,7 +85,11 @@ async function refreshAppRetentionAfterDownload(appRequestId: number): Promise<v
 
     await tx
       .update(appRequestsTable)
-      .set({ expiresAt, lastSuccessfulDownloadAt: downloadedAt })
+      .set({
+        expiresAt,
+        lastSuccessfulDownloadAt: downloadedAt,
+        successfulDownloadCount: sql`${appRequestsTable.successfulDownloadCount} + 1`,
+      })
       .where(eq(appRequestsTable.id, appRequestId));
     await tx
       .update(appSessionsTable)
@@ -189,6 +193,7 @@ async function appStatus(app: typeof appRequestsTable.$inferSelect) {
     isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
     expiresAt: app.expiresAt.toISOString(),
     createdAt: app.createdAt.toISOString(),
+    downloadCount: app.successfulDownloadCount,
     errorMessage: app.buildError,
   });
 }

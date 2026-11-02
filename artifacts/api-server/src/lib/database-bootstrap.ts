@@ -340,7 +340,8 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
       );
       await client.query(
         `ALTER TABLE web2app_app_requests
-           ADD COLUMN IF NOT EXISTS last_successful_download_at timestamptz`,
+           ADD COLUMN IF NOT EXISTS last_successful_download_at timestamptz,
+           ADD COLUMN IF NOT EXISTS successful_download_count integer NOT NULL DEFAULT 0`,
       );
       await client.query(
         `DO $$
