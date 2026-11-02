@@ -1101,17 +1101,18 @@ function AdminApps() {
               : <Link className="small-action playstore-action" href="/admin/playstore" data-testid={`link-playstore-package-${app.pin}`}>View package</Link>}
             </td>
              <td><div className="admin-app-actions">
-               {downloadPolicy.data?.downloadFeeRequired
-                 ? <button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button>
-                 : <span className="access-tag is-unlocked" data-testid={`text-global-access-${app.pin}`}>Global</span>}
                <button
                  className="small-action delete-action"
                  type="button"
                  onClick={()=>{deleteRequest.reset();setDeleteTarget(app);}}
                  disabled={deleteRequest.isPending}
                  aria-label={`Delete ${app.appName} permanently`}
+                 title={`Delete ${app.appName} permanently`}
                  data-testid={`button-delete-app-${app.pin}`}
-               ><Trash2 size={13}/> Delete</button>
+               ><Trash2 size={15}/></button>
+               {downloadPolicy.data?.downloadFeeRequired
+                 ? <button className={`small-action ${app.isUnlocked?'lock-action':'unlock-action'}`} onClick={()=>changeLock(app.pin,!app.isUnlocked)} disabled={update.isPending} data-testid={`button-toggle-lock-${app.pin}`}>{app.isUnlocked?<><LockKeyhole size={13}/> Lock</>:<><Check size={13}/> Unlock</>}</button>
+                 : null}
              </div></td>
           </tr>)}</tbody>
         </table></div>}

@@ -771,8 +771,8 @@ td>small { display:block;margin-top:4px; }
 .small-action { display:inline-flex;align-items:center;gap:5px;border-radius:8px;padding:7px 9px;font-size:9px;font-weight:800; }
 .lock-action { background:#eef1ef;color:#687b7d; }
 .unlock-action { background:#e4f1e8;color:#43805b; }
-.admin-app-actions { display:flex;align-items:center;gap:6px; }
-.delete-action { border:1px solid #f0d5d0;background:#fff3f0;color:#a74d42;cursor:pointer;white-space:nowrap; }
+.admin-app-actions { display:flex;align-items:center;gap:6px;min-width:max-content; }
+.small-action.delete-action { display:inline-flex;flex:0 0 30px;align-items:center;justify-content:center;width:30px;min-width:30px;height:30px;padding:0;border:1px solid #f0d5d0;background:#fff3f0;color:#a74d42;cursor:pointer; }
 .delete-action:hover { background:#ffe8e3;color:#8f382f; }
 .delete-action:disabled { opacity:.55;cursor:wait; }
 .btn-danger-confirm { display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 13px;border:0;border-radius:8px;background:#b8453c;color:#fff;font-size:12px;font-weight:800;cursor:pointer; }
