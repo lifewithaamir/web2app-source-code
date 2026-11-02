@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import express, { type Express } from "express";
 import cors from "cors";
@@ -77,6 +77,7 @@ const webPublicDirectory = path.resolve(
     path.join(process.cwd(), "artifacts/web2app/dist/public"),
 );
 const webIndexFile = path.join(webPublicDirectory, "index.html");
+const webIndexContent = existsSync(webIndexFile) ? readFileSync(webIndexFile) : null;
 
 app.use(
   express.static(webPublicDirectory, {
@@ -98,14 +99,20 @@ app.use((req, res, next) => {
     return;
   }
 
-  if (!existsSync(webIndexFile)) {
+  if (!webIndexContent) {
     next();
     return;
   }
 
-  res.sendFile(webIndexFile, (error) => {
-    if (error) next(error);
-  });
+  if (req.path.startsWith("/assets/") || path.extname(req.path)) {
+    res.status(404).type("text/plain").send("Requested static asset is not available.");
+    return;
+  }
+
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.type("html").send(webIndexContent);
 });
 
 app.use((_req, res) => {

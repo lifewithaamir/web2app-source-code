@@ -19,3 +19,4 @@
 - [APK object storage](apk-object-storage.md) — keep APK binaries out of the database; prefer durable object storage and migrate active files before cutover.
 - [S3 integration isolation](s3-integration-isolation.md) — S3 test fixtures must override inherited R2 settings so they cannot target the configured bucket.
 - [Visitor analytics retention](visitor-analytics-retention.md) — keep visitor analytics for 90 days, matching the returning-visitor window.
+- [SPA HTML cache validators](spa-html-cache-validators.md) — serve the app shell with content-based validators; fixed build timestamps can make stale HTML return 304 across releases.
