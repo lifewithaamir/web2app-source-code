@@ -78,7 +78,16 @@ const webPublicDirectory = path.resolve(
 );
 const webIndexFile = path.join(webPublicDirectory, "index.html");
 
-app.use(express.static(webPublicDirectory, { index: false }));
+app.use(
+  express.static(webPublicDirectory, {
+    index: false,
+    setHeaders(res, filePath) {
+      if (path.basename(filePath) === "sw.js") {
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      }
+    },
+  }),
+);
 app.use((req, res, next) => {
   if (
     (req.method !== "GET" && req.method !== "HEAD") ||
