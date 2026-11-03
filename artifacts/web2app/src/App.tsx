@@ -19,7 +19,7 @@ import {
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
     useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
-    useListAdminPlayStoreRequests, useGenerateAdminPlayStorePackage,
+    useListAdminPlayStoreRequests, useCheckAdminPlayStorePackageName, useGenerateAdminPlayStorePackage,
      useRequestAdminPlayStoreSigningSourceUpload,
      useCompleteAdminPlayStoreSigningSourceUpload,
   getGetAdminDashboardQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
@@ -1315,6 +1315,14 @@ type PlayStorePackageTarget = {
   signingSourceAvailable?: boolean;
 };
 
+type PackageNameAvailability = {
+  applicationId: string;
+  available: boolean;
+  suggestedApplicationId: string | null;
+};
+
+const PLAY_STORE_PACKAGE_NAME_PATTERN = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/;
+
 function PlayStorePackageDialog({
   target,
   onClose,
@@ -1329,8 +1337,17 @@ function PlayStorePackageDialog({
   const [keyAlias, setKeyAlias] = useState('');
   const [keystorePassword, setKeystorePassword] = useState('');
   const [keyPassword, setKeyPassword] = useState('');
-  const [phase, setPhase] = useState<'idle' | 'uploading' | 'building'>('idle');
+  const [phase, setPhase] = useState<'idle' | 'checking' | 'uploading' | 'building'>('idle');
   const [error, setError] = useState('');
+  const [availability, setAvailability] = useState<PackageNameAvailability | null>(null);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
+  const [generatedApplicationId, setGeneratedApplicationId] = useState('');
+  const signingKeyInputRef = useRef<HTMLInputElement>(null);
+  const availabilityRequestIdRef = useRef(0);
+  const packageNameCheck = useCheckAdminPlayStorePackageName();
+  const checkPackageNameRef = useRef(packageNameCheck.mutateAsync);
+  checkPackageNameRef.current = packageNameCheck.mutateAsync;
   const requestUpload = useRequestAdminPlayStoreSigningSourceUpload();
   const completeUpload = useCompleteAdminPlayStoreSigningSourceUpload();
   const generate = useGenerateAdminPlayStorePackage();
@@ -1343,19 +1360,134 @@ function PlayStorePackageDialog({
     setKeyPassword('');
     setPhase('idle');
     setError('');
+    setAvailability(null);
+    setAvailabilityError('');
+    setCheckingAvailability(false);
+    setGeneratedApplicationId('');
+    if (signingKeyInputRef.current) signingKeyInputRef.current.value = '';
   }, [target?.pin, target?.applicationId]);
+
+  useEffect(() => {
+    const requestId = ++availabilityRequestIdRef.current;
+    const pin = target?.pin;
+    const normalizedId = applicationId.trim().toLowerCase();
+    if (!pin || !normalizedId || !PLAY_STORE_PACKAGE_NAME_PATTERN.test(normalizedId)) {
+      setAvailability(null);
+      setAvailabilityError('');
+      setCheckingAvailability(false);
+      return;
+    }
+
+    setAvailability(null);
+    setAvailabilityError('');
+    setCheckingAvailability(true);
+    const timer = window.setTimeout(() => {
+      void checkPackageNameRef.current({
+        pin,
+        data: { applicationId: normalizedId },
+      })
+        .then(result => {
+          if (availabilityRequestIdRef.current === requestId) setAvailability(result);
+        })
+        .catch(() => {
+          if (availabilityRequestIdRef.current === requestId) {
+            setAvailabilityError('Could not check this package name. Try checking again.');
+          }
+        })
+        .finally(() => {
+          if (availabilityRequestIdRef.current === requestId) setCheckingAvailability(false);
+        });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [applicationId, target?.pin]);
 
   if (!target) return null;
   const busy = phase !== 'idle';
+  const normalizedApplicationId = applicationId.trim().toLowerCase();
+  const packageNameIsValid = PLAY_STORE_PACKAGE_NAME_PATTERN.test(normalizedApplicationId);
+  const packageNameIsAvailable =
+    availability?.applicationId === normalizedApplicationId && availability.available;
+  const checkPackageNameNow = (candidate: string, pin: string) =>
+    checkPackageNameRef.current({ pin, data: { applicationId: candidate } });
+
+  const suggestPackageName = async () => {
+    const pin = target.pin;
+    const baseName = suggestPlayStorePackageName(target.appName);
+    const requestId = ++availabilityRequestIdRef.current;
+    setAvailability(null);
+    setAvailabilityError('');
+    setCheckingAvailability(true);
+    try {
+      const result = await checkPackageNameNow(baseName, pin);
+      if (availabilityRequestIdRef.current !== requestId) return;
+      if (!result.suggestedApplicationId) {
+        throw new Error('Could not find an available package name. Enter another name.');
+      }
+      setApplicationId(result.suggestedApplicationId);
+      setGeneratedApplicationId(result.suggestedApplicationId);
+      setAvailability({
+        applicationId: result.suggestedApplicationId,
+        available: true,
+        suggestedApplicationId: result.suggestedApplicationId,
+      });
+    } catch (caught) {
+      if (availabilityRequestIdRef.current === requestId) {
+        setAvailabilityError(
+          caught instanceof Error ? caught.message : 'Could not suggest a package name.',
+        );
+      }
+    } finally {
+      if (availabilityRequestIdRef.current === requestId) setCheckingAvailability(false);
+    }
+  };
+
+  const useAvailableSuggestion = () => {
+    const suggestion = availability?.suggestedApplicationId;
+    if (!suggestion) return;
+    availabilityRequestIdRef.current += 1;
+    setGeneratedApplicationId('');
+    setApplicationId(suggestion);
+  };
+
+  const retryAvailabilityCheck = async () => {
+    if (!target || !packageNameIsValid) return;
+    const requestId = ++availabilityRequestIdRef.current;
+    setAvailability(null);
+    setAvailabilityError('');
+    setCheckingAvailability(true);
+    try {
+      const result = await checkPackageNameNow(normalizedApplicationId, target.pin);
+      if (availabilityRequestIdRef.current === requestId) setAvailability(result);
+    } catch {
+      if (availabilityRequestIdRef.current === requestId) {
+        setAvailabilityError('Could not check this package name. Try checking again.');
+      }
+    } finally {
+      if (availabilityRequestIdRef.current === requestId) setCheckingAvailability(false);
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    const normalizedId = applicationId.trim();
-    if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/.test(normalizedId)) {
+    const normalizedId = normalizedApplicationId;
+    if (!PLAY_STORE_PACKAGE_NAME_PATTERN.test(normalizedId)) {
       setError('Enter the exact package name from Google Play Console (for example, com.example.myapp).');
       return;
     }
     try {
+      setPhase('checking');
+      const checkedName = await checkPackageNameNow(normalizedId, target.pin);
+      setAvailability(checkedName);
+      if (!checkedName.available) {
+        setError(
+          checkedName.suggestedApplicationId
+            ? `This package name is already reserved. Use ${checkedName.suggestedApplicationId}, after creating it in Google Play Console.`
+            : 'This package name is already reserved. Enter another package name.',
+        );
+        setPhase('idle');
+        return;
+      }
       if (signingKeyFile) {
         setPhase('uploading');
         const signingBundle = await createPlayStoreSigningBundle(signingKeyFile, {
@@ -1397,12 +1529,19 @@ function PlayStorePackageDialog({
         <div><div className="eyebrow">GOOGLE PLAY PACKAGE</div><h2 id="playstore-generate-title">Prepare ZIP for {target.appName}</h2></div>
         <button className="icon-button" type="button" onClick={onClose} disabled={busy} aria-label="Close dialog"><X/></button>
       </div>
-      <p className="field-help">First create or select the app in Google Play Console. Enter that exact package name; Play Console does not let you change it later. A suggested name is not checked for availability.</p>
+      <p className="field-help">Create or select the app in Google Play Console first. Suggested names use <strong>com.webtoappcloud.&lt;app-name&gt;</strong> and are checked against names assigned by this service. Google Play may already use a name, so confirm it in the Console before generating the ZIP.</p>
       <form onSubmit={submit} className="playstore-generate-form">
         <label htmlFor="playstore-application-id">Google Play package name</label>
-        <input id="playstore-application-id" value={applicationId} onChange={event=>setApplicationId(event.target.value.trim().toLowerCase())} placeholder="com.example.myapp" autoComplete="off" required data-testid="input-playstore-application-id"/>
+        <input id="playstore-application-id" value={applicationId} onChange={event=>{availabilityRequestIdRef.current+=1;setApplicationId(event.target.value.toLowerCase());setGeneratedApplicationId('');setError('');}} placeholder="com.webtoappcloud.myapp" autoComplete="off" required data-testid="input-playstore-application-id"/>
+        {generatedApplicationId===normalizedApplicationId&&<p className="generated-package-name" data-testid="text-generated-package-name"><strong>Generated Package Name:</strong> <code>{generatedApplicationId}</code></p>}
+        {checkingAvailability&&<p className="package-name-status" role="status" data-testid="state-package-name-checking">Checking package name…</p>}
+        {!checkingAvailability&&availability?.applicationId===normalizedApplicationId&&availability.available&&<p className="package-name-status available" role="status" data-testid="state-package-name-available">Available in WebToApp Cloud records. Confirm it in Google Play Console before generating.</p>}
+        {!checkingAvailability&&availability?.applicationId===normalizedApplicationId&&!availability.available&&<div className="package-name-status unavailable" role="alert" data-testid="state-package-name-taken">This package name is already assigned in WebToApp Cloud.{availability.suggestedApplicationId&&<button type="button" className="package-name-alternative" onClick={useAvailableSuggestion} data-testid="button-use-package-name-suggestion">Use available suggestion: {availability.suggestedApplicationId}</button>}</div>}
+        {availabilityError&&<p className="package-name-status unavailable" role="alert" data-testid="state-package-name-check-error">{availabilityError}</p>}
+        {Boolean(applicationId.trim())&&!packageNameIsValid&&<p className="package-name-status unavailable" role="alert">Enter a valid package name, such as com.webtoappcloud.myapp.</p>}
+        {availabilityError&&<button type="button" className="package-name-retry" onClick={()=>void retryAvailabilityCheck()} disabled={!packageNameIsValid||checkingAvailability} data-testid="button-retry-package-name-check">Check again</button>}
         <div className="playstore-package-name-actions">
-          <button className="btn-quiet" type="button" onClick={()=>setApplicationId(suggestPlayStorePackageName(target.appName,target.websiteUrl))} data-testid="button-suggest-playstore-id">Suggest package name</button>
+          <button className="btn-quiet" type="button" onClick={()=>void suggestPackageName()} disabled={busy} data-testid="button-suggest-playstore-id">Suggest package name</button>
           <a className="btn-quiet" href="https://play.google.com/console/" target="_blank" rel="noreferrer" data-testid="link-google-play-console">Open Google Play Console <ExternalLink size={13}/></a>
         </div>
         <div className="playstore-signing-upload">
@@ -1410,9 +1549,12 @@ function PlayStorePackageDialog({
           <p>Upload a PKCS#12 key to keep using an existing Play Store signing key. Without a key file, a new key is created. The downloadable ZIP includes the AAB, listing assets, key, and credentials—not Android source code.</p>
           {target.signingSourceAvailable&&<p className="playstore-signing-note" role="status">A saved signing key is available and will be reused automatically unless you upload another one.</p>}
           <label htmlFor="playstore-signing-key">Signing key file (.p12 or .pfx)</label>
-          <input id="playstore-signing-key" type="file" accept=".p12,.pfx,application/x-pkcs12" onChange={event=>{const file=event.target.files?.[0]??null;setSigningKeyFile(file);if(!file){setKeyAlias('');setKeystorePassword('');setKeyPassword('');}}} data-testid="input-playstore-signing-key"/>
+          <input ref={signingKeyInputRef} className="visually-hidden" id="playstore-signing-key" type="file" accept=".p12,.pfx,application/x-pkcs12" tabIndex={-1} aria-hidden="true" onChange={event=>{const file=event.target.files?.[0]??null;setSigningKeyFile(file);if(!file){setKeyAlias('');setKeystorePassword('');setKeyPassword('');}}} data-testid="input-playstore-signing-key"/>
+          <div className="signing-file-picker">
+            <button type="button" className="btn-quiet" onClick={()=>signingKeyInputRef.current?.click()} disabled={busy} data-testid="button-choose-signing-key">{signingKeyFile?'Change signing key':'Choose signing key file'}</button>
+            <span role="status" data-testid="text-signing-key-selection">{signingKeyFile?`${signingKeyFile.name} · ${(signingKeyFile.size/1024/1024).toFixed(1)} MB`:target.signingSourceAvailable?'No new file selected. The saved key will be reused.':'No file selected. A new signing key will be created.'}</span>
+          </div>
           {signingKeyFile&&<>
-            <small>{signingKeyFile.name} · {(signingKeyFile.size/1024/1024).toFixed(1)} MB</small>
             <label htmlFor="playstore-key-alias">Key alias</label>
             <input id="playstore-key-alias" value={keyAlias} onChange={event=>setKeyAlias(event.target.value)} required autoComplete="off" data-testid="input-playstore-key-alias"/>
             <label htmlFor="playstore-keystore-password">Keystore password</label>
@@ -1425,8 +1567,8 @@ function PlayStorePackageDialog({
         {error&&<p className="delete-dialog-error" role="alert" data-testid="state-playstore-generate-error">{error}</p>}
         <div className="dialog-actions">
           <button className="btn-quiet" type="button" onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="btn-primary" type="submit" disabled={busy} data-testid="button-confirm-generate-playstore">
-            {phase==='uploading'?'Saving signing key…':phase==='building'?'Starting build…':'Generate ZIP'} <ArrowRight size={15}/>
+          <button className="btn-primary" type="submit" disabled={busy||checkingAvailability||!packageNameIsValid||!packageNameIsAvailable} data-testid="button-confirm-generate-playstore">
+            {phase==='checking'?'Checking package name…':phase==='uploading'?'Saving signing key…':phase==='building'?'Starting build…':'Generate ZIP'} <ArrowRight size={15}/>
           </button>
         </div>
       </form>
@@ -1589,7 +1731,7 @@ function AdminApps() {
           <AlertDialogTitle>Permanently delete this app request?</AlertDialogTitle>
           <AlertDialogDescription>
             {deleteTarget
-              ? `This will permanently remove “${deleteTarget.appName}” (PIN ${deleteTarget.pin}), its saved app details, PIN sessions, APK, logo, Play Store package and signing ZIPs, plus related upload records. This cannot be undone.`
+              ? `This will permanently remove “${deleteTarget.appName}” (PIN ${deleteTarget.pin}), its saved app details, PIN sessions, APK, logo, Play Store package and signing ZIPs, plus related upload records. Its Google Play package name will remain reserved, but no request or user details are kept. This cannot be undone.`
               : 'This request and all its related data will be permanently removed.'}
           </AlertDialogDescription>
           {deleteRequest.isError&&<p className="delete-dialog-error" role="alert" data-testid="state-delete-app-dialog-error">Some files could not be removed. The request is still saved; retry after storage and GitHub are available.</p>}

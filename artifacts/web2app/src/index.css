@@ -1221,6 +1221,17 @@ td>small { display:block;margin-top:4px; }
 .application-id-field { display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-width:440px;margin-top:12px;color:#60757b;font-size:9px;font-weight:700; }
 .application-id-field .field { min-height:36px;padding:8px 10px;font-size:10px; }
 .application-id-field small { color:#89979a;font-size:9px;font-weight:400;line-height:1.45; }
+.generated-package-name { margin:4px 0 0;color:#315b68;font-size:10px;line-height:1.5;overflow-wrap:anywhere; }
+.generated-package-name code { color:#17649c;font-size:10px; }
+.package-name-status { margin:5px 0 0;color:#667c82;font-size:10px;line-height:1.5; }
+.package-name-status.available { color:#35765b; }
+.package-name-status.unavailable { color:#a24d4d; }
+.package-name-alternative,.package-name-retry { margin-top:5px;padding:0;border:0;background:transparent;color:#176eac;font-size:10px;font-weight:700;text-align:left;text-decoration:underline;cursor:pointer; }
+.package-name-alternative { display:block;overflow-wrap:anywhere; }
+.package-name-retry:disabled { opacity:.55;cursor:not-allowed; }
+.signing-file-picker { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px; }
+.signing-file-picker span { color:#667c82;font-size:10px;line-height:1.45;overflow-wrap:anywhere; }
+.visually-hidden { position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important; }
 .playstore-request-actions { display:flex;justify-content:flex-end;min-width:190px; }
 .playstore-request-actions .btn-primary { min-height:38px;white-space:nowrap; }
 .playstore-building-state { display:inline-flex;align-items:center;gap:7px;color:#517a8b;font-size:10px;font-weight:700; }

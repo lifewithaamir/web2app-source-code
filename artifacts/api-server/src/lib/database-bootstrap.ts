@@ -365,6 +365,17 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
 
     const result = await runSchemaPush(workspaceRoot, process.env);
     if (result.exitCode === 0) {
+      await client.query(
+        `INSERT INTO web2app_play_store_package_names
+           (application_id, app_request_id, assigned_at)
+         SELECT lower(play_store_application_id),
+                CASE WHEN count(*) = 1 THEN min(id) ELSE NULL END,
+                min(created_at)
+           FROM web2app_app_requests
+          WHERE play_store_application_id IS NOT NULL
+          GROUP BY lower(play_store_application_id)
+         ON CONFLICT (application_id) DO NOTHING`,
+      );
       const missingAfterPush = await findMissingSchemaElements(
         client,
         expectedSchema.tables,

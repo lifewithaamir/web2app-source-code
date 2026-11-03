@@ -560,6 +560,22 @@ export interface AdminPlayStorePackageInput {
   applicationId: string;
 }
 
+export interface AdminPlayStorePackageNameCheckInput {
+  /**
+     * @minLength 3
+     * @maxLength 255
+     * @pattern ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$
+     */
+  applicationId: string;
+}
+
+export interface AdminPlayStorePackageNameAvailability {
+  applicationId: string;
+  available: boolean;
+  /** @nullable */
+  suggestedApplicationId: string | null;
+}
+
 export interface AdminPlayStoreSigningSourceUploadInput {
   /**
      * @minimum 4

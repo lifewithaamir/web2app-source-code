@@ -756,6 +756,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminPlayStoreRequestPage"
+  /admin/playstore-requests/{pin}/package-name-check:
+    post:
+      operationId: checkAdminPlayStorePackageName
+      tags: [admin]
+      summary: Check and suggest an available Play Store package name
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPlayStorePackageNameCheckInput"
+      responses:
+        "200":
+          description: Package name availability and an available suggestion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayStorePackageNameAvailability"
+        "404":
+          description: The app profile is no longer retained
   /admin/playstore-requests/{pin}/generate:
     post:
       operationId: generateAdminPlayStorePackage
@@ -1910,6 +1939,25 @@ components:
           maxLength: 255
           pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$"
       required: [applicationId]
+    AdminPlayStorePackageNameCheckInput:
+      type: object
+      properties:
+        applicationId:
+          type: string
+          minLength: 3
+          maxLength: 255
+          pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$"
+      required: [applicationId]
+    AdminPlayStorePackageNameAvailability:
+      type: object
+      properties:
+        applicationId:
+          type: string
+        available:
+          type: boolean
+        suggestedApplicationId:
+          type: ["string", "null"]
+      required: [applicationId, available, suggestedApplicationId]
     AdminPlayStoreSigningSourceUploadInput:
       type: object
       properties:

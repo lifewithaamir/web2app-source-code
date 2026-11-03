@@ -109,22 +109,9 @@ function packageSegment(value: string, fallback: string): string {
   return /^[a-z]/.test(segment) ? segment : `app${segment}`.slice(0, 40);
 }
 
-export function suggestPlayStorePackageName(appName: string, websiteUrl: string): string {
-  let hostname = "";
-  try {
-    hostname = new URL(websiteUrl).hostname.toLowerCase().replace(/^www\./, "");
-  } catch {
-    hostname = "";
-  }
-  if (
-    packageSegment(appName, "app") === "webtoappcloud" &&
-    (hostname === "webtoappcloud.com" || hostname.endsWith(".webtoappcloud.com"))
-  ) {
-    return "com.webtoappcloud.app";
-  }
-  const domainSegment = packageSegment(hostname.split(".")[0] ?? "", "webapp");
+export function suggestPlayStorePackageName(appName: string): string {
   const appSegment = packageSegment(appName, "app");
-  return `com.${domainSegment}.${appSegment}`;
+  return `com.webtoappcloud.${appSegment}`;
 }
 
 export async function createPlayStoreSigningBundle(

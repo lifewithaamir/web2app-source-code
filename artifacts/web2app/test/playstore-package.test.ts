@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createPlayStoreSigningBundle, suggestPlayStorePackageName } from '../src/lib/playstore-package';
 
 describe('Play Store package helpers', () => {
-  it('suggests a valid package name from the app name and website domain', () => {
-    expect(suggestPlayStorePackageName('Play Store test app', 'https://www.example.com'))
-      .toBe('com.example.playstoretestapp');
-    expect(suggestPlayStorePackageName('WebToAppCloud', 'https://webtoappcloud.com'))
-      .toBe('com.webtoappcloud.app');
+  it('suggests a package name with the fixed WebToApp Cloud prefix and app-name suffix', () => {
+    expect(suggestPlayStorePackageName('Play Store test app'))
+      .toBe('com.webtoappcloud.playstoretestapp');
+    expect(suggestPlayStorePackageName('WebToApp Cloud'))
+      .toBe('com.webtoappcloud.webtoappcloud');
   });
 
   it('creates a private ZIP containing the PKCS#12 key and its credentials', async () => {

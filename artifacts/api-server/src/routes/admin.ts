@@ -32,6 +32,9 @@ import {
   CompleteAdminPlayStoreSigningSourceUploadResponse,
   ListAdminPlayStoreRequestsQueryParams,
   ListAdminPlayStoreRequestsResponse,
+  CheckAdminPlayStorePackageNameBody,
+  CheckAdminPlayStorePackageNameParams,
+  CheckAdminPlayStorePackageNameResponse,
   UpdateAdminAppBody,
   UpdateAdminAppParams,
   UpdateAdminAppResponse,
@@ -56,6 +59,7 @@ import {
   contactClicksTable,
   contactSettingsTable,
   paymentMethodsTable,
+  playStorePackageNamesTable,
   rateLimitsTable,
   systemLogsTable,
   uploadTicketsTable,
@@ -77,6 +81,7 @@ import {
   verifyCaptcha,
 } from "../lib/security";
 import { incrementPublicMetric } from "../lib/public-metrics";
+import { suggestUniquePlayStorePackageName } from "../lib/play-store-package-names";
 import {
   createTotpProvisioningUri,
   decryptTotpSecret,
@@ -723,6 +728,86 @@ router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
   );
 });
 
+async function getPlayStorePackageNameAvailability(
+  applicationId: string,
+  appRequestId: number,
+): Promise<{
+  applicationId: string;
+  available: boolean;
+  suggestedApplicationId: string | null;
+}> {
+  const [reservations, legacyAssignments] = await Promise.all([
+    db
+      .select({
+        applicationId: playStorePackageNamesTable.applicationId,
+        appRequestId: playStorePackageNamesTable.appRequestId,
+      })
+      .from(playStorePackageNamesTable)
+      .where(
+        sql`left(${playStorePackageNamesTable.applicationId}, ${applicationId.length}) = ${applicationId}`,
+      ),
+    db
+      .select({
+        id: appRequestsTable.id,
+        applicationId: appRequestsTable.playStoreApplicationId,
+      })
+      .from(appRequestsTable)
+      .where(
+        sql`left(lower(${appRequestsTable.playStoreApplicationId}), ${applicationId.length}) = ${applicationId}`,
+      ),
+  ]);
+  const takenNames = new Set<string>();
+  for (const reservation of reservations) {
+    if (reservation.appRequestId !== appRequestId) {
+      takenNames.add(reservation.applicationId);
+    }
+  }
+  for (const assignment of legacyAssignments) {
+    if (assignment.id !== appRequestId && assignment.applicationId) {
+      takenNames.add(assignment.applicationId.toLowerCase());
+    }
+  }
+
+  const available = !takenNames.has(applicationId);
+  return {
+    applicationId,
+    available,
+    suggestedApplicationId: suggestUniquePlayStorePackageName(
+      applicationId,
+      takenNames,
+    ),
+  };
+}
+
+router.post(
+  "/admin/playstore-requests/:pin/package-name-check",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const params = CheckAdminPlayStorePackageNameParams.parse(req.params);
+    const input = CheckAdminPlayStorePackageNameBody.parse(req.body);
+    const [app] = await db
+      .select({ id: appRequestsTable.id })
+      .from(appRequestsTable)
+      .where(
+        and(
+          eq(appRequestsTable.pin, params.pin),
+          retainedPlayStoreProfile,
+        ),
+      )
+      .limit(1);
+    if (!app) {
+      res.status(404).json({ message: "This app profile is no longer retained." });
+      return;
+    }
+
+    const availability = await getPlayStorePackageNameAvailability(
+      input.applicationId.toLowerCase(),
+      app.id,
+    );
+    res.json(CheckAdminPlayStorePackageNameResponse.parse(availability));
+  },
+);
+
 router.get("/admin/playstore-requests/:pin/logo", requireAdmin, async (req, res) => {
   const pin = String(req.params.pin);
   const [app] = await db
@@ -950,30 +1035,73 @@ router.post(
     const tokenHash = tokenDigest(buildToken);
     const objectKey = createObjectKey(PLAY_STORE_PACKAGE_MIME);
     const uploadExpiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    const [updated] = await db
-      .update(appRequestsTable)
-      .set({
-        playStoreStatus: "building",
-        playStoreApplicationId: input.applicationId,
-        playStorePreviousPackageObjectKey: app.playStorePackageObjectKey,
-        playStorePreviousApplicationId: app.playStoreApplicationId,
-        playStoreSigningSourceObjectKey: signingSourceObjectKey,
-        playStorePackageObjectKey: objectKey,
-        playStorePackageError: null,
-        playStoreBuildTokenHash: tokenHash,
-      })
-      .where(
-        and(
-          eq(appRequestsTable.id, app.id),
-          eq(appRequestsTable.playStoreStatus, app.playStoreStatus),
-          retainedPlayStoreProfile,
-        ),
-      )
-      .returning();
-    if (!updated) {
+    const applicationId = input.applicationId.trim().toLowerCase();
+    const startResult = await db.transaction(async (tx) => {
+      const [insertedReservation] = await tx
+        .insert(playStorePackageNamesTable)
+        .values({ applicationId, appRequestId: app.id })
+        .onConflictDoNothing({
+          target: playStorePackageNamesTable.applicationId,
+        })
+        .returning({ applicationId: playStorePackageNamesTable.applicationId });
+      if (!insertedReservation) {
+        const [existingReservation] = await tx
+          .select({ appRequestId: playStorePackageNamesTable.appRequestId })
+          .from(playStorePackageNamesTable)
+          .where(eq(playStorePackageNamesTable.applicationId, applicationId))
+          .limit(1);
+        if (existingReservation?.appRequestId !== app.id) {
+          return { kind: "reserved" as const };
+        }
+      }
+
+      const [updated] = await tx
+        .update(appRequestsTable)
+        .set({
+          playStoreStatus: "building",
+          playStoreApplicationId: applicationId,
+          playStorePreviousPackageObjectKey: app.playStorePackageObjectKey,
+          playStorePreviousApplicationId: app.playStoreApplicationId,
+          playStoreSigningSourceObjectKey: signingSourceObjectKey,
+          playStorePackageObjectKey: objectKey,
+          playStorePackageError: null,
+          playStoreBuildTokenHash: tokenHash,
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreStatus, app.playStoreStatus),
+            retainedPlayStoreProfile,
+          ),
+        )
+        .returning();
+      if (!updated) {
+        if (insertedReservation) {
+          await tx
+            .delete(playStorePackageNamesTable)
+            .where(eq(playStorePackageNamesTable.applicationId, applicationId));
+        }
+        return { kind: "changed" as const };
+      }
+      return { kind: "started" as const, updated };
+    });
+    if (startResult.kind === "reserved") {
+      const availability = await getPlayStorePackageNameAvailability(
+        applicationId,
+        app.id,
+      );
+      res.status(409).json({
+        message: availability.suggestedApplicationId
+          ? `This package name is already assigned. Try ${availability.suggestedApplicationId}, after creating it in Google Play Console.`
+          : "This package name is already assigned. Enter another package name.",
+      });
+      return;
+    }
+    if (startResult.kind === "changed") {
       res.status(409).json({ message: "This app profile changed. Refresh the list and try again." });
       return;
     }
+    const updated = startResult.updated;
 
     try {
       await createUploadTicketWithCapacity({

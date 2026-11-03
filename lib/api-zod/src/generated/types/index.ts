@@ -17,6 +17,8 @@ export * from './adminDashboard';
 export * from './adminLoginInput';
 export * from './adminLoginOptions';
 export * from './adminPlayStorePackageInput';
+export * from './adminPlayStorePackageNameAvailability';
+export * from './adminPlayStorePackageNameCheckInput';
 export * from './adminPlayStorePackageStatus';
 export * from './adminPlayStoreRequest';
 export * from './adminPlayStoreRequestLogoRatio';

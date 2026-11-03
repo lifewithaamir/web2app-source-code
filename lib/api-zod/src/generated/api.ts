@@ -820,6 +820,34 @@ export const ListAdminPlayStoreRequestsResponse = zod.object({
 
 
 /**
+ * @summary Check and suggest an available Play Store package name
+ */
+export const checkAdminPlayStorePackageNamePathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const CheckAdminPlayStorePackageNameParams = zod.object({
+  "pin": zod.coerce.string().regex(checkAdminPlayStorePackageNamePathPinRegExp)
+})
+
+export const checkAdminPlayStorePackageNameBodyApplicationIdMin = 3;
+export const checkAdminPlayStorePackageNameBodyApplicationIdMax = 255;
+
+
+export const checkAdminPlayStorePackageNameBodyApplicationIdRegExp = new RegExp('^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$');
+
+
+export const CheckAdminPlayStorePackageNameBody = zod.object({
+  "applicationId": zod.string().min(checkAdminPlayStorePackageNameBodyApplicationIdMin).max(checkAdminPlayStorePackageNameBodyApplicationIdMax).regex(checkAdminPlayStorePackageNameBodyApplicationIdRegExp)
+})
+
+export const CheckAdminPlayStorePackageNameResponse = zod.object({
+  "applicationId": zod.string(),
+  "available": zod.boolean(),
+  "suggestedApplicationId": zod.string().nullable()
+})
+
+
+/**
  * @summary Start creating a signed Play Store package
  */
 export const generateAdminPlayStorePackagePathPinRegExp = new RegExp('^[0-9]{6}$');

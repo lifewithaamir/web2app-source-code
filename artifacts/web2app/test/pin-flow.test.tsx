@@ -60,6 +60,7 @@ const mocks = vi.hoisted(() => ({
     retryAt: null,
     reason: null,
   }),
+  checkPlayStorePackageName: vi.fn(),
   generatePlayStoreRequest: vi.fn(),
   requestSigningSourceUpload: vi.fn().mockResolvedValue({
     uploadUrl: '/test-signing-upload',
@@ -129,6 +130,10 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
         refetch: vi.fn(),
       };
     }),
+    useCheckAdminPlayStorePackageName: vi.fn(() => ({
+      isPending: false,
+      mutateAsync: mocks.checkPlayStorePackageName,
+    })),
     useGenerateAdminPlayStorePackage: vi.fn(() => ({
       isPending: false,
       isError: false,
@@ -411,6 +416,14 @@ beforeEach(() => {
   mocks.accessRequest.mockClear();
   mocks.adminLogin.mockReset();
   mocks.generatePlayStoreRequest.mockClear();
+  mocks.checkPlayStorePackageName.mockImplementation(
+    async (input: { pin: string; data: { applicationId: string } }) => ({
+      applicationId: input.data.applicationId,
+      available: true,
+      suggestedApplicationId: input.data.applicationId,
+    }),
+  );
+  mocks.checkPlayStorePackageName.mockClear();
   mocks.updateContact.mockClear();
   mocks.updateSiteSettings.mockClear();
   mocks.downloadRequest.mockClear();
@@ -1296,11 +1309,16 @@ describe('customer PIN return flow', () => {
     expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
     const packageName = await screen.findByTestId('input-playstore-application-id') as HTMLInputElement;
     expect(screen.getByTestId('link-google-play-console').getAttribute('href')).toBe('https://play.google.com/console/');
+    expect(screen.getByTestId('text-signing-key-selection').textContent).toContain('No file selected.');
     fireEvent.click(screen.getByTestId('button-suggest-playstore-id'));
-    expect(packageName.value).toBe('com.example.playstoretestapp');
+    await waitFor(() => {
+      expect(packageName.value).toBe('com.webtoappcloud.playstoretestapp');
+    });
+    expect(screen.getByTestId('text-generated-package-name').textContent).toContain('Generated Package Name:');
     fireEvent.change(packageName, {
       target: { value: 'com.example.customerapp' },
     });
+    await screen.findByTestId('state-package-name-available');
     fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
     await waitFor(() => {
       expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
@@ -1308,6 +1326,51 @@ describe('customer PIN return flow', () => {
         data: { applicationId: 'com.example.customerapp' },
       });
     });
+  });
+
+  it('offers a unique package-name suggestion when another request already reserved the name', async () => {
+    const duplicateName = 'com.webtoappcloud.customerapp';
+    const alternativeName = 'com.webtoappcloud.customerapp2';
+    mocks.checkPlayStorePackageName.mockImplementation(
+      async (input: { pin: string; data: { applicationId: string } }) => ({
+        applicationId: input.data.applicationId,
+        available: input.data.applicationId !== duplicateName,
+        suggestedApplicationId:
+          input.data.applicationId === duplicateName
+            ? alternativeName
+            : input.data.applicationId,
+      }),
+    );
+    mocks.adminAuthenticated = true;
+    mocks.adminAppsResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Customer app',
+        websiteUrl: 'https://example.com',
+        status: 'ready',
+        isUnlocked: true,
+        createdAt: '2026-10-30T09:00:00.000Z',
+        expiresAt: '2099-11-02T09:00:00.000Z',
+        profileExpiresAt: '2099-11-13T09:00:00.000Z',
+        playStoreStatus: 'available',
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/apps');
+    render(<App />);
+    fireEvent.click(await screen.findByTestId('button-generate-playstore-609434'));
+    const packageName = await screen.findByTestId('input-playstore-application-id') as HTMLInputElement;
+    fireEvent.change(packageName, { target: { value: duplicateName } });
+
+    await screen.findByTestId('state-package-name-taken');
+    expect((screen.getByTestId('button-confirm-generate-playstore') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('button-use-package-name-suggestion'));
+
+    await screen.findByTestId('state-package-name-available');
+    expect(packageName.value).toBe(alternativeName);
+    expect((screen.getByTestId('button-confirm-generate-playstore') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('uploads a PKCS#12 signing key bundle before starting the Play Store build', async () => {
@@ -1354,6 +1417,7 @@ describe('customer PIN return flow', () => {
     fireEvent.change(screen.getByTestId('input-playstore-key-password'), {
       target: { value: 'key-secret' },
     });
+    await screen.findByTestId('state-package-name-available');
     fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
 
     await waitFor(() => {

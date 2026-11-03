@@ -30,6 +30,8 @@ import type {
   AdminLoginInput,
   AdminLoginOptions,
   AdminPlayStorePackageInput,
+  AdminPlayStorePackageNameAvailability,
+  AdminPlayStorePackageNameCheckInput,
   AdminPlayStoreRequest,
   AdminPlayStoreRequestPage,
   AdminPlayStoreSigningSourceCompleteInput,
@@ -2802,6 +2804,78 @@ export function useListAdminPlayStoreRequests<TData = Awaited<ReturnType<typeof 
 
 
 
+
+export const getCheckAdminPlayStorePackageNameUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/package-name-check`
+}
+
+/**
+ * @summary Check and suggest an available Play Store package name
+ */
+export const checkAdminPlayStorePackageName = async (pin: string,
+    adminPlayStorePackageNameCheckInput: AdminPlayStorePackageNameCheckInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStorePackageNameAvailability> => {
+
+  return customFetch<AdminPlayStorePackageNameAvailability>(getCheckAdminPlayStorePackageNameUrl(pin),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminPlayStorePackageNameCheckInput)
+  }
+);}
+
+
+
+
+
+export const getCheckAdminPlayStorePackageNameMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAdminPlayStorePackageName>>, TError,{pin: string;data: BodyType<AdminPlayStorePackageNameCheckInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkAdminPlayStorePackageName>>, TError,{pin: string;data: BodyType<AdminPlayStorePackageNameCheckInput>}, TContext> => {
+
+const mutationKey = ['checkAdminPlayStorePackageName'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkAdminPlayStorePackageName>>, {pin: string;data: BodyType<AdminPlayStorePackageNameCheckInput>}> = (props) => {
+          const {pin,data} = props ?? {};
+
+          return  checkAdminPlayStorePackageName(pin,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckAdminPlayStorePackageNameMutationResult = NonNullable<Awaited<ReturnType<typeof checkAdminPlayStorePackageName>>>
+    export type CheckAdminPlayStorePackageNameMutationBody = BodyType<AdminPlayStorePackageNameCheckInput>
+    export type CheckAdminPlayStorePackageNameMutationError = ErrorType<void>
+
+    /**
+ * @summary Check and suggest an available Play Store package name
+ */
+export const useCheckAdminPlayStorePackageName = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAdminPlayStorePackageName>>, TError,{pin: string;data: BodyType<AdminPlayStorePackageNameCheckInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof checkAdminPlayStorePackageName>>,
+        TError,
+        {pin: string;data: BodyType<AdminPlayStorePackageNameCheckInput>},
+        TContext
+      > => {
+      return useMutation(getCheckAdminPlayStorePackageNameMutationOptions(options));
+    }
 
 export const getGenerateAdminPlayStorePackageUrl = (pin: string,) => {
 
