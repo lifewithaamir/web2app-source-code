@@ -141,8 +141,9 @@ export async function createUploadUrl(args: {
   objectKey: string;
   contentType: UploadMime;
   token: string;
+  purpose?: UploadPurpose;
 }): Promise<string> {
-  if (args.contentType.startsWith("image/")) {
+  if (args.purpose === "play_store_source" || args.contentType.startsWith("image/")) {
     return `/api/uploads/proxy?token=${encodeURIComponent(args.token)}`;
   }
   if (storageDriver() === "local") {
@@ -210,6 +211,37 @@ export async function writeStoredImage(
       Body: bytes,
       ContentLength: bytes.length,
       ContentType: contentType,
+    }),
+  );
+}
+
+export async function writeStoredPlayStoreSigningSource(
+  objectKey: string,
+  bytes: Buffer,
+): Promise<void> {
+  if (
+    !isValidObjectKey(objectKey) ||
+    !objectKey.endsWith(".zip") ||
+    !matchesFileSignature("application/zip", bytes)
+  ) {
+    throw new Error("The uploaded signing-key bundle is not a valid ZIP archive.");
+  }
+
+  if (storageDriver() === "local") {
+    const file = localPath(objectKey);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, bytes, { flag: "wx" });
+    return;
+  }
+
+  const { bucket, client } = getS3Settings();
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      Body: bytes,
+      ContentLength: bytes.length,
+      ContentType: "application/zip",
     }),
   );
 }

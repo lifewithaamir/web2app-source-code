@@ -9,7 +9,7 @@
 export interface AdminPlayStoreSigningSourceUploadInput {
   /**
      * @minimum 4
-     * @maximum 367001600
+     * @maximum 12582912
      */
   sizeBytes: number;
 }

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   AdminLoginBody,
@@ -35,6 +35,8 @@ import {
   CheckAdminPlayStorePackageNameBody,
   CheckAdminPlayStorePackageNameParams,
   CheckAdminPlayStorePackageNameResponse,
+  ReleaseAdminPlayStorePackageNameBody,
+  ReleaseAdminPlayStorePackageNameResponse,
   UpdateAdminAppBody,
   UpdateAdminAppParams,
   UpdateAdminAppResponse,
@@ -121,6 +123,7 @@ const router: IRouter = Router();
 const queueAlias = sql.identifier("queue_requests");
 const appsTableIdentifier = sql.identifier("web2app_app_requests");
 const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
+const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
 const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
 
 router.get("/admin/login-options", async (req, res) => {
@@ -780,6 +783,61 @@ async function getPlayStorePackageNameAvailability(
 }
 
 router.post(
+  "/admin/playstore-package-names/release",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const input = ReleaseAdminPlayStorePackageNameBody.parse(req.body);
+    const applicationId = input.applicationId.trim().toLowerCase();
+    const result = await db.transaction(async (tx) => {
+      const [assignedRequest] = await tx
+        .select({ id: appRequestsTable.id })
+        .from(appRequestsTable)
+        .where(
+          sql`lower(${appRequestsTable.playStoreApplicationId}) = ${applicationId}`,
+        )
+        .limit(1);
+      if (assignedRequest) return "assigned" as const;
+
+      const [reservation] = await tx
+        .select({
+          appRequestId: playStorePackageNamesTable.appRequestId,
+        })
+        .from(playStorePackageNamesTable)
+        .where(eq(playStorePackageNamesTable.applicationId, applicationId))
+        .limit(1)
+        .for("update");
+      if (!reservation) return "already_available" as const;
+      if (reservation.appRequestId !== null) return "assigned" as const;
+
+      const [released] = await tx
+        .delete(playStorePackageNamesTable)
+        .where(
+          and(
+            eq(playStorePackageNamesTable.applicationId, applicationId),
+            isNull(playStorePackageNamesTable.appRequestId),
+          ),
+        )
+        .returning({ applicationId: playStorePackageNamesTable.applicationId });
+      return released ? ("released" as const) : ("assigned" as const);
+    });
+
+    if (result === "assigned") {
+      res.status(409).json({
+        message: "This package name is still linked to an app request and cannot be released.",
+      });
+      return;
+    }
+
+    res.json(
+      ReleaseAdminPlayStorePackageNameResponse.parse({
+        applicationId,
+        status: result,
+      }),
+    );
+  },
+);
+
+router.post(
   "/admin/playstore-requests/:pin/package-name-check",
   requireAdmin,
   async (req, res): Promise<void> => {
@@ -880,10 +938,13 @@ router.post(
         objectKey,
         contentType: PLAY_STORE_PACKAGE_MIME,
         token,
+        purpose: "play_store_source",
       });
       res.json(
         RequestAdminPlayStoreSigningSourceUploadResponse.parse({
-          uploadUrl: publicUrlOrRelative(uploadUrl),
+          uploadUrl: uploadUrl.startsWith("/")
+            ? uploadUrl
+            : publicUrlOrRelative(uploadUrl),
           objectKey,
         }),
       );
@@ -1491,6 +1552,31 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
       ];
       if (ticketDeleteConditions.some(Boolean)) {
         await tx.delete(uploadTicketsTable).where(or(...ticketDeleteConditions));
+      }
+      const packageApplicationId =
+        app.playStoreApplicationId?.trim().toLowerCase() || null;
+      const [otherPackageAssignment] = packageApplicationId
+        ? await tx
+            .select({ id: appRequestsTable.id })
+            .from(appRequestsTable)
+            .where(
+              and(
+                ne(appRequestsTable.id, app.id),
+                sql`lower(${appRequestsTable.playStoreApplicationId}) = ${packageApplicationId}`,
+              ),
+            )
+            .limit(1)
+        : [];
+      if (!otherPackageAssignment) {
+        const packageReservationConditions = [
+          eq(playStorePackageNamesTable.appRequestId, app.id),
+          packageApplicationId
+            ? eq(playStorePackageNamesTable.applicationId, packageApplicationId)
+            : undefined,
+        ];
+        await tx
+          .delete(playStorePackageNamesTable)
+          .where(or(...packageReservationConditions));
       }
       await tx
         .delete(systemLogsTable)

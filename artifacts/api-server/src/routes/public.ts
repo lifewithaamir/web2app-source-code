@@ -38,6 +38,7 @@ import {
   isSupportedMime,
   readStoredObject,
   writeStoredImage,
+  writeStoredPlayStoreSigningSource,
   writeLocalUploadStream,
   type UploadMime,
   type UploadPurpose,
@@ -51,6 +52,7 @@ const router: IRouter = Router();
 const LOGO_LIMIT = 5 * 1024 * 1024;
 const APK_LIMIT = 120 * 1024 * 1024;
 const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
+const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
 
 function feeFromEnv(key: string, fallback: number): number {
   const raw = process.env[key];
@@ -283,13 +285,21 @@ router.put("/uploads/proxy", async (req, res) => {
       ),
     )
     .limit(1);
-  if (!ticket || (ticket.purpose !== "app_logo" && ticket.purpose !== "payment_qr")) {
-    res.status(401).json({ message: "Upload token expired or is not valid for an image." });
+  const isSigningSource = ticket?.purpose === "play_store_source";
+  const isImageUpload =
+    ticket?.purpose === "app_logo" || ticket?.purpose === "payment_qr";
+  if (!ticket || (!isImageUpload && !isSigningSource)) {
+    res.status(401).json({ message: "Upload token expired or has an invalid purpose." });
     return;
   }
+  const uploadLimit = isSigningSource ? PLAY_STORE_SIGNING_SOURCE_LIMIT : LOGO_LIMIT;
 
   const contentType = String(req.headers["content-type"] ?? "").split(";")[0] as UploadMime;
-  if (contentType !== ticket.contentType || !isSupportedMime(contentType)) {
+  if (
+    contentType !== ticket.contentType ||
+    !isSupportedMime(contentType) ||
+    (isSigningSource && contentType !== "application/zip")
+  ) {
     res.status(400).json({ message: "The uploaded file type does not match the request." });
     return;
   }
@@ -298,7 +308,7 @@ router.put("/uploads/proxy", async (req, res) => {
   if (
     !Number.isSafeInteger(declaredLength) ||
     declaredLength <= 0 ||
-    declaredLength > LOGO_LIMIT ||
+    declaredLength > uploadLimit ||
     declaredLength !== ticket.sizeBytes
   ) {
     res.status(413).json({ message: "The uploaded file is larger than allowed." });
@@ -322,7 +332,7 @@ router.put("/uploads/proxy", async (req, res) => {
     for await (const chunk of req) {
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       sizeBytes += bytes.length;
-      if (sizeBytes > LOGO_LIMIT) {
+      if (sizeBytes > uploadLimit) {
         res.status(413).json({ message: "The uploaded file is larger than allowed." });
         return;
       }
@@ -330,8 +340,12 @@ router.put("/uploads/proxy", async (req, res) => {
     }
   } catch (error) {
     res.locals.systemLogCaptured = true;
-    logger.error({ err: error, purpose: ticket.purpose }, "Could not read uploaded image");
-    res.status(400).json({ message: "The uploaded image could not be read." });
+    logger.error({ err: error, purpose: ticket.purpose }, "Could not read uploaded file");
+    res.status(400).json({
+      message: isSigningSource
+        ? "The signing-key bundle could not be read."
+        : "The uploaded image could not be read.",
+    });
     return;
   }
   if (sizeBytes !== ticket.sizeBytes) {
@@ -340,15 +354,31 @@ router.put("/uploads/proxy", async (req, res) => {
   }
 
   try {
-    await writeStoredImage(ticket.objectKey, contentType, Buffer.concat(chunks, sizeBytes));
+    const fileBytes = Buffer.concat(chunks, sizeBytes);
+    if (isSigningSource) {
+      await writeStoredPlayStoreSigningSource(ticket.objectKey, fileBytes);
+    } else {
+      await writeStoredImage(ticket.objectKey, contentType, fileBytes);
+    }
   } catch (error) {
-    if (error instanceof Error && error.message.includes("content does not match")) {
-      res.status(400).json({ message: "The uploaded image is not a valid image of that type." });
+    if (
+      error instanceof Error &&
+      (error.message.includes("content does not match") || error.message.includes("valid ZIP"))
+    ) {
+      res.status(400).json({
+        message: isSigningSource
+          ? "The signing-key bundle is not a valid ZIP archive."
+          : "The uploaded image is not a valid image of that type.",
+      });
       return;
     }
     res.locals.systemLogCaptured = true;
-    logger.error({ err: error, purpose: ticket.purpose }, "Could not store uploaded image");
-    res.status(503).json({ message: "Image storage is temporarily unavailable. Please try again." });
+    logger.error({ err: error, purpose: ticket.purpose }, "Could not store uploaded file");
+    res.status(503).json({
+      message: isSigningSource
+        ? "Signing-key storage is temporarily unavailable. Please try again."
+        : "Image storage is temporarily unavailable. Please try again.",
+    });
     return;
   }
 

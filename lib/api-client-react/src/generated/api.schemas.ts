@@ -576,10 +576,32 @@ export interface AdminPlayStorePackageNameAvailability {
   suggestedApplicationId: string | null;
 }
 
+export interface AdminPlayStorePackageNameReleaseInput {
+  /**
+     * @minLength 3
+     * @maxLength 255
+     * @pattern ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$
+     */
+  applicationId: string;
+}
+
+export type AdminPlayStorePackageNameReleaseStatus = typeof AdminPlayStorePackageNameReleaseStatus[keyof typeof AdminPlayStorePackageNameReleaseStatus];
+
+
+export const AdminPlayStorePackageNameReleaseStatus = {
+  released: 'released',
+  already_available: 'already_available',
+} as const;
+
+export interface AdminPlayStorePackageNameRelease {
+  applicationId: string;
+  status: AdminPlayStorePackageNameReleaseStatus;
+}
+
 export interface AdminPlayStoreSigningSourceUploadInput {
   /**
      * @minimum 4
-     * @maximum 367001600
+     * @maximum 12582912
      */
   sizeBytes: number;
 }

@@ -820,6 +820,26 @@ export const ListAdminPlayStoreRequestsResponse = zod.object({
 
 
 /**
+ * @summary Release an unassigned reserved Play Store package name
+ */
+export const releaseAdminPlayStorePackageNameBodyApplicationIdMin = 3;
+export const releaseAdminPlayStorePackageNameBodyApplicationIdMax = 255;
+
+
+export const releaseAdminPlayStorePackageNameBodyApplicationIdRegExp = new RegExp('^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$');
+
+
+export const ReleaseAdminPlayStorePackageNameBody = zod.object({
+  "applicationId": zod.string().min(releaseAdminPlayStorePackageNameBodyApplicationIdMin).max(releaseAdminPlayStorePackageNameBodyApplicationIdMax).regex(releaseAdminPlayStorePackageNameBodyApplicationIdRegExp)
+})
+
+export const ReleaseAdminPlayStorePackageNameResponse = zod.object({
+  "applicationId": zod.string(),
+  "status": zod.enum(['released', 'already_available'])
+})
+
+
+/**
  * @summary Check and suggest an available Play Store package name
  */
 export const checkAdminPlayStorePackageNamePathPinRegExp = new RegExp('^[0-9]{6}$');
@@ -904,7 +924,7 @@ export const RequestAdminPlayStoreSigningSourceUploadParams = zod.object({
 })
 
 export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMin = 4;
-export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMax = 367001600;
+export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMax = 12582912;
 export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMultipleOf = 1;
 
 

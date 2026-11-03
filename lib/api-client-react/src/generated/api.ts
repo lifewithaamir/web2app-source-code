@@ -32,6 +32,8 @@ import type {
   AdminPlayStorePackageInput,
   AdminPlayStorePackageNameAvailability,
   AdminPlayStorePackageNameCheckInput,
+  AdminPlayStorePackageNameRelease,
+  AdminPlayStorePackageNameReleaseInput,
   AdminPlayStoreRequest,
   AdminPlayStoreRequestPage,
   AdminPlayStoreSigningSourceCompleteInput,
@@ -2804,6 +2806,77 @@ export function useListAdminPlayStoreRequests<TData = Awaited<ReturnType<typeof 
 
 
 
+
+export const getReleaseAdminPlayStorePackageNameUrl = () => {
+
+
+
+
+  return `/api/admin/playstore-package-names/release`
+}
+
+/**
+ * @summary Release an unassigned reserved Play Store package name
+ */
+export const releaseAdminPlayStorePackageName = async (adminPlayStorePackageNameReleaseInput: AdminPlayStorePackageNameReleaseInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStorePackageNameRelease> => {
+
+  return customFetch<AdminPlayStorePackageNameRelease>(getReleaseAdminPlayStorePackageNameUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminPlayStorePackageNameReleaseInput)
+  }
+);}
+
+
+
+
+
+export const getReleaseAdminPlayStorePackageNameMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseAdminPlayStorePackageName>>, TError,{data: BodyType<AdminPlayStorePackageNameReleaseInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof releaseAdminPlayStorePackageName>>, TError,{data: BodyType<AdminPlayStorePackageNameReleaseInput>}, TContext> => {
+
+const mutationKey = ['releaseAdminPlayStorePackageName'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof releaseAdminPlayStorePackageName>>, {data: BodyType<AdminPlayStorePackageNameReleaseInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  releaseAdminPlayStorePackageName(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReleaseAdminPlayStorePackageNameMutationResult = NonNullable<Awaited<ReturnType<typeof releaseAdminPlayStorePackageName>>>
+    export type ReleaseAdminPlayStorePackageNameMutationBody = BodyType<AdminPlayStorePackageNameReleaseInput>
+    export type ReleaseAdminPlayStorePackageNameMutationError = ErrorType<void>
+
+    /**
+ * @summary Release an unassigned reserved Play Store package name
+ */
+export const useReleaseAdminPlayStorePackageName = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseAdminPlayStorePackageName>>, TError,{data: BodyType<AdminPlayStorePackageNameReleaseInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof releaseAdminPlayStorePackageName>>,
+        TError,
+        {data: BodyType<AdminPlayStorePackageNameReleaseInput>},
+        TContext
+      > => {
+      return useMutation(getReleaseAdminPlayStorePackageNameMutationOptions(options));
+    }
 
 export const getCheckAdminPlayStorePackageNameUrl = (pin: string,) => {
 

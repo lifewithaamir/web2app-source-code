@@ -756,6 +756,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminPlayStoreRequestPage"
+  /admin/playstore-package-names/release:
+    post:
+      operationId: releaseAdminPlayStorePackageName
+      tags: [admin]
+      summary: Release an unassigned reserved Play Store package name
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPlayStorePackageNameReleaseInput"
+      responses:
+        "200":
+          description: Package name released or already available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayStorePackageNameRelease"
+        "409":
+          description: Package name is still linked to an app request
   /admin/playstore-requests/{pin}/package-name-check:
     post:
       operationId: checkAdminPlayStorePackageName
@@ -1958,13 +1980,31 @@ components:
         suggestedApplicationId:
           type: ["string", "null"]
       required: [applicationId, available, suggestedApplicationId]
+    AdminPlayStorePackageNameReleaseInput:
+      type: object
+      properties:
+        applicationId:
+          type: string
+          minLength: 3
+          maxLength: 255
+          pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$"
+      required: [applicationId]
+    AdminPlayStorePackageNameRelease:
+      type: object
+      properties:
+        applicationId:
+          type: string
+        status:
+          type: string
+          enum: [released, already_available]
+      required: [applicationId, status]
     AdminPlayStoreSigningSourceUploadInput:
       type: object
       properties:
         sizeBytes:
           type: number
           minimum: 4
-          maximum: 367001600
+          maximum: 12582912
           multipleOf: 1
       required: [sizeBytes]
     AdminPlayStoreSigningSourceUpload:
