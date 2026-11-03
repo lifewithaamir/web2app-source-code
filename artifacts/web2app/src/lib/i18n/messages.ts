@@ -75,6 +75,12 @@ export const ENGLISH_MESSAGES = {
   administrator: 'Administrator',
   systemReady: 'SYSTEM READY',
   refresh: 'Refresh',
+  cooldownButton: 'Try again in {time}',
+  cooldownTitle: 'This device or network recently started a build',
+  cooldownMessage: 'You can submit another app request in about {time}.',
+  requestLimitPrivacyNotice: 'To prevent repeated requests, we use your network address and a hashed device fingerprint. The raw signal is not stored or shown to admins.',
+  checkAvailability: 'Check availability again',
+  checkingAvailability: 'Checking availability…',
 } as const;
 
 export type MessageKey = keyof typeof ENGLISH_MESSAGES;

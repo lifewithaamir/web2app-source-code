@@ -1,10 +1,19 @@
-import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { db } from "@workspace/db";
 import { captchaChallengesTable, rateLimitsTable } from "@workspace/db/schema";
 
 const CAPTCHA_LIFETIME_MS = 5 * 60 * 1000;
+export const REQUEST_DEVICE_COOKIE_NAME = "web2app_request_device";
+const REQUEST_DEVICE_COOKIE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
 export function requireSessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
@@ -24,6 +33,59 @@ export function keyedDigest(value: string): string {
 
 export function clientAddress(req: Request): string {
   return req.ip || req.socket.remoteAddress || "unknown";
+}
+
+function readRequestCookie(req: Request, name: string): string | null {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(separator + 1).trim());
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function requestDeviceSignature(id: string): Buffer {
+  return createHmac("sha256", requireSessionSecret())
+    .update(`request-device:${id}`)
+    .digest();
+}
+
+export function getOrCreateRequestDeviceId(
+  req: Request,
+  res: Response,
+): string {
+  const token = readRequestCookie(req, REQUEST_DEVICE_COOKIE_NAME);
+  const [existingId, suppliedSignature, extra] = token?.split(".") ?? [];
+  if (
+    existingId &&
+    /^[a-f0-9]{64}$/.test(existingId) &&
+    suppliedSignature &&
+    !extra &&
+    /^[a-f0-9]{64}$/.test(suppliedSignature)
+  ) {
+    const expected = requestDeviceSignature(existingId);
+    const supplied = Buffer.from(suppliedSignature, "hex");
+    if (
+      supplied.length === expected.length &&
+      timingSafeEqual(supplied, expected)
+    ) {
+      return existingId;
+    }
+  }
+
+  const id = randomBytes(32).toString("hex");
+  const signature = requestDeviceSignature(id).toString("hex");
+  res.cookie(REQUEST_DEVICE_COOKIE_NAME, `${id}.${signature}`, {
+    ...sessionCookieOptions(REQUEST_DEVICE_COOKIE_MAX_AGE_MS),
+    path: "/",
+  });
+  return id;
 }
 
 export function hashCaptchaAnswer(id: string, answer: string): string {

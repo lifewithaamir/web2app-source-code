@@ -65,12 +65,25 @@ function keyedDigest(value) {
   return createHmac("sha256", TEST_SECRET).update(value).digest("hex");
 }
 
-function trackRateLimitKeys(ip) {
+function trackRateLimitKeys(ip, deviceFingerprint = null) {
   for (const prefix of ["captcha", "app-create", "app-create-daily", "app-access", "admin-login"]) {
     rateLimitKeys.add(keyedDigest(`${prefix}:${ip}`));
   }
+  if (deviceFingerprint) {
+    rateLimitKeys.add(
+      keyedDigest(`app-create-daily-fingerprint:${deviceFingerprint}`),
+    );
+  }
   for (const purpose of ["app_logo", "payment_qr"]) {
     rateLimitKeys.add(keyedDigest(`upload:${ip}:${purpose}`));
+  }
+}
+
+function trackRequestDeviceCookie(cookie) {
+  const value = cookie?.match(/^web2app_request_device=([^;]+)/)?.[1];
+  const id = value?.split(".")[0];
+  if (id && /^[a-f0-9]{64}$/.test(id)) {
+    rateLimitKeys.add(keyedDigest(`app-create-daily-device:${id}`));
   }
 }
 
@@ -141,7 +154,13 @@ async function captcha(ip) {
   return { id: data.id, answer };
 }
 
-async function createAppRequest(ip, appName, logoObjectKey = null, existingChallenge = null) {
+async function createAppRequest(
+  ip,
+  appName,
+  logoObjectKey = null,
+  existingChallenge = null,
+  deviceFingerprint = null,
+) {
   const challenge = existingChallenge ?? await captcha(ip);
   const requestBody = {
     appName,
@@ -152,6 +171,7 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
     defaultLanguage: "en",
     captchaId: challenge.id,
     captchaAnswer: challenge.answer,
+    ...(deviceFingerprint ? { deviceFingerprint } : {}),
   };
 
   const rejected = await requestJson("/api/apps", {
@@ -162,6 +182,11 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
     },
     ip,
   });
+  const deviceCookie = rejected.response
+    .headers.getSetCookie()
+    .find((value) => value.startsWith("web2app_request_device="))
+    ?.split(";")[0];
+  trackRequestDeviceCookie(deviceCookie);
   assert.equal(rejected.response.status, 400);
   assert.match(rejected.data.message, /verification code/i);
 
@@ -176,6 +201,7 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
       defaultLanguage: "en",
     },
     ip,
+    cookie: deviceCookie,
   });
   assert.equal(missingCaptcha.response.status, 400, "app submission should still require CAPTCHA");
 
@@ -183,6 +209,7 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
     method: "POST",
     body: requestBody,
     ip,
+    cookie: deviceCookie,
   });
   assert.equal(created.response.status, 201, "valid CAPTCHA should create an app request");
   assert.equal(created.data.status, "building");
@@ -261,9 +288,10 @@ async function createAppRequest(ip, appName, logoObjectKey = null, existingChall
 
 async function runDailyRequestLimitPath() {
   const ip = `198.51.100.${nextIp++}`;
+  const deviceFingerprint = keyedDigest(`integration-device:${randomUUID()}`);
   clientIps.push(ip);
-  trackRateLimitKeys(ip);
-  await createAppRequest(ip, "Daily limit first request");
+  trackRateLimitKeys(ip, deviceFingerprint);
+  await createAppRequest(ip, "Daily limit first request", null, null, deviceFingerprint);
 
   const challenge = await captcha(ip);
   const secondRequest = await requestJson("/api/apps", {
@@ -281,9 +309,26 @@ async function runDailyRequestLimitPath() {
     },
   });
   assert.equal(secondRequest.response.status, 429);
-  assert.match(secondRequest.data.message, /one app request.*24 hours/i);
+  assert.match(secondRequest.data.message, /app build.*available in about/i);
   const retryAfterSeconds = Number(secondRequest.response.headers.get("retry-after"));
-  assert.ok(retryAfterSeconds > 86_000 && retryAfterSeconds <= 86_400);
+  assert.ok(retryAfterSeconds > 43_000 && retryAfterSeconds <= 43_200);
+
+  const secondIp = `198.51.100.${nextIp++}`;
+  clientIps.push(secondIp);
+  trackRateLimitKeys(secondIp);
+  const deviceCheck = await requestJson("/api/apps/request-eligibility", {
+    method: "POST",
+    ip: secondIp,
+    body: { deviceFingerprint },
+  });
+  assert.equal(deviceCheck.response.status, 200);
+  assert.equal(deviceCheck.data.allowed, false);
+  assert.equal(deviceCheck.data.reason, "cooldown");
+  assert.ok(
+    deviceCheck.data.retryAfterSeconds > 43_000 &&
+      deviceCheck.data.retryAfterSeconds <= 43_200,
+    "the same device fingerprint should stay blocked after its IP changes",
+  );
 }
 
 async function runLogoUploadPath(driver) {

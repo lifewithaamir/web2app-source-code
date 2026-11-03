@@ -193,6 +193,7 @@ export const createAppRequestBodyLogoObjectKeyMax = 512;
 
 export const createAppRequestBodyLogoRatioDefault = `1:1`;
 export const createAppRequestBodyCaptchaAnswerRegExp = new RegExp('^[0-9]{4}$');
+export const createAppRequestBodyDeviceFingerprintRegExp = new RegExp('^[a-f0-9]{64}$');
 
 
 export const CreateAppRequestBody = zod.object({
@@ -204,7 +205,8 @@ export const CreateAppRequestBody = zod.object({
   "selectedLanguages": zod.array(zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko'])).min(1),
   "defaultLanguage": zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko']),
   "captchaId": zod.string(),
-  "captchaAnswer": zod.string().regex(createAppRequestBodyCaptchaAnswerRegExp)
+  "captchaAnswer": zod.string().regex(createAppRequestBodyCaptchaAnswerRegExp),
+  "deviceFingerprint": zod.string().regex(createAppRequestBodyDeviceFingerprintRegExp).optional()
 })
 
 export const createAppRequestResponsePinRegExp = new RegExp('^[0-9]{6}$');
@@ -220,6 +222,29 @@ export const CreateAppRequestResponse = zod.object({
   "expiresAt": zod.coerce.date(),
   "queueNumber": zod.number().min(1).multipleOf(createAppRequestResponseQueueNumberMultipleOf).nullable(),
   "estimatedWaitMinutes": zod.number().min(1).multipleOf(createAppRequestResponseEstimatedWaitMinutesMultipleOf).nullable()
+})
+
+
+/**
+ * @summary Check app request availability before opening the build form
+ */
+export const checkAppRequestEligibilityBodyDeviceFingerprintRegExp = new RegExp('^[a-f0-9]{64}$');
+
+
+export const CheckAppRequestEligibilityBody = zod.object({
+  "deviceFingerprint": zod.string().regex(checkAppRequestEligibilityBodyDeviceFingerprintRegExp).optional()
+})
+
+export const checkAppRequestEligibilityResponseRetryAfterSecondsMin = 0;
+export const checkAppRequestEligibilityResponseRetryAfterSecondsMultipleOf = 1;
+
+
+
+export const CheckAppRequestEligibilityResponse = zod.object({
+  "allowed": zod.boolean(),
+  "retryAfterSeconds": zod.number().min(checkAppRequestEligibilityResponseRetryAfterSecondsMin).multipleOf(checkAppRequestEligibilityResponseRetryAfterSecondsMultipleOf),
+  "retryAt": zod.coerce.date().nullable(),
+  "reason": zod.union([zod.literal('cooldown'),zod.literal('security_throttle'),zod.literal(null)]).nullable()
 })
 
 
@@ -429,6 +454,9 @@ export const getAdminSiteSettingsResponsePlayStoreOfferUsdMin = 0;
 export const getAdminSiteSettingsResponsePlayStoreOfferUsdMax = 99999999.99;
 export const getAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf = 0.01;
 
+export const getAdminSiteSettingsResponseAppRequestLimitHoursMax = 168;
+export const getAdminSiteSettingsResponseAppRequestLimitHoursMultipleOf = 1;
+
 
 
 export const GetAdminSiteSettingsResponse = zod.object({
@@ -436,6 +464,8 @@ export const GetAdminSiteSettingsResponse = zod.object({
   "demoVideoUrl": zod.string().nullable(),
   "playStoreOfferUsd": zod.number().min(getAdminSiteSettingsResponsePlayStoreOfferUsdMin).max(getAdminSiteSettingsResponsePlayStoreOfferUsdMax).multipleOf(getAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf),
   "downloadFeeRequired": zod.boolean(),
+  "appRequestLimitEnabled": zod.boolean(),
+  "appRequestLimitHours": zod.number().min(1).max(getAdminSiteSettingsResponseAppRequestLimitHoursMax).multipleOf(getAdminSiteSettingsResponseAppRequestLimitHoursMultipleOf),
   "googleTagId": zod.string().nullable()
 })
 
@@ -452,6 +482,9 @@ export const updateAdminSiteSettingsBodyPlayStoreOfferUsdMin = 0;
 export const updateAdminSiteSettingsBodyPlayStoreOfferUsdMax = 99999999.99;
 export const updateAdminSiteSettingsBodyPlayStoreOfferUsdMultipleOf = 0.01;
 
+export const updateAdminSiteSettingsBodyAppRequestLimitHoursMax = 168;
+export const updateAdminSiteSettingsBodyAppRequestLimitHoursMultipleOf = 1;
+
 export const updateAdminSiteSettingsBodyGoogleTagIdRegExp = new RegExp('^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$');
 
 
@@ -460,12 +493,17 @@ export const UpdateAdminSiteSettingsBody = zod.object({
   "demoVideoUrl": zod.string().max(updateAdminSiteSettingsBodyDemoVideoUrlMax).nullable(),
   "playStoreOfferUsd": zod.number().min(updateAdminSiteSettingsBodyPlayStoreOfferUsdMin).max(updateAdminSiteSettingsBodyPlayStoreOfferUsdMax).multipleOf(updateAdminSiteSettingsBodyPlayStoreOfferUsdMultipleOf),
   "downloadFeeRequired": zod.boolean(),
+  "appRequestLimitEnabled": zod.boolean(),
+  "appRequestLimitHours": zod.number().min(1).max(updateAdminSiteSettingsBodyAppRequestLimitHoursMax).multipleOf(updateAdminSiteSettingsBodyAppRequestLimitHoursMultipleOf),
   "googleTagId": zod.string().regex(updateAdminSiteSettingsBodyGoogleTagIdRegExp).nullable()
 })
 
 export const updateAdminSiteSettingsResponsePlayStoreOfferUsdMin = 0;
 export const updateAdminSiteSettingsResponsePlayStoreOfferUsdMax = 99999999.99;
 export const updateAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf = 0.01;
+
+export const updateAdminSiteSettingsResponseAppRequestLimitHoursMax = 168;
+export const updateAdminSiteSettingsResponseAppRequestLimitHoursMultipleOf = 1;
 
 
 
@@ -474,6 +512,8 @@ export const UpdateAdminSiteSettingsResponse = zod.object({
   "demoVideoUrl": zod.string().nullable(),
   "playStoreOfferUsd": zod.number().min(updateAdminSiteSettingsResponsePlayStoreOfferUsdMin).max(updateAdminSiteSettingsResponsePlayStoreOfferUsdMax).multipleOf(updateAdminSiteSettingsResponsePlayStoreOfferUsdMultipleOf),
   "downloadFeeRequired": zod.boolean(),
+  "appRequestLimitEnabled": zod.boolean(),
+  "appRequestLimitHours": zod.number().min(1).max(updateAdminSiteSettingsResponseAppRequestLimitHoursMax).multipleOf(updateAdminSiteSettingsResponseAppRequestLimitHoursMultipleOf),
   "googleTagId": zod.string().nullable()
 })
 

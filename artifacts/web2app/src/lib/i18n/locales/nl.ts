@@ -24,5 +24,9 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'Andere pincode controleren', tryAgain: 'Opnieuw proberen', adminOverview: 'Overzicht', adminRequests: 'App-aanvragen',
   adminLogs: 'Logboeken', adminSettings: 'Instellingen', adminSiteOffers: 'Site-instellingen en aanbiedingen', adminGoogleAds: 'Google Ads',
   signOut: 'Uitloggen', administrator: 'Beheerder', systemReady: 'SYSTEEM GEREED', refresh: 'Vernieuwen',
+  cooldownButton: 'Probeer het opnieuw over {time}', cooldownTitle: 'Vanaf dit apparaat of netwerk is onlangs een build gestart',
+  cooldownMessage: 'Je kunt over ongeveer {time} een nieuwe app aanvragen.',
+  requestLimitPrivacyNotice: 'Om herhaalde aanvragen te voorkomen, gebruiken we je netwerkadres en een gehashte apparaatvingerafdruk. Het ruwe signaal wordt niet opgeslagen of aan beheerders getoond.',
+  checkAvailability: 'Beschikbaarheid opnieuw controleren', checkingAvailability: 'Beschikbaarheid controleren…',
 };
 export default messages;

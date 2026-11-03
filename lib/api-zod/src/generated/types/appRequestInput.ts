@@ -29,4 +29,6 @@ export interface AppRequestInput {
   captchaId: string;
   /** @pattern ^[0-9]{4}$ */
   captchaAnswer: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  deviceFingerprint?: string;
 }

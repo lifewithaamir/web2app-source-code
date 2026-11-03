@@ -127,6 +127,12 @@ export interface AdminSiteSettings {
      */
   playStoreOfferUsd: number;
   downloadFeeRequired: boolean;
+  appRequestLimitEnabled: boolean;
+  /**
+     * @minimum 1
+     * @maximum 168
+     */
+  appRequestLimitHours: number;
   /** @nullable */
   googleTagId: string | null;
 }
@@ -148,6 +154,12 @@ export interface AdminSiteSettingsInput {
      */
   playStoreOfferUsd: number;
   downloadFeeRequired: boolean;
+  appRequestLimitEnabled: boolean;
+  /**
+     * @minimum 1
+     * @maximum 168
+     */
+  appRequestLimitHours: number;
   /**
      * @nullable
      * @pattern ^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$
@@ -256,6 +268,34 @@ export interface AppRequestInput {
   captchaId: string;
   /** @pattern ^[0-9]{4}$ */
   captchaAnswer: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  deviceFingerprint?: string;
+}
+
+export interface AppRequestEligibilityInput {
+  /** @pattern ^[a-f0-9]{64}$ */
+  deviceFingerprint?: string;
+}
+
+/**
+ * @nullable
+ */
+export type AppRequestEligibilityReason = typeof AppRequestEligibilityReason[keyof typeof AppRequestEligibilityReason] | null;
+
+
+export const AppRequestEligibilityReason = {
+  cooldown: 'cooldown',
+  security_throttle: 'security_throttle',
+} as const;
+
+export interface AppRequestEligibility {
+  allowed: boolean;
+  /** @minimum 0 */
+  retryAfterSeconds: number;
+  /** @nullable */
+  retryAt: string | null;
+  /** @nullable */
+  reason: AppRequestEligibilityReason;
 }
 
 export interface AppRequestCreated {

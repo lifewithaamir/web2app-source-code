@@ -24,5 +24,9 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'Vérifier un autre code PIN', tryAgain: 'Réessayer', adminOverview: 'Vue d’ensemble', adminRequests: 'Demandes d’applications',
   adminLogs: 'Journaux', adminSettings: 'Paramètres', adminSiteOffers: 'Paramètres du site et offres', adminGoogleAds: 'Google Ads',
   signOut: 'Déconnexion', administrator: 'Administrateur', systemReady: 'SYSTÈME PRÊT', refresh: 'Actualiser',
+  cooldownButton: 'Réessayer dans {time}', cooldownTitle: 'Une compilation a récemment été demandée depuis cet appareil ou ce réseau',
+  cooldownMessage: 'Vous pourrez demander une autre application dans environ {time}.',
+  requestLimitPrivacyNotice: 'Pour limiter les demandes répétées, nous utilisons votre adresse réseau et une empreinte d’appareil hachée. Le signal brut n’est ni stocké ni visible par les administrateurs.',
+  checkAvailability: 'Vérifier à nouveau la disponibilité', checkingAvailability: 'Vérification de la disponibilité…',
 };
 export default messages;

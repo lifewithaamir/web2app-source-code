@@ -24,5 +24,9 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'Consultar otro PIN', tryAgain: 'Intentar de nuevo', adminOverview: 'Resumen', adminRequests: 'Solicitudes de apps',
   adminLogs: 'Registros', adminSettings: 'Configuración', adminSiteOffers: 'Ajustes del sitio y ofertas', adminGoogleAds: 'Google Ads',
   signOut: 'Cerrar sesión', administrator: 'Administrador', systemReady: 'SISTEMA LISTO', refresh: 'Actualizar',
+  cooldownButton: 'Volver a intentarlo en {time}', cooldownTitle: 'Este dispositivo o red inició una compilación recientemente',
+  cooldownMessage: 'Podrás solicitar otra app dentro de aproximadamente {time}.',
+  requestLimitPrivacyNotice: 'Para evitar solicitudes repetidas, usamos tu dirección de red y una huella del dispositivo cifrada mediante hash. No guardamos la señal original ni la mostramos a los administradores.',
+  checkAvailability: 'Comprobar disponibilidad de nuevo', checkingAvailability: 'Comprobando disponibilidad…',
 };
 export default messages;

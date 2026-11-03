@@ -21,6 +21,11 @@ import {
   normalizeYouTubeVideoUrl,
   parseAdSenseSnippet,
 } from "../lib/marketing";
+import {
+  DEFAULT_APP_REQUEST_LIMIT_HOURS,
+  MAX_APP_REQUEST_LIMIT_HOURS,
+  MIN_APP_REQUEST_LIMIT_HOURS,
+} from "../lib/app-request-limit";
 
 const router: IRouter = Router();
 const DEFAULT_VIDEO_TITLE = "How to Create & Download Your App";
@@ -32,6 +37,8 @@ function settingsResponse(
   demoVideoUrl: string | null;
   playStoreOfferUsd: number;
   downloadFeeRequired: boolean;
+  appRequestLimitEnabled: boolean;
+  appRequestLimitHours: number;
   googleTagId: string | null;
 } {
   return {
@@ -39,6 +46,14 @@ function settingsResponse(
     demoVideoUrl: row?.demoVideoUrl ?? null,
     playStoreOfferUsd: Number(row?.playStoreOfferUsd ?? 0),
     downloadFeeRequired: row?.downloadFeeRequired ?? false,
+    appRequestLimitEnabled: row?.appRequestLimitEnabled ?? true,
+    appRequestLimitHours: Math.min(
+      MAX_APP_REQUEST_LIMIT_HOURS,
+      Math.max(
+        MIN_APP_REQUEST_LIMIT_HOURS,
+        row?.appRequestLimitHours ?? DEFAULT_APP_REQUEST_LIMIT_HOURS,
+      ),
+    ),
     googleTagId: row?.googleTagId ?? null,
   };
 }
@@ -102,6 +117,8 @@ router.put("/admin/site-settings", requireAdmin, async (req, res) => {
       demoVideoUrl,
       playStoreOfferUsd: input.playStoreOfferUsd.toFixed(2),
       downloadFeeRequired: input.downloadFeeRequired,
+      appRequestLimitEnabled: input.appRequestLimitEnabled,
+      appRequestLimitHours: input.appRequestLimitHours,
       googleTagId,
     })
     .onConflictDoUpdate({
@@ -111,6 +128,8 @@ router.put("/admin/site-settings", requireAdmin, async (req, res) => {
         demoVideoUrl,
         playStoreOfferUsd: input.playStoreOfferUsd.toFixed(2),
         downloadFeeRequired: input.downloadFeeRequired,
+        appRequestLimitEnabled: input.appRequestLimitEnabled,
+        appRequestLimitHours: input.appRequestLimitHours,
         googleTagId,
         updatedAt: new Date(),
       },

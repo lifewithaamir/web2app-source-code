@@ -149,6 +149,10 @@ export const siteSettingsTable = pgTable("web2app_site_settings", {
     .notNull()
     .default("0.00"),
   downloadFeeRequired: boolean("download_fee_required").notNull().default(false),
+  appRequestLimitEnabled: boolean("app_request_limit_enabled")
+    .notNull()
+    .default(true),
+  appRequestLimitHours: integer("app_request_limit_hours").notNull().default(12),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -38,6 +38,8 @@ import type {
   AdminSystemLogPage,
   AppAccessInput,
   AppRequestCreated,
+  AppRequestEligibility,
+  AppRequestEligibilityInput,
   AppRequestInput,
   AppStatus,
   BuildArtifactInput,
@@ -850,6 +852,77 @@ export const useCreateAppRequest = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateAppRequestMutationOptions(options));
+    }
+
+export const getCheckAppRequestEligibilityUrl = () => {
+
+
+
+
+  return `/api/apps/request-eligibility`
+}
+
+/**
+ * @summary Check app request availability before opening the build form
+ */
+export const checkAppRequestEligibility = async (appRequestEligibilityInput: AppRequestEligibilityInput, options?: Parameters<typeof customFetch>[1]): Promise<AppRequestEligibility> => {
+
+  return customFetch<AppRequestEligibility>(getCheckAppRequestEligibilityUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(appRequestEligibilityInput)
+  }
+);}
+
+
+
+
+
+export const getCheckAppRequestEligibilityMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAppRequestEligibility>>, TError,{data: BodyType<AppRequestEligibilityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkAppRequestEligibility>>, TError,{data: BodyType<AppRequestEligibilityInput>}, TContext> => {
+
+const mutationKey = ['checkAppRequestEligibility'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkAppRequestEligibility>>, {data: BodyType<AppRequestEligibilityInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  checkAppRequestEligibility(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckAppRequestEligibilityMutationResult = NonNullable<Awaited<ReturnType<typeof checkAppRequestEligibility>>>
+    export type CheckAppRequestEligibilityMutationBody = BodyType<AppRequestEligibilityInput>
+    export type CheckAppRequestEligibilityMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Check app request availability before opening the build form
+ */
+export const useCheckAppRequestEligibility = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAppRequestEligibility>>, TError,{data: BodyType<AppRequestEligibilityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof checkAppRequestEligibility>>,
+        TError,
+        {data: BodyType<AppRequestEligibilityInput>},
+        TContext
+      > => {
+      return useMutation(getCheckAppRequestEligibilityMutationOptions(options));
     }
 
 export const getAccessAppStatusUrl = () => {

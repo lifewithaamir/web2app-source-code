@@ -23,6 +23,12 @@ export interface AdminSiteSettingsInput {
      */
   playStoreOfferUsd: number;
   downloadFeeRequired: boolean;
+  appRequestLimitEnabled: boolean;
+  /**
+     * @minimum 1
+     * @maximum 168
+     */
+  appRequestLimitHours: number;
   /**
      * @nullable
      * @pattern ^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$

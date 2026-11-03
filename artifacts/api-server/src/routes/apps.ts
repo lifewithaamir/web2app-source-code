@@ -1,9 +1,11 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { and, count, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Response } from "express";
 import {
   AccessAppStatusBody,
   AccessAppStatusResponse,
+  CheckAppRequestEligibilityBody,
+  CheckAppRequestEligibilityResponse,
   CompleteBuildUploadBody,
   CreateAppRequestBody,
   CreateAppRequestResponse,
@@ -30,13 +32,18 @@ import {
 import { logger } from "../lib/logger";
 import {
   allowRequest,
-  allowOncePerWindow,
   clientAddress,
-  releaseOncePerWindow,
+  getOrCreateRequestDeviceId,
   tokenDigest,
   verifyCaptcha,
   sessionCookieOptions,
 } from "../lib/security";
+import {
+  getAppRequestEligibility,
+  getAppRequestLimitSettings,
+  releaseAppRequestCooldown,
+  reserveAppRequestCooldown,
+} from "../lib/app-request-limit";
 import {
   createObjectKey,
   createUploadUrl,
@@ -198,13 +205,75 @@ async function appStatus(app: typeof appRequestsTable.$inferSelect) {
   });
 }
 
+function retryDurationLabel(seconds: number): string {
+  const totalMinutes = Math.max(1, Math.ceil(seconds / 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours && minutes) return `${hours} hour${hours === 1 ? "" : "s"} and ${minutes} minute${minutes === 1 ? "" : "s"}`;
+  if (hours) return `${hours} hour${hours === 1 ? "" : "s"}`;
+  return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
+
+function requestLimitMessage(result: {
+  reason: "cooldown" | "security_throttle" | null;
+  retryAfterSeconds: number;
+}): string {
+  return result.reason === "cooldown"
+    ? `You can start another app build in about ${retryDurationLabel(result.retryAfterSeconds)}.`
+    : `To protect the service, please wait about ${retryDurationLabel(result.retryAfterSeconds)} before trying again.`;
+}
+
+function sendRequestLimitResponse(
+  res: Response,
+  result: {
+    reason: "cooldown" | "security_throttle" | null;
+    retryAfterSeconds: number;
+  },
+): void {
+  res.setHeader("Retry-After", String(result.retryAfterSeconds));
+  res.status(429).json({ message: requestLimitMessage(result) });
+}
+
+router.post("/apps/request-eligibility", async (req, res) => {
+  const input = CheckAppRequestEligibilityBody.parse(req.body);
+  const deviceId = getOrCreateRequestDeviceId(req, res);
+  const settings = await getAppRequestLimitSettings();
+  const eligibility = await getAppRequestEligibility(
+    {
+      ip: clientAddress(req),
+      deviceId,
+      fingerprint: input.deviceFingerprint,
+    },
+    settings,
+  );
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(CheckAppRequestEligibilityResponse.parse(eligibility));
+});
+
 router.post("/apps", async (req, res) => {
   const input = CreateAppRequestBody.parse(req.body);
   const ip = clientAddress(req);
+  const deviceId = getOrCreateRequestDeviceId(req, res);
+  const identity = {
+    ip,
+    deviceId,
+    fingerprint: input.deviceFingerprint,
+  };
+  const initialLimitSettings = await getAppRequestLimitSettings();
+  const currentEligibility = await getAppRequestEligibility(
+    identity,
+    initialLimitSettings,
+  );
+  if (!currentEligibility.allowed) {
+    sendRequestLimitResponse(res, currentEligibility);
+    return;
+  }
   const rate = await allowRequest(`app-create:${ip}`, 4, 60 * 60 * 1000, 60 * 60 * 1000);
   if (!rate.allowed) {
-    res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 3600));
-    res.status(429).json({ message: "Too many app requests from this connection. Please try again later." });
+    sendRequestLimitResponse(res, {
+      retryAfterSeconds: rate.retryAfterSeconds ?? 3600,
+      reason: "security_throttle",
+    });
     return;
   }
   const appName = input.appName.trim();
@@ -228,18 +297,23 @@ router.post("/apps", async (req, res) => {
     res.status(400).json({ message: "The uploaded logo is missing or expired. Please upload it again." });
     return;
   }
-  const dailyRequest = await allowOncePerWindow(
-    `app-create-daily:${ip}`,
-    24 * 60 * 60 * 1000,
-  );
-  if (!dailyRequest.allowed) {
-    res.setHeader("Retry-After", String(dailyRequest.retryAfterSeconds ?? 24 * 60 * 60));
-    res.status(429).json({
-      message: "Only one app request can be submitted from this IP address every 24 hours. Please try again later.",
-    });
-    return;
+  const currentLimitSettings = await getAppRequestLimitSettings();
+  let cooldownReserved = false;
+  if (currentLimitSettings.enabled) {
+    const cooldown = await reserveAppRequestCooldown(
+      identity,
+      currentLimitSettings.hours,
+    );
+    if (!cooldown.allowed) {
+      sendRequestLimitResponse(res, cooldown);
+      return;
+    }
+    cooldownReserved = true;
   }
   if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
+    if (cooldownReserved) {
+      await releaseAppRequestCooldown(identity);
+    }
     res.status(400).json({ message: "The verification code was already used. Please request a new one." });
     return;
   }
@@ -274,6 +348,9 @@ router.post("/apps", async (req, res) => {
     }
   }
   if (!created) {
+    if (cooldownReserved) {
+      await releaseAppRequestCooldown(identity);
+    }
     res.status(503).json({ message: "A PIN could not be generated. Please retry shortly." });
     return;
   }
@@ -301,9 +378,11 @@ router.post("/apps", async (req, res) => {
   } catch (error) {
     await db.delete(appRequestsTable).where(eq(appRequestsTable.id, created.id));
     res.clearCookie(APP_COOKIE_NAME, sessionCookieOptions(0));
-    await releaseOncePerWindow(`app-create-daily:${ip}`).catch((releaseError) =>
-      logger.warn({ err: releaseError }, "Could not release the daily request limit after a storage error"),
-    );
+    if (cooldownReserved) {
+      await releaseAppRequestCooldown(identity).catch((releaseError) =>
+        logger.warn({ err: releaseError }, "Could not release the app request cooldown after a storage error"),
+      );
+    }
     if (error instanceof StorageCapacityError) {
       res.status(507).json({
         message:

@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
     demoVideoUrl: null,
     playStoreOfferUsd: 0,
     downloadFeeRequired: false,
+    appRequestLimitEnabled: true,
+    appRequestLimitHours: 12,
     googleTagId: null,
   },
   adminAppsQueryArgs: [] as unknown[],
@@ -47,6 +49,12 @@ const mocks = vi.hoisted(() => ({
     error: null,
   })),
   adminLogin: vi.fn(),
+  checkRequestEligibility: vi.fn().mockResolvedValue({
+    allowed: true,
+    retryAfterSeconds: 0,
+    retryAt: null,
+    reason: null,
+  }),
   generatePlayStoreRequest: vi.fn(),
   updateContact: vi.fn(),
   updateSiteSettings: vi.fn(),
@@ -65,6 +73,10 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isLoading: false,
       isError: mocks.configError,
       refetch: vi.fn(),
+    })),
+    useCheckAppRequestEligibility: vi.fn(() => ({
+      isPending: false,
+      mutateAsync: mocks.checkRequestEligibility,
     })),
     useGetAdminSession: vi.fn(() => ({
       data: mocks.adminSessionError ? undefined : { authenticated: mocks.adminAuthenticated, username: mocks.adminAuthenticated ? 'admin' : null },
@@ -201,6 +213,10 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
   };
 });
 
+vi.mock('../src/lib/device-fingerprint', () => ({
+  createDeviceFingerprint: vi.fn().mockResolvedValue(undefined),
+}));
+
 const readyUnlockedBuild = {
   pin: '482913',
   appName: 'Northside Bakery',
@@ -293,6 +309,8 @@ beforeEach(() => {
     demoVideoUrl: null,
     playStoreOfferUsd: 0,
     downloadFeeRequired: false,
+    appRequestLimitEnabled: true,
+    appRequestLimitHours: 12,
     googleTagId: null,
   };
   mocks.adminAppsQueryArgs.length = 0;
@@ -302,6 +320,13 @@ beforeEach(() => {
   mocks.adminSystemLogsQueryArgs.length = 0;
   mocks.adminSystemLogsResult = { items: [], page: 1, pageSize: 20, total: 0 };
   mocks.createRequest.mockClear();
+  mocks.checkRequestEligibility.mockReset();
+  mocks.checkRequestEligibility.mockResolvedValue({
+    allowed: true,
+    retryAfterSeconds: 0,
+    retryAt: null,
+    reason: null,
+  });
   mocks.accessRequest.mockClear();
   mocks.adminLogin.mockReset();
   mocks.generatePlayStoreRequest.mockClear();
@@ -311,6 +336,61 @@ beforeEach(() => {
   mocks.uploadUrlRequest.mockReset();
   mocks.clipboardWrite.mockResolvedValue(undefined);
   goTo('/create');
+});
+
+describe('app request cooldown', () => {
+  it('checks the build limit before the homepage button opens the form', async () => {
+    goTo('/');
+    mocks.checkRequestEligibility.mockResolvedValueOnce({
+      allowed: false,
+      retryAfterSeconds: 12 * 60 * 60,
+      retryAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+      reason: 'cooldown',
+    });
+
+    render(<App />);
+    await userEvent.click(screen.getByTestId('link-create-app'));
+
+    expect((await screen.findByTestId('link-create-app')).textContent).toMatch(/Try again in \d+h \d+m/);
+    expect(screen.queryByTestId('form-create-app')).toBeNull();
+    expect(mocks.createRequest).not.toHaveBeenCalled();
+  });
+
+  it('blocks a direct create-page visit before loading the CAPTCHA or form', async () => {
+    goTo('/create');
+    mocks.checkRequestEligibility.mockResolvedValueOnce({
+      allowed: false,
+      retryAfterSeconds: 12 * 60 * 60,
+      retryAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+      reason: 'cooldown',
+    });
+
+    render(<App />);
+
+    expect(await screen.findByTestId('request-cooldown')).toBeTruthy();
+    expect(screen.queryByTestId('form-create-app')).toBeNull();
+    expect(screen.getByText(/hashed device fingerprint/i)).toBeTruthy();
+  });
+
+  it('saves the enabled state and selected cooldown duration from admin settings', async () => {
+    goTo('/admin/video-settings');
+    mocks.adminAuthenticated = true;
+    render(<App />);
+
+    const toggle = await screen.findByTestId('input-app-request-limit-enabled');
+    await userEvent.click(toggle);
+    fireEvent.change(screen.getByTestId('input-app-request-limit-hours'), {
+      target: { value: '24' },
+    });
+    await userEvent.click(screen.getByTestId('button-save-video-settings'));
+
+    await waitFor(() => expect(mocks.updateSiteSettings).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        appRequestLimitEnabled: false,
+        appRequestLimitHours: 24,
+      }),
+    }));
+  });
 });
 
 afterEach(() => {
@@ -359,7 +439,7 @@ describe('customer PIN return flow', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));
@@ -539,7 +619,7 @@ describe('customer PIN return flow', () => {
     expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.width).toBe('112px');
     expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.height).toBe('63px');
 
-    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));
@@ -575,7 +655,7 @@ describe('customer PIN return flow', () => {
       new File(['source image'], 'northside.png', { type: 'image/png' }),
     );
     await screen.findByText('Logo selected · 1:1');
-    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));
@@ -603,7 +683,7 @@ describe('customer PIN return flow', () => {
       new File(['source image'], 'northside.png', { type: 'image/png' }),
     );
     await screen.findByText('Logo selected · 1:1');
-    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));
@@ -642,7 +722,7 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('theme-phone-screen').getAttribute('data-theme-id')).toBe('emerald-pro');
     await user.click(screen.getByTestId('button-preview-splash'));
     expect(screen.getByTestId('theme-phone-screen').getAttribute('data-preview-mode')).toBe('splash');
-    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));
@@ -662,7 +742,7 @@ describe('customer PIN return flow', () => {
 
     render(<App />);
 
-    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));
@@ -692,7 +772,7 @@ describe('customer PIN return flow', () => {
 
     render(<App />);
 
-    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));

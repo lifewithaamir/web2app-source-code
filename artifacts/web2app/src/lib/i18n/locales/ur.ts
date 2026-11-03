@@ -24,5 +24,9 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'دوسری PIN چیک کریں', tryAgain: 'دوبارہ کوشش کریں', adminOverview: 'جائزہ', adminRequests: 'ایپ کی درخواستیں',
   adminLogs: 'لاگز', adminSettings: 'ترتیبات', adminSiteOffers: 'ویب سائٹ کی ترتیبات اور آفرز', adminGoogleAds: 'Google Ads',
   signOut: 'سائن آؤٹ', administrator: 'ایڈمن', systemReady: 'سسٹم تیار ہے', refresh: 'تازہ کریں',
+  cooldownButton: '{time} بعد دوبارہ کوشش کریں', cooldownTitle: 'اس ڈیوائس یا نیٹ ورک سے حال ہی میں ایپ بنائی گئی ہے',
+  cooldownMessage: 'آپ تقریباً {time} بعد ایک اور ایپ کی درخواست دے سکتے ہیں۔',
+  requestLimitPrivacyNotice: 'بار بار درخواستوں کو روکنے کے لیے ہم آپ کا نیٹ ورک ایڈریس اور ڈیوائس فنگرپرنٹ کا ہیش استعمال کرتے ہیں۔ اصل سگنل محفوظ نہیں کیا جاتا اور ایڈمن کو نہیں دکھایا جاتا۔',
+  checkAvailability: 'دستیابی دوبارہ چیک کریں', checkingAvailability: 'دستیابی چیک ہو رہی ہے…',
 };
 export default messages;

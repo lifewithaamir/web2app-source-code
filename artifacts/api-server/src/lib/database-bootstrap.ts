@@ -348,7 +348,9 @@ export async function ensureExternalDatabaseSchema(): Promise<boolean> {
          BEGIN
            IF to_regclass('web2app_site_settings') IS NOT NULL THEN
              ALTER TABLE web2app_site_settings
-               ADD COLUMN IF NOT EXISTS download_fee_required boolean NOT NULL DEFAULT false;
+                ADD COLUMN IF NOT EXISTS download_fee_required boolean NOT NULL DEFAULT false,
+                ADD COLUMN IF NOT EXISTS app_request_limit_enabled boolean NOT NULL DEFAULT true,
+                ADD COLUMN IF NOT EXISTS app_request_limit_hours integer NOT NULL DEFAULT 12;
            END IF;
          END
          $$`,

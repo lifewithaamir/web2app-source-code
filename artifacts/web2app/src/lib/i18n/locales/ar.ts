@@ -24,5 +24,9 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'تحقّق من رمز PIN آخر', tryAgain: 'حاول مرة أخرى', adminOverview: 'نظرة عامة', adminRequests: 'طلبات التطبيقات',
   adminLogs: 'السجلات', adminSettings: 'الإعدادات', adminSiteOffers: 'إعدادات الموقع والعروض', adminGoogleAds: 'إعلانات Google',
   signOut: 'تسجيل الخروج', administrator: 'المسؤول', systemReady: 'النظام جاهز', refresh: 'تحديث',
+  cooldownButton: 'أعد المحاولة بعد {time}', cooldownTitle: 'تم بدء إنشاء حديثًا من هذا الجهاز أو الشبكة',
+  cooldownMessage: 'يمكنك طلب تطبيق آخر بعد نحو {time}.',
+  requestLimitPrivacyNotice: 'لمنع الطلبات المتكررة، نستخدم عنوان الشبكة وبصمة جهاز مجزأة. لا نخزن الإشارة الأصلية ولا نعرضها للمسؤولين.',
+  checkAvailability: 'تحقق من التوفر مجددًا', checkingAvailability: 'جارٍ التحقق من التوفر…',
 };
 export default messages;

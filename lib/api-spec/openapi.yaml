@@ -250,6 +250,26 @@ paths:
           description: Invalid app configuration or challenge
         "409":
           description: App PIN allocation could not be completed
+        "429":
+          description: Request cooldown or temporary abuse limit is active
+  /apps/request-eligibility:
+    post:
+      operationId: checkAppRequestEligibility
+      tags: [apps]
+      summary: Check app request availability before opening the build form
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppRequestEligibilityInput"
+      responses:
+        "200":
+          description: Request eligibility and any remaining cooldown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppRequestEligibility"
   /apps/access:
     post:
       operationId: accessAppStatus
@@ -1179,9 +1199,16 @@ components:
           multipleOf: 0.01
         downloadFeeRequired:
           type: boolean
+        appRequestLimitEnabled:
+          type: boolean
+        appRequestLimitHours:
+          type: number
+          multipleOf: 1
+          minimum: 1
+          maximum: 168
         googleTagId:
           type: ["string", "null"]
-      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, downloadFeeRequired, googleTagId]
+      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, downloadFeeRequired, appRequestLimitEnabled, appRequestLimitHours, googleTagId]
     AdminSiteSettingsInput:
       type: object
       properties:
@@ -1199,10 +1226,17 @@ components:
           multipleOf: 0.01
         downloadFeeRequired:
           type: boolean
+        appRequestLimitEnabled:
+          type: boolean
+        appRequestLimitHours:
+          type: number
+          multipleOf: 1
+          minimum: 1
+          maximum: 168
         googleTagId:
           type: ["string", "null"]
           pattern: "^(G-[A-Za-z0-9]{6,16}|GTM-[A-Za-z0-9]{4,16})$"
-      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, downloadFeeRequired, googleTagId]
+      required: [demoVideoTitle, demoVideoUrl, playStoreOfferUsd, downloadFeeRequired, appRequestLimitEnabled, appRequestLimitHours, googleTagId]
     AdminAdUnit:
       type: object
       properties:
@@ -1325,7 +1359,33 @@ components:
         captchaAnswer:
           type: string
           pattern: "^[0-9]{4}$"
+        deviceFingerprint:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
       required: [appName, websiteUrl, themeColor, selectedLanguages, defaultLanguage, captchaId, captchaAnswer]
+    AppRequestEligibilityInput:
+      type: object
+      properties:
+        deviceFingerprint:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+      required: []
+    AppRequestEligibility:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        retryAfterSeconds:
+          type: number
+          multipleOf: 1
+          minimum: 0
+        retryAt:
+          type: ["string", "null"]
+          format: date-time
+        reason:
+          type: ["string", "null"]
+          enum: [cooldown, security_throttle, null]
+      required: [allowed, retryAfterSeconds, retryAt, reason]
     AppRequestCreated:
       type: object
       properties:

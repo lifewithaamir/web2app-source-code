@@ -16,6 +16,12 @@ export interface AdminSiteSettings {
      */
   playStoreOfferUsd: number;
   downloadFeeRequired: boolean;
+  appRequestLimitEnabled: boolean;
+  /**
+     * @minimum 1
+     * @maximum 168
+     */
+  appRequestLimitHours: number;
   /** @nullable */
   googleTagId: string | null;
 }

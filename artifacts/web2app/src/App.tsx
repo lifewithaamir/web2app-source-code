@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   setBaseUrl, useHealthCheck, useGetPublicConfig, useCreateCaptcha, useRequestUploadUrl, useRecordContactClick,
+  useCheckAppRequestEligibility,
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
   useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useListAdminApps,
@@ -21,7 +22,7 @@ import {
     useListAdminPlayStoreRequests, useGenerateAdminPlayStorePackage,
   getGetAdminDashboardQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
 } from '@workspace/api-client-react';
-import type { AdminApp, AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
+import type { AdminApp, AppRequestEligibility, AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cloud, Copy,
   ExternalLink, Globe2, LockKeyhole, Menu, RefreshCw, ShieldCheck, Smartphone, UploadCloud,
@@ -29,7 +30,9 @@ import {
 } from 'lucide-react';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
+import { createDeviceFingerprint } from '@/lib/device-fingerprint';
 import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from '@/lib/i18n';
+import { ENGLISH_MESSAGES } from '@/lib/i18n/messages';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
 import buildContract from '../../mobile/constants/app-build-contract.json';
@@ -118,6 +121,84 @@ function formatContactMessage(
   return message || options.fallback;
 }
 
+function useRetrySeconds(retryAt: string | null | undefined): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAt]);
+  return retryAt ? Math.max(0, Math.ceil((Date.parse(retryAt) - now) / 1000)) : 0;
+}
+
+function formatCooldown(seconds: number): string {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
+}
+
+function BuildStartAction({
+  children,
+  className = 'nav-cta',
+  testId,
+  onNavigate,
+}: {
+  children: ReactNode;
+  className?: string;
+  testId: string;
+  onNavigate?: () => void;
+}) {
+  const eligibilityCheck = useCheckAppRequestEligibility();
+  const [, setLocation] = useLocation();
+  const { t } = useLanguage();
+  const [eligibility, setEligibility] = useState<AppRequestEligibility | null>(null);
+  const [checking, setChecking] = useState(false);
+  const remaining = useRetrySeconds(eligibility?.retryAt);
+  const blocked = Boolean(eligibility && !eligibility.allowed && remaining > 0);
+
+  const start = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      const fingerprint = await createDeviceFingerprint();
+      const result = await eligibilityCheck.mutateAsync({
+        data: fingerprint ? { deviceFingerprint: fingerprint } : {},
+      });
+      setEligibility(result);
+      if (result.allowed) {
+        onNavigate?.();
+        setLocation('/create');
+      }
+    } catch {
+      // The create page performs its own check before showing the form.
+      onNavigate?.();
+      setLocation('/create');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const buttonText = checking
+    ? t(ENGLISH_MESSAGES.checkingAvailability)
+    : blocked
+      ? t(ENGLISH_MESSAGES.cooldownButton).replace('{time}', formatCooldown(remaining))
+      : children;
+
+  return <Link
+    href="/create"
+    className={className}
+    data-testid={testId}
+    aria-disabled={checking || blocked}
+    aria-busy={checking}
+    onClick={(event) => {
+      event.preventDefault();
+      void start();
+    }}
+  >
+    {buttonText}
+  </Link>;
+}
+
 function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -150,7 +231,7 @@ function PublicHeader({ ads = false }: { ads?: boolean }) {
     <nav ref={navRef} id="public-navigation" className={`public-nav ${open ? 'nav-open' : ''}`}>
       <Link href="/#how" data-testid="link-how" onClick={() => setOpen(false)}>How it works</Link>
       <Link href="/status" data-testid="link-status" onClick={() => setOpen(false)}>Check a build</Link>
-      <Link href="/create" className="nav-cta" data-testid="link-start" onClick={() => setOpen(false)}>Start a build <ArrowRight size={15}/></Link>
+      <BuildStartAction className="nav-cta" testId="link-start" onNavigate={() => setOpen(false)}>Start a build <ArrowRight size={15}/></BuildStartAction>
       <SiteLanguageSelect/>
     </nav>
   </header></div></LocalizedTree>{ads&&<AdPlacementBlock placement="header"/>}</>;
@@ -176,7 +257,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
             <nav className="footer-nav" aria-label="Footer navigation">
               <span className="footer-label">Explore</span>
               <Link href="/#how" data-testid="link-footer-how">How it works</Link>
-              <Link href="/create" data-testid="link-footer-start">Start a build</Link>
+              <BuildStartAction className="footer-build-start" testId="link-footer-start">Start a build</BuildStartAction>
               <Link href="/status" data-testid="link-footer-status">Check a build</Link>
             </nav>
              {footerContacts.length > 0 && (
@@ -436,7 +517,7 @@ function Home() {
         </div>
         <div className="playstore-promo-actions">
           {publishingContact&&<a className="btn-quiet playstore-whatsapp-link" href={`https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(formatContactMessage(publishingContact.messageTemplate,{fallback:'Hello, I would like to learn more about Google Play publishing through WebToApp Cloud. I have not submitted a build yet.'}))}`} onClick={()=>trackContact.mutate({data:{category:publishingContact.category}})} target="_blank" rel="noreferrer noopener" aria-label="Contact us on WhatsApp about Google Play publishing" data-testid="link-playstore-inquiry"><WhatsAppMark/> Contact for publishing <ExternalLink size={13}/></a>}
-          <Link href="/create" className="btn-primary" data-testid="link-promo-create">Create your app <ArrowRight size={15}/></Link>
+          <BuildStartAction className="btn-primary" testId="link-promo-create">Create your app <ArrowRight size={15}/></BuildStartAction>
         </div>
       </section>
       <section className="hero shell">
@@ -445,7 +526,7 @@ function Home() {
           <h1>Turn your website<br/><em>into an Android app.</em></h1>
           <p className="hero-text">Enter your website URL, choose an app name and theme, and request an Android APK. No account or email needed—save your PIN to track the build and download it when it’s ready.</p>
           <div className="hero-actions">
-            <Link href="/create" className="btn-primary" data-testid="link-create-app">Make my app <ArrowRight size={17}/></Link>
+            <BuildStartAction className="btn-primary" testId="link-create-app">Make my app <ArrowRight size={17}/></BuildStartAction>
             <Link href="/status" className="btn-quiet" data-testid="link-check-status">I have a PIN <ArrowRight size={16}/></Link>
           </div>
           {cfg.data&&<div className="hero-meta-notes"><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> Typical APK build: about {cfg.data.buildEstimateMinutes} minutes. This is an estimate, not a guarantee; actual queue and build times vary. Save your PIN to check later.</p></div>}
@@ -472,7 +553,7 @@ function Home() {
       <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.</p></div><Link href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></Link></div></section>
       <section className="tutorial-section shell" aria-labelledby="tutorial-heading">
         <div className="tutorial-copy"><div className="eyebrow">SEE THE FLOW BEFORE YOU START</div><h2 id="tutorial-heading">{cfg.data?.demoVideoTitle||'A quick look at the build process'}</h2><p>From the first website details to a ready-to-install Android package, here is what to expect at each step.</p><div className="tutorial-facts"><span><Check size={15}/> Keep your PIN private</span><span><Check size={15}/> Build records retained for 73 hours</span></div></div>
-        <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>:<div className="video-empty"><span><Play size={23}/></span><b>Tutorial coming soon</b><small>For now, start a request and follow the three steps above.</small><Link href="/create" className="btn-quiet" data-testid="link-tutorial-create">Start a build <ArrowRight size={15}/></Link></div>}</div>
+        <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>:<div className="video-empty"><span><Play size={23}/></span><b>Tutorial coming soon</b><small>For now, start a request and follow the three steps above.</small><BuildStartAction className="btn-quiet" testId="link-tutorial-create">Start a build <ArrowRight size={15}/></BuildStartAction></div>}</div>
       </section>
       <section className="faq-section shell"><div><div className="eyebrow">GOOD TO KNOW</div><h2>Clear answers.<br/><em>No fine print.</em></h2><p>Useful details before you send a request.</p></div><div className="faq-list">{faq.map(([question,answer],index)=><details key={question}><summary data-testid={`summary-faq-${index}`}>{question}<span>+</span></summary><p>{answer}</p></details>)}</div></section>
     </main>
@@ -480,8 +561,31 @@ function Home() {
   </PublicFrame>;
 }
 
+function RequestCooldownCard({
+  eligibility,
+  checking,
+  onCheckAgain,
+}: {
+  eligibility: AppRequestEligibility;
+  checking: boolean;
+  onCheckAgain: () => void;
+}) {
+  const { t } = useLanguage();
+  const remaining = useRetrySeconds(eligibility.retryAt);
+  return <section className="request-cooldown-card card-surface" role="status" data-testid="request-cooldown">
+    <span className="quick-icon"><Clock size={20}/></span>
+    <h2>{t(ENGLISH_MESSAGES.cooldownTitle)}</h2>
+    <p>{t(ENGLISH_MESSAGES.cooldownMessage).replace('{time}', formatCooldown(remaining))}</p>
+    <small>{t(ENGLISH_MESSAGES.requestLimitPrivacyNotice)}</small>
+    <button className="btn-primary" type="button" onClick={onCheckAgain} disabled={checking} data-testid="button-check-request-availability">
+      <RefreshCw size={15}/> {checking ? t(ENGLISH_MESSAGES.checkingAvailability) : t(ENGLISH_MESSAGES.checkAvailability)}
+    </button>
+  </section>;
+}
+
 function CreatePage() {
   const cfg = useGetPublicConfig();
+  const { t } = useLanguage();
   usePageMeta(
     'Create an Android App — WebToApp Cloud',
     'Enter your website URL, choose an app name, theme, logo and languages, then request an Android APK. Save your PIN to track the build and download it when ready.',
@@ -489,6 +593,7 @@ function CreatePage() {
     cfg.data?.siteUrl,
   );
   const cap = useCreateCaptcha();
+  const eligibilityCheck = useCheckAppRequestEligibility();
   const upload = useRequestUploadUrl();
   const submit = useCreateAppRequest();
    const [name,setName] = useState(''); const [url,setUrl] = useState('');
@@ -497,6 +602,12 @@ function CreatePage() {
   const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
   const logoInputRef=useRef<HTMLInputElement>(null);
+  const deviceFingerprintRef=useRef<string|undefined>(undefined);
+  const deviceFingerprintResolvedRef=useRef(false);
+  const captchaRequestedRef=useRef(false);
+  const [requestEligibility,setRequestEligibility]=useState<AppRequestEligibility|null>(null);
+  const [eligibilityLoading,setEligibilityLoading]=useState(true);
+  const [eligibilityChecking,setEligibilityChecking]=useState(false);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
   const selectedTheme=themes.find(theme=>theme.id===themeId)??themes[0];
    const previewAppName=name.trim()||'Your app name';
@@ -505,7 +616,34 @@ function CreatePage() {
   const logoPreviewScale=Math.min(112/selectedLogoPreset.width,112/selectedLogoPreset.height);
   const logoPreviewWidth=Math.round(selectedLogoPreset.width*logoPreviewScale);
   const logoPreviewHeight=Math.round(selectedLogoPreset.height*logoPreviewScale);
-  useEffect(() => { cap.mutate(); }, []);
+  const checkRequestAvailability = async (): Promise<AppRequestEligibility | null> => {
+    setEligibilityLoading(true);
+    setEligibilityChecking(true);
+    try {
+      if (!deviceFingerprintResolvedRef.current) {
+        deviceFingerprintRef.current = await createDeviceFingerprint();
+        deviceFingerprintResolvedRef.current = true;
+      }
+      const fingerprint = deviceFingerprintRef.current;
+      const result = await eligibilityCheck.mutateAsync({
+        data: fingerprint ? { deviceFingerprint: fingerprint } : {},
+      });
+      setRequestEligibility(result);
+      return result;
+    } catch {
+      setRequestEligibility(null);
+      return null;
+    } finally {
+      setEligibilityLoading(false);
+      setEligibilityChecking(false);
+    }
+  };
+  useEffect(() => { void checkRequestAvailability(); }, []);
+  useEffect(() => {
+    if (eligibilityLoading || requestEligibility?.allowed === false || captchaRequestedRef.current) return;
+    captchaRequestedRef.current = true;
+    cap.mutate();
+  }, [eligibilityLoading, requestEligibility?.allowed]);
   useEffect(() => () => { if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl); }, [logoPreviewUrl]);
   const challenge = cap.data;
   const refresh = () => {setCaptchaAnswer(''); cap.mutate();};
@@ -564,7 +702,10 @@ function CreatePage() {
   };
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!challenge || logoProcessing || logoUploadPending) return;
+    if (logoProcessing || logoUploadPending || eligibilityChecking) return;
+    const eligibility = await checkRequestAvailability();
+    if (eligibility && !eligibility.allowed) return;
+    if (!challenge) return;
     let logoObjectKey=logo||null;
     if (pendingLogo && !logoObjectKey) {
       setLogoUploadPending(true);
@@ -596,8 +737,8 @@ function CreatePage() {
       }
     }
     const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer};
-    submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt,status:created.status,queueNumber:created.queueNumber,estimatedWaitMinutes:created.estimatedWaitMinutes})});
+    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer,...(deviceFingerprintRef.current?{deviceFingerprint:deviceFingerprintRef.current}:{})};
+    submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt,status:created.status,queueNumber:created.queueNumber,estimatedWaitMinutes:created.estimatedWaitMinutes}),onError:()=>{void checkRequestAvailability();}});
   };
   if (complete) {
     const isQueued=complete.status!=='failed'&&complete.queueNumber!==null&&complete.estimatedWaitMinutes!==null;
@@ -626,6 +767,12 @@ function CreatePage() {
       </div>
       <Link href="/" className="back-link" data-testid="link-home">Back to home</Link>
     </div></main></PublicFrame>;
+  }
+  if (eligibilityLoading) {
+    return <PublicFrame><main className="form-wrap shell page-enter"><div className="request-cooldown-card card-surface" role="status" data-testid="request-availability-loading"><span className="quick-icon"><RefreshCw size={18}/></span><p>{t(ENGLISH_MESSAGES.checkingAvailability)}</p></div></main></PublicFrame>;
+  }
+  if (requestEligibility && !requestEligibility.allowed) {
+    return <PublicFrame><main className="form-wrap shell page-enter"><RequestCooldownCard eligibility={requestEligibility} checking={eligibilityChecking} onCheckAgain={()=>void checkRequestAvailability()}/></main></PublicFrame>;
   }
   return <PublicFrame ads><PublicTag tagId={cfg.data?.googleTagId}/><AdPlacementBlock placement="content"/><main className="form-wrap create-form-wrap shell page-enter"><div className="form-intro"><Link href="/" className="back-link page-home-link" data-testid="link-back-home"><ArrowLeft size={16}/> Back to home</Link><div className="eyebrow">NEW ANDROID BUILD</div><h1>Let’s make it <em>yours.</em></h1><p>Start with the website you already have. No account, no email—just the details we need.</p></div><div className="create-layout"><div className="create-form-column">
     <form className="builder-form card-surface" onSubmit={onSubmit} data-testid="form-create-app">
@@ -709,8 +856,9 @@ function CreatePage() {
       <div className="form-step-title form-step-languages"><span>03</span><div><b>One last check</b><small>Help us keep automated requests out</small></div></div>
       <div className="captcha-area"><Captcha image={challenge?.imageDataUrl} onRefresh={refresh} disabled={cap.isPending}/><label className="captcha-input"><span className="label">Enter the 4 characters shown</span><input className="field font-mono" value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" minLength={4} maxLength={4} pattern="[0-9]{4}" title="Enter the four digits shown" required data-testid="input-captcha-answer" placeholder="0000"/></label></div>
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
-      <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||logoProcessing||logoUploadPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':'Request my app'} <ArrowRight size={17}/></button>
+      <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||eligibilityChecking||logoProcessing||logoUploadPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':'Request my app'} <ArrowRight size={17}/></button>
        <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. App profiles are retained for up to 14 days for optional Google Play preparation.</p>
+       <p className="request-limit-privacy" data-testid="notice-request-limit-privacy">{t(ENGLISH_MESSAGES.requestLimitPrivacyNotice)}</p>
         </form></div></div>
   </main></PublicFrame>;
 }
@@ -1318,13 +1466,18 @@ function AdminVideoSettings() {
   const [tagId,setTagId]=useState('');
   const [playStoreOfferUsd,setPlayStoreOfferUsd]=useState('');
   const [downloadFeeRequired,setDownloadFeeRequired]=useState(false);
+  const [appRequestLimitEnabled,setAppRequestLimitEnabled]=useState(true);
+  const [appRequestLimitHours,setAppRequestLimitHours]=useState('12');
   const [saved,setSaved]=useState(false);
-  useEffect(()=>{if(query.data){setTitle(query.data.demoVideoTitle);setVideoUrl(query.data.demoVideoUrl||'');setTagId(query.data.googleTagId||'');setPlayStoreOfferUsd(query.data.playStoreOfferUsd.toFixed(2));setDownloadFeeRequired(query.data.downloadFeeRequired);}},[query.data]);
-  const submit=(e:FormEvent)=>{e.preventDefault();setSaved(false);const data:AdminSiteSettingsInput={demoVideoTitle:title.trim(),demoVideoUrl:videoUrl.trim()||null,playStoreOfferUsd:Number(playStoreOfferUsd),downloadFeeRequired,googleTagId:tagId.trim()||null};update.mutate({data},{onSuccess:()=>{setSaved(true);qc.invalidateQueries({queryKey:getGetAdminSiteSettingsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
+  useEffect(()=>{if(query.data){setTitle(query.data.demoVideoTitle);setVideoUrl(query.data.demoVideoUrl||'');setTagId(query.data.googleTagId||'');setPlayStoreOfferUsd(query.data.playStoreOfferUsd.toFixed(2));setDownloadFeeRequired(query.data.downloadFeeRequired);setAppRequestLimitEnabled(query.data.appRequestLimitEnabled);setAppRequestLimitHours(String(query.data.appRequestLimitHours));}},[query.data]);
+  const submit=(e:FormEvent)=>{e.preventDefault();setSaved(false);const data:AdminSiteSettingsInput={demoVideoTitle:title.trim(),demoVideoUrl:videoUrl.trim()||null,playStoreOfferUsd:Number(playStoreOfferUsd),downloadFeeRequired,appRequestLimitEnabled,appRequestLimitHours:Number(appRequestLimitHours),googleTagId:tagId.trim()||null};update.mutate({data},{onSuccess:()=>{setSaved(true);qc.invalidateQueries({queryKey:getGetAdminSiteSettingsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
   return <AdminGate><AdminShell active="video"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC HOMEPAGE</div><h1>Site settings & offers</h1><p>Set the live Play Store publishing offer, homepage tutorial and public GA4 or GTM tag.</p></div></div>
     {query.isLoading?<div className="settings-skeleton"><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()} message="Homepage settings could not be loaded."/>:<form className="editor-panel card-surface settings-form" onSubmit={submit}>
       <div className="editor-section-title"><span className="quick-icon"><Smartphone size={18}/></span><div><b>Google Play publishing offer</b><small>This optional service is separate from the APK build. The amount is public and updates without a redeploy.</small></div></div>
       <label><span className="label">Current offer price (USD)</span><input className="field" type="number" min="0" max="99999999.99" step="0.01" required value={playStoreOfferUsd} onChange={e=>setPlayStoreOfferUsd(e.target.value)} data-testid="input-playstore-offer-price"/><small className="field-help">Customers see this price in the homepage banner and FAQ. Set 0.00 to show “Price on request”. Google controls Play Store account requirements and app approval.</small></label>
+       <div className="editor-section-title editor-break"><span className="quick-icon"><ShieldCheck size={18}/></span><div><b>App request cooldown</b><small>Check this before customers fill out the build form. The same network or device is limited to one app request per period.</small></div></div>
+       <label className="active-toggle"><input type="checkbox" checked={appRequestLimitEnabled} onChange={e=>setAppRequestLimitEnabled(e.target.checked)} data-testid="input-app-request-limit-enabled"/> Enforce IP and device cooldown</label>
+       <label><span className="label">Cooldown duration (hours)</span><input className="field" type="number" min="1" max="168" step="1" required value={appRequestLimitHours} onChange={e=>setAppRequestLimitHours(e.target.value)} data-testid="input-app-request-limit-hours"/><small className="field-help">Default: 12 hours. Choose 1–168 hours. Turning the toggle off removes this cooldown; the separate short-term abuse safeguard remains active.</small></label>
       <div className="editor-section-title"><span className="quick-icon"><Play size={18}/></span><div><b>Managed tutorial</b><small>The video title is visible on the homepage.</small></div></div>
       <label><span className="label">Video title</span><input className="field" required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} data-testid="input-demo-video-title"/></label>
       <label><span className="label">YouTube embed code or video URL <span className="optional">Optional</span></span><input className="field" type="text" maxLength={2000} value={videoUrl} onChange={e=>setVideoUrl(e.target.value)} placeholder="https://youtu.be/… or a YouTube iframe embed" data-testid="input-demo-video-url"/><small className="field-help">Only YouTube video links and standard iframe embeds are accepted. Visitors receive the normalized embed URL.</small></label>
