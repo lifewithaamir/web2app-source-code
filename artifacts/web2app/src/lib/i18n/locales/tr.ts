@@ -1,6 +1,13 @@
 import type { MessageKey } from '../messages';
 
 const messages: Partial<Record<MessageKey, string>> = {
+  pwaInstallApp: 'Uygulamayı yükle', pwaInstallTitle: 'WebToApp Cloud’u yükle',
+  pwaInstallDescription: 'Hızlı erişim için WebToApp Cloud’u ana ekranınıza ekleyin.',
+  pwaInstallIOS: 'Paylaş’a dokunun, ardından “Ana Ekrana Ekle”yi seçin.',
+  pwaInstallAndroid: 'Tarayıcı menüsünü açın ve “Uygulamayı yükle” veya “Ana ekrana ekle”yi seçin.',
+  pwaInstallDesktop: 'Adres çubuğundaki yükleme simgesini kullanın veya tarayıcı menüsünden “WebToApp Cloud’u yükle”yi seçin.',
+  pwaInstallOther: 'Yüklemek için bu siteyi Chrome veya Safari’de açıp tarayıcı menüsünü kullanın.',
+  close: 'Kapat',
   websiteLanguage: 'Site dili', howItWorks: 'Nasıl çalışır', checkBuild: 'Derlemeyi kontrol et', startBuild: 'Derlemeyi başlat',
   home: 'Ana sayfa', makeMyApp: 'Uygulamamı oluştur', iHavePin: 'PIN’im var', explore: 'Keşfet', support: 'Destek',
   footerTagline: 'Webin arkasındaki işletmeler için pratik uygulamalar.', allRightsReserved: 'Tüm hakları saklıdır.', backToHome: 'Ana sayfaya dön',

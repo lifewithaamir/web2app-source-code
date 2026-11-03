@@ -207,6 +207,163 @@ function BuildStartAction({
   </Link>;
 }
 
+type PwaInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+};
+
+const PWA_INSTALL_READY_EVENT = 'webtoapp:pwa-install-ready';
+const PWA_INSTALLED_EVENT = 'webtoapp:pwa-installed';
+let deferredPwaInstallPrompt: PwaInstallPromptEvent | null = null;
+
+type PwaInstallInstructionKey =
+  | 'pwaInstallIOS'
+  | 'pwaInstallAndroid'
+  | 'pwaInstallDesktop'
+  | 'pwaInstallOther';
+
+function PwaInstallControl() {
+  const { t } = useLanguage();
+  const [installPrompt, setInstallPrompt] = useState<PwaInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const standaloneMode =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches;
+    const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    return standaloneMode || iosStandalone;
+  });
+  const [showInstructions, setShowInstructions] = useState(false);
+
+  useEffect(() => {
+    const standaloneMedia =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(display-mode: standalone)')
+        : null;
+    const updateInstalledState = () => {
+      const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      const installed = Boolean(standaloneMedia?.matches || iosStandalone);
+      setIsInstalled(installed);
+      if (installed) setInstallPrompt(null);
+    };
+    const onInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      setShowInstructions(false);
+    };
+    const onInstallPromptReady = () => setInstallPrompt(deferredPwaInstallPrompt);
+
+    updateInstalledState();
+    if (deferredPwaInstallPrompt) setInstallPrompt(deferredPwaInstallPrompt);
+    window.addEventListener(PWA_INSTALL_READY_EVENT, onInstallPromptReady);
+    window.addEventListener(PWA_INSTALLED_EVENT, onInstalled);
+    standaloneMedia?.addEventListener?.('change', updateInstalledState);
+    return () => {
+      window.removeEventListener(PWA_INSTALL_READY_EVENT, onInstallPromptReady);
+      window.removeEventListener(PWA_INSTALLED_EVENT, onInstalled);
+      standaloneMedia?.removeEventListener?.('change', updateInstalledState);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showInstructions) return;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowInstructions(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [showInstructions]);
+
+  if (isInstalled) return null;
+
+  const onInstallClick = async () => {
+    const pendingPrompt = installPrompt ?? deferredPwaInstallPrompt;
+    if (!pendingPrompt) {
+      setShowInstructions(true);
+      return;
+    }
+    deferredPwaInstallPrompt = null;
+    setInstallPrompt(null);
+    try {
+      await pendingPrompt.prompt();
+      const choice = await pendingPrompt.userChoice;
+      if (choice.outcome === 'accepted') setIsInstalled(true);
+    } catch {
+      setShowInstructions(true);
+    }
+  };
+
+  const userAgent = navigator.userAgent;
+  const isIOS =
+    /iPhone|iPad|iPod/i.test(userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instructionKey: PwaInstallInstructionKey = isIOS
+    ? 'pwaInstallIOS'
+    : /Android/i.test(userAgent)
+      ? 'pwaInstallAndroid'
+      : /Macintosh|Windows|Linux/i.test(userAgent)
+        ? 'pwaInstallDesktop'
+        : 'pwaInstallOther';
+
+  return <div className="pwa-install-control">
+    <button
+      type="button"
+      className="pwa-install-button"
+      aria-label={t(ENGLISH_MESSAGES.pwaInstallApp)}
+      title={t(ENGLISH_MESSAGES.pwaInstallApp)}
+      onClick={() => void onInstallClick()}
+      data-testid="button-install-pwa"
+    >
+      <ArrowDownToLine size={16} aria-hidden="true"/>
+      <span>{t(ENGLISH_MESSAGES.pwaInstallApp)}</span>
+    </button>
+    {showInstructions && <div
+      className="pwa-install-backdrop"
+      role="presentation"
+      onMouseDown={event => {
+        if (event.target === event.currentTarget) setShowInstructions(false);
+      }}
+    >
+      <section
+        className="pwa-install-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pwa-install-title"
+        aria-describedby="pwa-install-description"
+        data-testid="dialog-pwa-install"
+      >
+        <button
+          className="pwa-install-close"
+          type="button"
+          aria-label={t(ENGLISH_MESSAGES.close)}
+          onClick={() => setShowInstructions(false)}
+          autoFocus
+          data-testid="button-close-pwa-install"
+        ><X size={18}/></button>
+        <div className="pwa-install-brand">
+          <img src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="" aria-hidden="true"/>
+          <span>WebToApp <i>Cloud</i></span>
+        </div>
+        <div className="eyebrow">{t(ENGLISH_MESSAGES.pwaInstallApp).toUpperCase()}</div>
+        <h2 id="pwa-install-title">{t(ENGLISH_MESSAGES.pwaInstallTitle)}</h2>
+        <p id="pwa-install-description">{t(ENGLISH_MESSAGES.pwaInstallDescription)}</p>
+        <div className="pwa-install-instructions" data-testid="text-pwa-install-instructions">
+          <ArrowDownToLine size={18} aria-hidden="true"/>
+          <span>{t(ENGLISH_MESSAGES[instructionKey])}</span>
+        </div>
+        <button className="btn-quiet pwa-install-dismiss" type="button" onClick={() => setShowInstructions(false)}>
+          {t(ENGLISH_MESSAGES.close)}
+        </button>
+      </section>
+    </div>}
+  </div>;
+}
+
 function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -235,6 +392,7 @@ function PublicHeader({ ads = false }: { ads?: boolean }) {
 
   return <><LocalizedTree><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
     <Brand/>
+    <PwaInstallControl/>
     <button ref={menuButtonRef} className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="public-navigation" data-testid="button-menu" onClick={() => setOpen((value) => !value)}>{open ? <X/> : <Menu/>}</button>
     <nav ref={navRef} id="public-navigation" className={`public-nav ${open ? 'nav-open' : ''}`}>
       <Link href="/#how" data-testid="link-how" onClick={() => setOpen(false)}>How it works</Link>
@@ -2072,6 +2230,25 @@ function Router() {
 }
 function AppContent({children}:{children:ReactNode}) {
   const { ready, loadFailed, setLanguage } = useLanguage();
+  useEffect(() => {
+    const captureInstallPrompt = (event: Event) => {
+      const promptEvent = event as PwaInstallPromptEvent;
+      if (typeof promptEvent.prompt !== 'function') return;
+      event.preventDefault();
+      deferredPwaInstallPrompt = promptEvent;
+      window.dispatchEvent(new Event(PWA_INSTALL_READY_EVENT));
+    };
+    const onInstalled = () => {
+      deferredPwaInstallPrompt = null;
+      window.dispatchEvent(new Event(PWA_INSTALLED_EVENT));
+    };
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', captureInstallPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
     if (navigator.serviceWorker.controller) {

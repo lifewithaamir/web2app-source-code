@@ -299,9 +299,9 @@ body {
   aspect-ratio: 16 / 9;
   min-height: 240px;
   border-radius: 21px;
-  border: 1px solid #cfdfdf;
-  background: #e3eeee;
-  box-shadow: 0 20px 48px rgba(39,75,91,.12);
+  border: 1px solid #e8e1d7;
+  background: #fbfaf7;
+  box-shadow: 0 16px 38px rgba(39,75,91,.08);
 }
 .video-frame iframe { width: 100%; height: 100%; position: absolute; inset: 0; border: 0; }
 .video-empty { height: 100%; min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 11px; padding: 24px; text-align: center; }
@@ -309,7 +309,7 @@ body {
 .video-empty>b { color: #304e61; font: 600 18px 'Space Grotesk',sans-serif; }
 .video-empty>small { color: #768b91; max-width: 310px; line-height: 1.55; }
 .video-empty .btn-quiet { margin-top: 4px; font-size: 11px; }
-.video-skeleton { position: absolute; inset: 0; background: linear-gradient(100deg,#dce8e7 30%,#edf3ed 50%,#dce8e7 70%); background-size: 220%; animation: sheen 1.2s infinite; }
+.video-skeleton { position: absolute; inset: 0; background: linear-gradient(100deg,#eeeae2 30%,#faf8f2 50%,#eeeae2 70%); background-size: 220%; animation: sheen 1.2s infinite; }
 .faq-section { display: grid; grid-template-columns: .72fr 1.28fr; gap: clamp(24px,5vw,60px); padding-top: 50px; padding-bottom: 56px; border-top: 1px solid #dfe5df; }
 .faq-section h2 em { color: var(--blue); font-style: normal; }
 .faq-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; border-top: 0; }
@@ -438,11 +438,28 @@ body {
 .brand-phone { position:absolute; right:3px; bottom:4px; color:#f4b755; background:#dceef8; }
 .brand-name { font:700 17px 'Space Grotesk',sans-serif; letter-spacing:-.06em; color:#22334a; }
 .brand-name i { color:var(--blue); font-style:normal; font-weight:500; }
-.public-nav { display:flex; align-items:center; gap:32px; margin-left:auto; flex:none; font-size:13px; color:#516478; font-weight:700; }
+.pwa-install-control { position:relative;display:flex;align-items:center;flex:none;margin-left:auto; }
+.pwa-install-button { display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid #d8e4e3;border-radius:10px;background:#fff;color:#355d70;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease; }
+.pwa-install-button:hover { background:#f1f7f5;border-color:#bad2d2;transform:translateY(-1px); }
+.pwa-install-button svg { color:var(--blue); }
+.public-nav { display:flex; align-items:center; gap:32px; margin-left:22px; flex:none; font-size:13px; color:#516478; font-weight:700; }
 .public-nav a:not(.nav-cta):hover { color:var(--blue); }
 .public-nav .nav-cta { display:flex; align-items:center; gap:9px; color:#fff; background:var(--blue); padding:11px 15px; border-radius:10px; }
 .nav-cta:hover { background:var(--blue-dark); }
 .mobile-menu { display:none !important; }
+.pwa-install-backdrop { position:fixed;inset:0;z-index:1600;display:grid;place-items:center;padding:20px;background:rgba(25,43,53,.38);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px); }
+.pwa-install-dialog { position:relative;width:min(100%,440px);padding:30px;border:1px solid #e6e0d6;border-radius:20px;background:#fffefa;box-shadow:0 24px 70px rgba(24,45,58,.2); }
+.pwa-install-close { position:absolute;top:15px;right:15px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:#607580;cursor:pointer; }
+.pwa-install-close:hover { background:#f2f0ea; }
+.pwa-install-brand { display:flex;align-items:center;gap:10px;margin-bottom:24px;color:#243a4d;font-size:15px;font-weight:800; }
+.pwa-install-brand img { width:38px;height:38px;object-fit:contain; }
+.pwa-install-brand i { color:var(--blue);font-style:normal; }
+.pwa-install-dialog .eyebrow { margin-bottom:7px; }
+.pwa-install-dialog h2 { margin:0 42px 9px 0;color:#1d3248;font:600 26px/1.15 'Space Grotesk',sans-serif;letter-spacing:-.04em; }
+.pwa-install-dialog>p { margin:0;color:#657985;font-size:13px;line-height:1.65; }
+.pwa-install-instructions { display:flex;align-items:flex-start;gap:12px;margin-top:20px;padding:15px;border:1px solid #e9e3d8;border-radius:13px;background:#f8f6f0;color:#435f6d;font-size:12px;line-height:1.6; }
+.pwa-install-instructions svg { flex:none;margin-top:1px;color:var(--blue); }
+.pwa-install-dismiss { display:flex;margin:18px 0 0 auto; }
 .hero { display:grid; grid-template-columns:1.05fr .95fr; gap:30px; align-items:center; min-height:474px; padding-top:18px; padding-bottom:38px; }
 .hero-copy { position:relative; z-index:2; }
 .eyebrow { font:700 10px 'DM Mono',monospace; letter-spacing:.16em; color:#648098; }
@@ -590,7 +607,7 @@ body {
 .step-featured .step-icon { background:#cce4ec; }
 .step-card h3 { font:600 18px 'Space Grotesk',sans-serif;letter-spacing:-.03em;margin:0 0 9px; }
 .step-card p { color:#6b7e8c;font-size:12px;line-height:1.7;margin:0; }
-.trust-band { background:#e4eff1;border-top:1px solid #d7e4e6;border-bottom:1px solid #d7e4e6; }
+.trust-band { background:transparent;border-top:1px solid #e8e2d8;border-bottom:1px solid #e8e2d8; }
 .trust-inner { min-height:150px;display:grid;grid-template-columns:54px 1fr auto;gap:23px;align-items:center; }
 .trust-icon { width:50px;height:50px;border-radius:17px;background:#fff;color:#317cad;display:grid;place-items:center; }
 .trust-inner h2 { font:600 26px 'Space Grotesk',sans-serif;letter-spacing:-.04em;margin:9px 0 7px; }
@@ -1031,7 +1048,11 @@ td>small { display:block;margin-top:4px; }
   .public-page [id] { scroll-margin-top:80px; }
   .public-header { height:68px; }
   .mobile-menu { display:grid !important; }
+  .pwa-install-button { width:38px;height:38px;padding:0;gap:0; }
+  .pwa-install-button span { display:none; }
+  .pwa-install-control { margin-left:auto; }
   .public-nav { display:none;position:absolute;top:60px;right:18px;left:18px;background:#fff;padding:15px;border:1px solid #e0e6e3;border-radius:14px;box-shadow:0 15px 30px rgba(37,63,78,.12);align-items:stretch;gap:2px; }
+  .public-nav { margin-left:0; }
   .public-nav.nav-open { display:grid; }
   .public-nav>a:not(.nav-cta) { padding:11px 9px; }
   .public-nav .nav-cta { justify-content:center;margin-top:5px; }

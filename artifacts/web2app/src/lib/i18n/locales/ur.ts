@@ -2,6 +2,13 @@ import type { MessageKey } from '../messages';
 
 const messages: Partial<Record<MessageKey, string>> = {
   websiteLanguage: 'ویب سائٹ کی زبان', howItWorks: 'یہ کیسے کام کرتا ہے', checkBuild: 'ایپ کی صورتحال دیکھیں', startBuild: 'ایپ بنانا شروع کریں',
+  pwaInstallApp: 'ایپ انسٹال کریں', pwaInstallTitle: 'WebToApp Cloud انسٹال کریں',
+  pwaInstallDescription: 'فوری رسائی کے لیے WebToApp Cloud کو اپنی ہوم اسکرین پر شامل کریں۔',
+  pwaInstallIOS: 'Share پر ٹیپ کریں، پھر “Add to Home Screen” منتخب کریں۔',
+  pwaInstallAndroid: 'براؤزر مینو کھولیں اور “Install app” یا “Add to Home screen” منتخب کریں۔',
+  pwaInstallDesktop: 'ایڈریس بار میں انسٹال آئیکن استعمال کریں یا براؤزر مینو سے “Install WebToApp Cloud” منتخب کریں۔',
+  pwaInstallOther: 'انسٹال کرنے کے لیے یہ ویب سائٹ Chrome یا Safari میں کھولیں اور براؤزر مینو استعمال کریں۔',
+  close: 'بند کریں',
   home: 'ہوم', makeMyApp: 'میری ایپ بنائیں', iHavePin: 'میرے پاس PIN ہے', explore: 'مزید دیکھیں', support: 'مدد',
   footerTagline: 'ویب کاروباروں کے لیے آسان اور عملی ایپس۔', allRightsReserved: 'تمام حقوق محفوظ ہیں۔', backToHome: 'ہوم پر واپس جائیں',
   heroEyebrow: 'آپ کی ویب سائٹ، اینڈرائیڈ کے لیے تیار', heroTitle: 'اپنی ویب سائٹ کو', heroTitleEmphasis: 'اینڈرائیڈ ایپ میں بدلیں۔',

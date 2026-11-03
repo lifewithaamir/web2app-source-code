@@ -3,6 +3,7 @@
 - [Build ETA calibration](build-eta-calibration.md) — keep the customer-facing GitHub Actions duration approximate and configurable; calibrate against customer-triggered runs when available.
 - [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.
 - [Product and APK preview scope](product-preview-scope.md) — the customer-facing product is one website; its phone mockup is illustrative, while Expo source builds the actual APK.
+- [PWA install detection](pwa-install-detection.md) — offer native install where available, but a regular browser tab cannot universally detect an installed PWA.
 - [Admin SPA separation](admin-spa-separation.md) — keep the admin console as a separate same-domain SPA; protect data at the API, not by hiding its bundle.
 - [Expo shared config placement](expo-shared-config.md) — keep JSON imported by Expo Metro inside the mobile artifact; workspace-root imports fail bundling.
 - [Preview and callback URLs](preview-callback-urls.md) — browser uploads should work on same-origin routes; GitHub build callbacks still need a reachable public API URL.

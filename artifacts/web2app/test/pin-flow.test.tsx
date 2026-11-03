@@ -433,6 +433,62 @@ beforeEach(() => {
 });
 
 describe('app request cooldown', () => {
+  it('shows the native PWA prompt and hides the install button after acceptance', async () => {
+    goTo('/');
+    render(<PublicApp />);
+    const installButton = await screen.findByTestId('button-install-pwa');
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    const installEvent = Object.assign(
+      new Event('beforeinstallprompt', { cancelable: true }),
+      {
+        prompt,
+        userChoice: Promise.resolve({ outcome: 'accepted' as const, platform: 'web' }),
+      },
+    );
+    window.dispatchEvent(installEvent);
+    expect(installEvent.defaultPrevented).toBe(true);
+
+    fireEvent.click(installButton);
+    await waitFor(() => expect(prompt).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByTestId('button-install-pwa')).toBeNull());
+  });
+
+  it('shows branded manual installation instructions when no native prompt is available', async () => {
+    goTo('/');
+    render(<PublicApp />);
+    fireEvent.click(await screen.findByTestId('button-install-pwa'));
+
+    const dialog = await screen.findByTestId('dialog-pwa-install');
+    expect(dialog.textContent).toContain('WebToApp Cloud');
+    expect(dialog.textContent).toContain('Add WebToApp Cloud to your home screen');
+    expect(screen.getByTestId('text-pwa-install-instructions').textContent).toBeTruthy();
+  });
+
+  it('hides the PWA install button when the website is running in standalone mode', async () => {
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const mediaQuery = {
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn(() => mediaQuery),
+    });
+    try {
+      goTo('/');
+      render(<PublicApp />);
+      await screen.findByTestId('link-create-app');
+      expect(screen.queryByTestId('button-install-pwa')).toBeNull();
+    } finally {
+      if (originalMatchMedia) {
+        Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+      } else {
+        Reflect.deleteProperty(window, 'matchMedia');
+      }
+    }
+  });
+
   it('keeps the public and admin SPA entry points on their own route trees', async () => {
     goTo('/');
     const publicView = render(<PublicApp />);
@@ -443,6 +499,7 @@ describe('app request cooldown', () => {
     goTo('/admin/login');
     render(<AdminApp />);
     expect(await screen.findByTestId('input-admin-login-id')).toBeTruthy();
+    expect(screen.queryByTestId('button-install-pwa')).toBeNull();
   });
 
   it('checks the build limit before the homepage button opens the form', async () => {

@@ -1,6 +1,13 @@
 import type { MessageKey } from '../messages';
 
 const messages: Partial<Record<MessageKey, string>> = {
+  pwaInstallApp: 'Installer l’application', pwaInstallTitle: 'Installer WebToApp Cloud',
+  pwaInstallDescription: 'Ajoutez WebToApp Cloud à votre écran d’accueil pour y accéder rapidement.',
+  pwaInstallIOS: 'Touchez Partager, puis choisissez « Sur l’écran d’accueil ».',
+  pwaInstallAndroid: 'Ouvrez le menu du navigateur et choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».',
+  pwaInstallDesktop: 'Utilisez l’icône d’installation dans la barre d’adresse ou choisissez « Installer WebToApp Cloud » dans le menu du navigateur.',
+  pwaInstallOther: 'Pour installer le site, ouvrez-le dans Chrome ou Safari et utilisez le menu du navigateur.',
+  close: 'Fermer',
   websiteLanguage: 'Langue du site', howItWorks: 'Comment ça marche', checkBuild: 'Suivre une compilation', startBuild: 'Lancer une compilation',
   home: 'Accueil', makeMyApp: 'Créer mon application', iHavePin: 'J’ai un code PIN', explore: 'Explorer', support: 'Assistance',
   footerTagline: 'Des applications pratiques pour les entreprises du web.', allRightsReserved: 'Tous droits réservés.', backToHome: 'Retour à l’accueil',
