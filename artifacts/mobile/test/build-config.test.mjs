@@ -59,6 +59,7 @@ for (const theme of contract.themes) {
     assert.equal(appJson.expo.icon, "./assets/images/icon.png");
     assert.equal(appJson.expo.splash.image, "./assets/images/icon.png");
     assert.equal(appJson.expo.splash.resizeMode, "contain");
+    assert.equal(appJson.expo.splash.backgroundColor, theme.colors.bg);
     assert.equal(appJson.expo.android.supportsRTL, true);
     assert.equal(appJson.expo.android.package, "com.webtoappcloud.apps.app123456");
   });
@@ -145,10 +146,15 @@ test("wide logos are contained in the icon and the splash uses contain", async (
   assert.equal(info.height, 512);
   const pixel = (x, y) => [...data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3)];
   assert.deepEqual(pixel(256, 256), [255, 0, 0]);
-  assert.deepEqual(pixel(256, 10), [248, 245, 238]);
+  const expectedSplashColor = contract.themes[0].colors.bg
+    .slice(1)
+    .match(/.{2}/g)
+    .map((channel) => Number.parseInt(channel, 16));
+  assert.deepEqual(pixel(256, 10), expectedSplashColor);
 
   const appJson = JSON.parse(await fs.readFile(path.join(projectRoot, "app.json"), "utf8"));
   assert.equal(appJson.expo.icon, "./assets/images/icon.png");
   assert.equal(appJson.expo.splash.image, "./assets/images/icon.png");
   assert.equal(appJson.expo.splash.resizeMode, "contain");
+  assert.equal(appJson.expo.splash.backgroundColor, contract.themes[0].colors.bg);
 });

@@ -67,6 +67,13 @@ export async function applyCloudBuildConfig({
     /splashTagline:\s*['"]([^'"]+)['"]/,
   );
   const selectedLanguage = supportedLanguages.get(defaultLanguage);
+  const splashBackground = selectedTheme.colors.bg;
+  const splashBackgroundRgb = {
+    r: Number.parseInt(splashBackground.slice(1, 3), 16),
+    g: Number.parseInt(splashBackground.slice(3, 5), 16),
+    b: Number.parseInt(splashBackground.slice(5, 7), 16),
+    alpha: 1,
+  };
   const mobileConfig = {
     appName,
     websiteUrl: websiteUrl.toString(),
@@ -92,7 +99,7 @@ export async function applyCloudBuildConfig({
     ...appJson.expo.splash,
     image: "./assets/images/icon.png",
     resizeMode: "contain",
-    backgroundColor: "#f8f5ee",
+    backgroundColor: splashBackground,
   };
   appJson.expo.android = {
     ...(appJson.expo.android ?? {}),
@@ -121,7 +128,7 @@ export async function applyCloudBuildConfig({
     const png = await sharp(logo)
       .resize(512, 512, {
         fit: "contain",
-        background: { r: 248, g: 245, b: 238, alpha: 1 },
+        background: splashBackgroundRgb,
       })
       .png()
       .toBuffer();

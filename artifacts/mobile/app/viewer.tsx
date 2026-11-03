@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -13,6 +13,7 @@ import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { getTheme } from '@/constants/themes';
+import BrandSplashOverlay from '@/components/BrandSplashOverlay';
 import appConfig from '../config';
 // react-native-webview 14 ships platform-specific declarations that TypeScript
 // can resolve as `never` under Expo Router's web/native compiler. The runtime
@@ -117,7 +118,12 @@ export default function ViewerScreen() {
   const [pageCanScroll, setPageCanScroll] = useState(false);
   const [scrollY, setScrollY] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(1);
+  const [startupPageReady, setStartupPageReady] = useState(false);
+  const [showStartupSplash, setShowStartupSplash] = useState(true);
   const webviewRef = useRef<any>(null);
+  const hideStartupSplash = useCallback(() => {
+    setShowStartupSplash(false);
+  }, []);
 
   // Android hardware back → WebView back if possible
   useEffect(() => {
@@ -145,6 +151,12 @@ export default function ViewerScreen() {
 
   const onLoadEnd = () => {
     setRefreshing(false);
+    setStartupPageReady(true);
+  };
+
+  const onLoadFailure = () => {
+    setRefreshing(false);
+    setStartupPageReady(true);
   };
 
   const onLoadStart = () => {
@@ -218,7 +230,6 @@ export default function ViewerScreen() {
           nestedScrollEnabled
           javaScriptEnabled
           domStorageEnabled
-          startInLoadingState
           mixedContentMode="always"
           allowsInlineMediaPlayback
           mediaPlaybackRequiresUserAction={false}
@@ -227,12 +238,9 @@ export default function ViewerScreen() {
           onNavigationStateChange={onNavState}
           onLoadStart={onLoadStart}
           onLoadEnd={onLoadEnd}
+          onError={onLoadFailure}
+          onHttpError={onLoadFailure}
           onMessage={onWebViewMessage}
-          renderLoading={() => (
-            <View style={[styles.loadingOverlay, { backgroundColor: theme.bg }]}>
-              <View style={[styles.loadingBar, { backgroundColor: theme.accent }]} />
-            </View>
-          )}
         />
       </ScrollView>
       {appConfig.enableBackToTop !== false &&
@@ -255,6 +263,12 @@ export default function ViewerScreen() {
             <Feather name="arrow-up" size={22} color={theme.bg} />
           </TouchableOpacity>
         )}
+      {showStartupSplash && (
+        <BrandSplashOverlay
+          visible={!startupPageReady}
+          onHidden={hideStartupSplash}
+        />
+      )}
     </View>
   );
 }
@@ -273,11 +287,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
   },
-  loadingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', paddingTop: 60 },
-  loadingBar:     { height: 3, width: 80, borderRadius: 2 },
 });
