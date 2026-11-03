@@ -68,7 +68,7 @@ const result = spawnSync(
     '-validity',
     '10000',
     '-dname',
-    'CN=Web2App Manager, OU=Mobile, O=CH Aamir Habib, L=Unknown, ST=Unknown, C=US',
+    'CN=WebToApp Cloud, OU=Mobile, O=CH Aamir Habib, C=PK',
     '-noprompt',
   ],
   { stdio: 'inherit' },

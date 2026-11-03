@@ -749,7 +749,7 @@ body {
 .status-meta b { color:#536b7e;margin-left:5px; }
 .text-button { color:#5680a0;font-size:11px;font-weight:800;margin-top:18px; }
 .admin-login-page { min-height:100dvh;background:radial-gradient(ellipse at 50% 18%,#e2eff2 0,#f8f5ee 56%);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:26px 28px;position:relative; }
-.admin-login-brand { position:static;width:min(100%,1160px);margin:0 auto 18px;display:flex;gap:20px;align-items:center;flex:none; }
+.admin-login-brand { position:sticky;top:0;z-index:120;box-sizing:border-box;width:min(100%,1160px);margin:0 auto 18px;padding:10px 12px;display:flex;gap:20px;align-items:center;flex:none;background:rgba(248,245,238,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(212,224,223,.72); }
 .admin-login-brand>span { font:500 9px 'DM Mono',monospace;letter-spacing:.14em;color:#8c9aa2;border-left:1px solid #d3ddde;padding-left:19px; }
 .admin-login-card { width:100%;max-width:430px;margin:auto 0;padding:34px 37px; }
 .admin-lock { height:47px;width:47px;border-radius:15px;background:#e6f2f6;color:#357fa8;display:grid;place-items:center;margin-bottom:20px; }
@@ -782,7 +782,7 @@ body {
 .logout-error { display:block;margin:4px 10px;color:#a64f43;font-size:10px;line-height:1.4; }
 .inactivity-note { display:flex;align-items:center;gap:6px;color:#95a1a2;font-size:9px;margin:8px 7px; }
 .admin-main { min-width:0; }
-.admin-topbar { height:61px;border-bottom:1px solid #e2e5df;background:#f9f8f4;display:flex;align-items:center;justify-content:space-between;padding:0 34px;color:#64798a;font-size:11px; }
+.admin-topbar { position:sticky;top:0;z-index:110;height:61px;border-bottom:1px solid #e2e5df;background:#f9f8f4;display:flex;align-items:center;justify-content:space-between;padding:0 34px;color:#64798a;font-size:11px; }
 .admin-top-label { font:500 9px 'DM Mono',monospace;letter-spacing:.1em;color:#91a0a0; }
 .admin-top-separator { color:#c4cdcb;margin:0 10px; }
 .admin-live { display:flex;align-items:center;gap:6px;color:#769282;font:500 9px 'DM Mono',monospace;letter-spacing:.08em; }
@@ -1088,13 +1088,13 @@ td>small { display:block;margin-top:4px; }
   .admin-login-brand>span { display:none; }
   .admin-login-card { padding:27px 21px; }
   .admin-layout { display:block; }
-  .admin-sidebar { position:relative;height:auto;min-height:0;padding:11px 15px;display:grid;grid-template-columns:auto 1fr;align-items:center;border-right:0;border-bottom:1px solid #dbe4e2; }
+  .admin-sidebar { position:sticky;top:0;z-index:120;height:61px;min-height:61px;box-sizing:border-box;padding:11px 15px;display:grid;grid-template-columns:auto 1fr;align-items:center;border-right:0;border-bottom:1px solid #dbe4e2; }
   .admin-sidebar .brand-lockup { padding:0; }
   .admin-sidebar-label,.admin-sidebar-bottom { display:none; }
   .admin-side-nav { display:flex;justify-content:flex-end;gap:3px; }
   .admin-side-nav a { padding:9px;gap:0;font-size:0; }
   .admin-side-nav a svg { width:17px;height:17px; }
-  .admin-topbar { height:48px;padding:0 17px; }
+  .admin-topbar { top:61px;height:48px;padding:0 17px; }
   .admin-content { padding:25px 17px 40px; }
   .admin-page-heading { align-items:flex-start; }
   .admin-page-heading h1 { font-size:25px; }
