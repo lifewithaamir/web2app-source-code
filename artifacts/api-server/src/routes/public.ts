@@ -285,7 +285,9 @@ router.put("/uploads/proxy", async (req, res) => {
       ),
     )
     .limit(1);
-  const isSigningSource = ticket?.purpose === "play_store_source";
+  const isSigningSource =
+    ticket?.purpose === "play_store_source" ||
+    ticket?.purpose === "play_store_vault";
   const isImageUpload =
     ticket?.purpose === "app_logo" || ticket?.purpose === "payment_qr";
   if (!ticket || (!isImageUpload && !isSigningSource)) {
@@ -419,17 +421,20 @@ router.put("/uploads/local", async (req, res) => {
   const isApk = ticket.purpose === "apk_build";
   const isPlayStorePackage = ticket.purpose === "play_store_package";
   const isPlayStoreSigningSource = ticket.purpose === "play_store_source";
+  const isPlayStoreVault = ticket.purpose === "play_store_vault";
   const maxBytes = isApk
     ? APK_LIMIT
-    : isPlayStorePackage || isPlayStoreSigningSource
+    : isPlayStorePackage
       ? PLAY_STORE_PACKAGE_LIMIT
+      : isPlayStoreSigningSource || isPlayStoreVault
+        ? PLAY_STORE_SIGNING_SOURCE_LIMIT
       : LOGO_LIMIT;
   const declaredLength = Number(req.headers["content-length"]);
   if (
     !Number.isSafeInteger(declaredLength) ||
     declaredLength <= 0 ||
     declaredLength > maxBytes ||
-    (!isApk && !isPlayStorePackage && !isPlayStoreSigningSource && declaredLength !== ticket.sizeBytes)
+    (!isApk && !isPlayStorePackage && declaredLength !== ticket.sizeBytes)
   ) {
     res.status(413).json({ message: "The uploaded file is larger than allowed." });
     return;

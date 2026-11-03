@@ -30,9 +30,13 @@ export type PlayStoreDispatchPayload = {
     selectedLanguages: string[];
     defaultLanguage: string;
     applicationId: string;
+    versionName: string;
+    versionCode: number;
+    expectedCertificateSha256: string | null;
   };
   callbacks: {
     packageUploadUrl: string;
+    signingVaultUploadUrl: string;
     completeUrl: string;
     failedUrl: string;
     signingSourceUrl: string | null;

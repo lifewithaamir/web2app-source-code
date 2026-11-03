@@ -717,7 +717,7 @@ body {
 .success-seal { margin:0 auto 19px;width:54px;height:54px;border-radius:18px;display:grid;place-items:center;background:#e1f2e7;color:#368555; }
 .success-card h1 { font:600 35px 'Space Grotesk',sans-serif;letter-spacing:-.055em;margin:11px 0; }
 .success-card>p { color:#6b7d8c;font-size:13px;line-height:1.65; }
-.pin-reveal { font-size:36px;letter-spacing:.2em;background:#f2f6f4;border:1px dashed #b9d0cb;border-radius:13px;padding:16px 10px;margin:23px 0 8px;color:#245f87; }
+.pin-reveal { font-size:clamp(20px,6vw,36px);letter-spacing:clamp(.08em,1vw,.2em);overflow-wrap:anywhere;background:#f2f6f4;border:1px dashed #b9d0cb;border-radius:13px;padding:16px 10px;margin:23px 0 8px;color:#245f87; }
 .copy-pin-button { display:inline-flex;align-items:center;gap:6px;margin:0 0 14px;padding:6px 10px;border:0;border-radius:8px;background:#eaf3f7;color:#2878a9;font-size:11px;font-weight:800;cursor:pointer; }
 .copy-pin-button:hover { background:#dcecf2; }
 .success-expiry { font-size:10px;color:#81909a;margin-bottom:22px; }
@@ -744,7 +744,7 @@ body {
 .status-illustration { position:relative;width:112px;height:105px;display:grid;place-items:center;color:#4591bc;background:#e3f0f3;border-radius:36px 40px 33px 40px;transform:rotate(5deg); }
 .status-illustration svg:last-child { position:absolute;width:28px;height:28px;bottom:20px;right:13px;background:#fff;border-radius:8px;padding:4px;color:#deaa52; }
 .status-access { max-width:570px;margin:0 auto;padding:28px 32px;display:grid;gap:18px; }
-.pin-input { font-size:24px;letter-spacing:.28em;padding:15px;text-align:center; }
+.pin-input { font-size:clamp(17px,5vw,24px);letter-spacing:clamp(.06em,1vw,.28em);padding:15px;text-align:center; }
 .status-access .captcha-line { margin-top:-3px; }
 .status-result { padding:29px 32px; }
 .result-top { display:flex;align-items:center;justify-content:space-between;gap:15px; }

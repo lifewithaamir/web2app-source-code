@@ -65,6 +65,57 @@ for (const theme of contract.themes) {
   });
 }
 
+test("Play Store builds apply their package version and monotonic version code", async (t) => {
+  const projectRoot = await makeProject();
+  t.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
+
+  await applyCloudBuildConfig({
+    projectRoot,
+    payload: {
+      ...basePayload,
+      themeColor: contract.themes[0].buildColor,
+      applicationId: "com.webtoappcloud.apps.testbakery",
+      versionName: "2.4.1",
+      versionCode: 17,
+    },
+  });
+
+  const appJson = JSON.parse(await fs.readFile(path.join(projectRoot, "app.json"), "utf8"));
+  assert.equal(appJson.expo.version, "2.4.1");
+  assert.equal(appJson.expo.android.package, "com.webtoappcloud.apps.testbakery");
+  assert.equal(appJson.expo.android.versionCode, 17);
+});
+
+test("Play Store builds reject incomplete or unsafe version values", async (t) => {
+  const projectRoot = await makeProject();
+  t.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
+
+  await assert.rejects(
+    applyCloudBuildConfig({
+      projectRoot,
+      payload: {
+        ...basePayload,
+        themeColor: contract.themes[0].buildColor,
+        versionName: "2.4",
+        versionCode: 17,
+      },
+    }),
+    /version name or version code is invalid/,
+  );
+  await assert.rejects(
+    applyCloudBuildConfig({
+      projectRoot,
+      payload: {
+        ...basePayload,
+        themeColor: contract.themes[0].buildColor,
+        versionName: "2.4.1",
+        versionCode: 0,
+      },
+    }),
+    /version name or version code is invalid/,
+  );
+});
+
 for (const language of contract.languages) {
   test(`build config applies ${language.dir} direction for ${language.code}`, async (t) => {
     const projectRoot = await makeProject();

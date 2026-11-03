@@ -14,10 +14,10 @@ status?: AdminAppStatus;
  */
 queueOnly?: boolean;
 /**
- * Find the exact six-digit app request PIN across all pages.
+ * Find the exact app request PIN across all pages.
  * @minLength 6
- * @maxLength 6
- * @pattern ^[0-9]{6}$
+ * @maxLength 12
+ * @pattern ^[A-Za-z0-9]{6,12}$
  */
 pin?: string;
 /**

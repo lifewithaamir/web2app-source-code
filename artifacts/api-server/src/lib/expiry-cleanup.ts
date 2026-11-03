@@ -298,6 +298,8 @@ export async function cleanupExpiredRequests(): Promise<{
                SELECT play_store_previous_package_object_key AS object_key FROM web2app_app_requests
                UNION ALL
                SELECT play_store_signing_source_object_key AS object_key FROM web2app_app_requests
+                UNION ALL
+                SELECT object_key FROM web2app_play_store_signing_vault
            ) AS stored_objects
           WHERE object_key = ANY($1::text[])
             AND EXISTS (
@@ -312,6 +314,11 @@ export async function cleanupExpiredRequests(): Promise<{
                      OR live_request.play_store_previous_package_object_key = stored_objects.object_key
                      OR live_request.play_store_signing_source_object_key = stored_objects.object_key
                  )
+                  OR EXISTS (
+                    SELECT 1
+                      FROM web2app_play_store_signing_vault AS signing_vault
+                     WHERE signing_vault.object_key = stored_objects.object_key
+                  )
             )`,
         [objectKeys],
       );
@@ -446,6 +453,8 @@ export async function cleanupExpiredRequests(): Promise<{
              SELECT build_upload_object_key AS object_key FROM web2app_app_requests
               UNION ALL
               SELECT play_store_package_object_key AS object_key FROM web2app_app_requests
+              UNION ALL
+              SELECT object_key FROM web2app_play_store_signing_vault
              UNION ALL
              SELECT qr_object_key AS object_key FROM web2app_payment_methods
            ) AS stored_objects

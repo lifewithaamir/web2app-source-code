@@ -21,6 +21,11 @@ export interface AdminApp {
   /** @nullable */
   playStorePackageGeneratedAt?: Date | null;
   signingSourceAvailable?: boolean;
+  keyVaultAvailable?: boolean;
+  /** @nullable */
+  versionName?: string | null;
+  /** @nullable */
+  versionCode?: number | null;
   /**
      * @minimum 1
      * @nullable

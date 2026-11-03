@@ -28,6 +28,14 @@ export async function applyCloudBuildConfig({
     payload.applicationId === undefined || payload.applicationId === null
       ? null
       : String(payload.applicationId).trim();
+  const versionName =
+    payload.versionName === undefined || payload.versionName === null
+      ? null
+      : String(payload.versionName).trim();
+  const versionCode =
+    payload.versionCode === undefined || payload.versionCode === null
+      ? null
+      : Number(payload.versionCode);
   const defaultLanguage = String(payload.defaultLanguage ?? contract.defaultLanguage);
   const selectedLanguages = Array.isArray(payload.selectedLanguages)
     ? payload.selectedLanguages
@@ -42,6 +50,14 @@ export async function applyCloudBuildConfig({
     !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/.test(applicationId)
   ) {
     throw new Error("The Android application ID is invalid.");
+  }
+  if (
+    (versionName === null) !== (versionCode === null) ||
+    (versionName !== null && !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(versionName)) ||
+    (versionCode !== null &&
+      (!Number.isSafeInteger(versionCode) || versionCode < 1 || versionCode > 2_100_000_000))
+  ) {
+    throw new Error("The Play Store version name or version code is invalid.");
   }
   if (!["https:", "http:"].includes(websiteUrl.protocol)) {
     throw new Error("The website URL must use HTTP or HTTPS.");
@@ -95,6 +111,7 @@ export async function applyCloudBuildConfig({
   };
 
   appJson.expo.name = appName;
+  if (versionName !== null) appJson.expo.version = versionName;
   appJson.expo.splash = {
     ...appJson.expo.splash,
     image: "./assets/images/icon.png",
@@ -105,6 +122,7 @@ export async function applyCloudBuildConfig({
     ...(appJson.expo.android ?? {}),
     supportsRTL: true,
     ...(applicationId ? { package: applicationId } : {}),
+    ...(versionCode === null ? {} : { versionCode }),
   };
 
   if (payload.logoUrl) {

@@ -13,4 +13,10 @@ export interface AdminPlayStorePackageInput {
      * @pattern ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$
      */
   applicationId: string;
+  /**
+     * @minLength 5
+     * @maxLength 20
+     * @pattern ^\d{1,6}\.\d{1,6}\.\d{1,6}$
+     */
+  versionName: string;
 }

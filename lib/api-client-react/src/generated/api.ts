@@ -62,6 +62,7 @@ import type {
   Contact,
   ContactClickInput,
   ContactInput,
+  DownloadAdminPlayStoreSigningVaultBody,
   DownloadAvailability,
   FailBuildBody,
   FailBuildParams,
@@ -3164,6 +3165,77 @@ export const useCompleteAdminPlayStoreSigningSourceUpload = <TError = ErrorType<
         TContext
       > => {
       return useMutation(getCompleteAdminPlayStoreSigningSourceUploadMutationOptions(options));
+    }
+
+export const getDownloadAdminPlayStoreSigningVaultUrl = () => {
+
+
+
+
+  return `/api/admin/playstore-signing-vault/download`
+}
+
+/**
+ * @summary Recover a permanently stored Play Store signing-key bundle
+ */
+export const downloadAdminPlayStoreSigningVault = async (downloadAdminPlayStoreSigningVaultBody: DownloadAdminPlayStoreSigningVaultBody, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadAdminPlayStoreSigningVaultUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(downloadAdminPlayStoreSigningVaultBody)
+  }
+);}
+
+
+
+
+
+export const getDownloadAdminPlayStoreSigningVaultMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadAdminPlayStoreSigningVault>>, TError,{data: BodyType<DownloadAdminPlayStoreSigningVaultBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof downloadAdminPlayStoreSigningVault>>, TError,{data: BodyType<DownloadAdminPlayStoreSigningVaultBody>}, TContext> => {
+
+const mutationKey = ['downloadAdminPlayStoreSigningVault'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof downloadAdminPlayStoreSigningVault>>, {data: BodyType<DownloadAdminPlayStoreSigningVaultBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  downloadAdminPlayStoreSigningVault(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DownloadAdminPlayStoreSigningVaultMutationResult = NonNullable<Awaited<ReturnType<typeof downloadAdminPlayStoreSigningVault>>>
+    export type DownloadAdminPlayStoreSigningVaultMutationBody = BodyType<DownloadAdminPlayStoreSigningVaultBody>
+    export type DownloadAdminPlayStoreSigningVaultMutationError = ErrorType<void>
+
+    /**
+ * @summary Recover a permanently stored Play Store signing-key bundle
+ */
+export const useDownloadAdminPlayStoreSigningVault = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadAdminPlayStoreSigningVault>>, TError,{data: BodyType<DownloadAdminPlayStoreSigningVaultBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof downloadAdminPlayStoreSigningVault>>,
+        TError,
+        {data: BodyType<DownloadAdminPlayStoreSigningVaultBody>},
+        TContext
+      > => {
+      return useMutation(getDownloadAdminPlayStoreSigningVaultMutationOptions(options));
     }
 
 export const getDownloadAdminPlayStorePackageUrl = (pin: string,) => {

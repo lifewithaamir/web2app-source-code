@@ -321,7 +321,11 @@ export interface AppRequestEligibility {
 }
 
 export interface AppRequestCreated {
-  /** @pattern ^[0-9]{6}$ */
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]{6,12}$
+     */
   pin: string;
   status: BuildStatus;
   expiresAt: string;
@@ -338,7 +342,11 @@ export interface AppRequestCreated {
 }
 
 export interface AppAccessInput {
-  /** @pattern ^[0-9]{6}$ */
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]{6,12}$
+     */
   pin: string;
   captchaId: string;
   /** @pattern ^[0-9]{4}$ */
@@ -493,6 +501,11 @@ export interface AdminApp {
   /** @nullable */
   playStorePackageGeneratedAt?: string | null;
   signingSourceAvailable?: boolean;
+  keyVaultAvailable?: boolean;
+  /** @nullable */
+  versionName?: string | null;
+  /** @nullable */
+  versionCode?: number | null;
   /**
      * @minimum 1
      * @nullable
@@ -518,7 +531,11 @@ export const AdminPlayStoreRequestLogoRatio = {
 } as const;
 
 export interface AdminPlayStoreRequest {
-  /** @pattern ^[0-9]{6}$ */
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]{6,12}$
+     */
   pin: string;
   appName: string;
   websiteUrl: string;
@@ -537,7 +554,12 @@ export interface AdminPlayStoreRequest {
   packageError?: string | null;
   /** @nullable */
   packageGeneratedAt?: string | null;
-  signingSourceAvailable?: boolean;
+  signingSourceAvailable: boolean;
+  keyVaultAvailable: boolean;
+  /** @nullable */
+  versionName: string | null;
+  /** @nullable */
+  versionCode: number | null;
   /** @nullable */
   packageExpiresAt: string | null;
   /** @nullable */
@@ -558,6 +580,12 @@ export interface AdminPlayStorePackageInput {
      * @pattern ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$
      */
   applicationId: string;
+  /**
+     * @minLength 5
+     * @maxLength 20
+     * @pattern ^\d{1,6}\.\d{1,6}\.\d{1,6}$
+     */
+  versionName: string;
 }
 
 export interface AdminPlayStorePackageNameCheckInput {
@@ -734,10 +762,10 @@ status?: AdminAppStatus;
  */
 queueOnly?: boolean;
 /**
- * Find the exact six-digit app request PIN across all pages.
+ * Find the exact app request PIN across all pages.
  * @minLength 6
- * @maxLength 6
- * @pattern ^[0-9]{6}$
+ * @maxLength 12
+ * @pattern ^[A-Za-z0-9]{6,12}$
  */
 pin?: string;
 /**
@@ -761,6 +789,15 @@ page?: number;
  * @maximum 100
  */
 pageSize?: number;
+};
+
+export type DownloadAdminPlayStoreSigningVaultBody = {
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]{6,12}$
+     */
+  pin: string;
 };
 
 export type GetInternalPlayStoreBuildLogoParams = {

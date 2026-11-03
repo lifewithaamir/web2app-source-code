@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter, type Response } from "express";
 import {
@@ -15,6 +15,8 @@ import { db } from "@workspace/db";
 import {
   appRequestsTable,
   appSessionsTable,
+  playStoreSigningVaultTable,
+  requestPinRegistryTable,
   uploadTicketsTable,
 } from "@workspace/db/schema";
 import {
@@ -52,17 +54,27 @@ import {
   getStoredObjectSize,
   isValidObjectKey,
   readStoredObject,
+  readStoredObjectBuffer,
+  replaceStoredObject,
   storedObjectExists,
   verifyStoredObject,
   verifyStoredObjectSignature,
   type UploadMime,
 } from "../lib/storage";
 import {
+  decryptSigningVaultBundle,
+  encryptSigningVaultBundle,
+  normalizeCertificateSha256,
+  requestPinHash,
+  signingVaultPinHash,
+} from "../lib/play-store-signing-vault";
+import {
   createUploadTicketWithCapacity,
   StorageCapacityError,
 } from "../lib/storage-capacity";
 
 const router: IRouter = Router();
+const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
 const APP_LIFETIME_MS = 73 * 60 * 60 * 1000;
 const APP_DOWNLOAD_RETENTION_MS = 2 * 60 * 60 * 1000;
 const PLAY_STORE_PROFILE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
@@ -172,8 +184,15 @@ async function attachUploadedLogo(objectKey: string | null | undefined): Promise
   return true;
 }
 
+const REQUEST_PIN_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const REQUEST_PIN_FIRST_DIGITS = "23456789";
+
 function newPin(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const bytes = randomBytes(12);
+  return (
+    REQUEST_PIN_FIRST_DIGITS[bytes[0] & 7] +
+    Array.from(bytes.subarray(1), (byte) => REQUEST_PIN_ALPHABET[byte & 31]).join("")
+  );
 }
 
 async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promise<number> {
@@ -331,22 +350,31 @@ router.post("/apps", async (req, res) => {
   for (let attempt = 0; attempt < 12 && !created; attempt += 1) {
     const pin = newPin();
     try {
-      const [app] = await db
-        .insert(appRequestsTable)
-        .values({
-          pin,
-          appName,
-          websiteUrl,
-          themeColor: input.themeColor,
-          logoRatio: input.logoRatio,
-          logoObjectKey: input.logoObjectKey ?? null,
-          selectedLanguages: input.selectedLanguages,
-          defaultLanguage: input.defaultLanguage,
-          status: "building",
-          expiresAt,
-          playStoreProfileExpiresAt,
-        })
-        .returning();
+      const app = await db.transaction(async (tx) => {
+        const [reservation] = await tx
+          .insert(requestPinRegistryTable)
+          .values({ pinHash: requestPinHash(pin) })
+          .onConflictDoNothing()
+          .returning({ pinHash: requestPinRegistryTable.pinHash });
+        if (!reservation) return undefined;
+        const [inserted] = await tx
+          .insert(appRequestsTable)
+          .values({
+            pin,
+            appName,
+            websiteUrl,
+            themeColor: input.themeColor,
+            logoRatio: input.logoRatio,
+            logoObjectKey: input.logoObjectKey ?? null,
+            selectedLanguages: input.selectedLanguages,
+            defaultLanguage: input.defaultLanguage,
+            status: "building",
+            expiresAt,
+            playStoreProfileExpiresAt,
+          })
+          .returning();
+        return inserted;
+      });
       created = app;
     } catch (error) {
       if ((error as { code?: string }).code !== "23505") throw error;
@@ -761,7 +789,28 @@ async function findPlayStoreBuild(pin: string, token: string) {
       ),
     )
     .limit(1);
-  return ticket ? { app, ticket, tokenHash } : null;
+  if (!ticket) return null;
+  const [vaultTicket] = app.playStoreSigningVaultUploadTokenHash
+    ? await db
+        .select()
+        .from(uploadTicketsTable)
+        .where(
+          and(
+            eq(
+              uploadTicketsTable.tokenHash,
+              app.playStoreSigningVaultUploadTokenHash,
+            ),
+            eq(
+              uploadTicketsTable.objectKey,
+              app.playStoreSigningVaultUploadObjectKey ?? "",
+            ),
+            eq(uploadTicketsTable.purpose, "play_store_vault"),
+            gt(uploadTicketsTable.expiresAt, new Date()),
+          ),
+        )
+        .limit(1)
+    : [];
+  return vaultTicket ? { app, ticket, vaultTicket, tokenHash } : null;
 }
 
 router.get("/internal/playstore-requests/:pin/logo", async (req, res) => {
@@ -808,8 +857,11 @@ router.get("/internal/playstore-requests/:pin/signing-source", async (req, res) 
   const pin = String(req.params.pin);
   const token = typeof req.query.token === "string" ? req.query.token : "";
   const tokenHash = tokenDigest(token);
-  const [app] = await db
-    .select({ objectKey: appRequestsTable.playStoreSigningSourceObjectKey })
+  const [sourceState] = await db
+    .select({
+      objectKey: appRequestsTable.playStoreSigningSourceObjectKey,
+      encrypted: appRequestsTable.playStoreSigningSourceEncrypted,
+    })
     .from(appRequestsTable)
     .where(
       and(
@@ -823,19 +875,52 @@ router.get("/internal/playstore-requests/:pin/signing-source", async (req, res) 
       ),
     )
     .limit(1);
-  if (!app?.objectKey || token.length < 32) {
+  if (!sourceState || token.length < 32) {
     res.status(401).json({ message: "The package build link is invalid or expired." });
     return;
   }
   try {
-    const object = await readStoredObject(app.objectKey);
-    res.setHeader("Content-Type", "application/zip");
-    if (object.contentLength !== undefined) {
-      res.setHeader("Content-Length", String(object.contentLength));
+    if (sourceState?.objectKey) {
+      if (sourceState.encrypted) {
+        const encrypted = await readStoredObjectBuffer(
+          sourceState.objectKey,
+          12 * 1024 * 1024 + 128,
+        );
+        const bundle = decryptSigningVaultBundle(encrypted);
+        res.setHeader("Content-Type", "application/zip");
+        res.setHeader("Content-Length", String(bundle.length));
+        res.setHeader("Cache-Control", "private, no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.send(bundle);
+        return;
+      }
+      const object = await readStoredObject(sourceState.objectKey);
+      res.setHeader("Content-Type", "application/zip");
+      if (object.contentLength !== undefined) {
+        res.setHeader("Content-Length", String(object.contentLength));
+      }
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      object.body.pipe(res);
+      return;
     }
+    const vaultPinHash = signingVaultPinHash(pin);
+    const [vault] = await db
+      .select({ objectKey: playStoreSigningVaultTable.objectKey })
+      .from(playStoreSigningVaultTable)
+      .where(eq(playStoreSigningVaultTable.pinHash, vaultPinHash))
+      .limit(1);
+    if (!vault) {
+      res.status(404).json({ message: "The saved signing-key bundle is no longer available." });
+      return;
+    }
+    const encrypted = await readStoredObjectBuffer(vault.objectKey, 12 * 1024 * 1024 + 128);
+    const bundle = decryptSigningVaultBundle(encrypted);
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Length", String(bundle.length));
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    object.body.pipe(res);
+    res.send(bundle);
   } catch {
     res.status(404).json({ message: "The saved signing-key ZIP is no longer available." });
   }
@@ -859,36 +944,170 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
     res.status(409).json({ message: "The uploaded Play Store package could not be verified." });
     return;
   }
-  await db.transaction(async (tx) => {
-    await tx
-      .update(uploadTicketsTable)
-      .set({ sizeBytes: actualSize, uploadedAt: new Date() })
-      .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
-    await tx
-      .update(appRequestsTable)
-      .set({
-        playStoreStatus: "ready",
-        playStorePackageError: null,
-        playStorePackageGeneratedAt: new Date(),
-        playStorePackageFirstDownloadAt: null,
-        playStorePackageRemovedEarlyAt: null,
-        playStoreBuildTokenHash: null,
-        playStorePreviousPackageObjectKey: null,
-        playStorePreviousApplicationId: null,
-        playStoreSigningSourceObjectKey: null,
+  const certificateSha256 = normalizeCertificateSha256(
+    typeof req.body?.certificateSha256 === "string"
+      ? req.body.certificateSha256
+      : "",
+  );
+  if (!certificateSha256 || !build.app.playStoreBuildVersionName ||
+      !build.app.playStoreBuildVersionCode) {
+    res.status(400).json({ message: "The signing certificate or package version is missing." });
+    return;
+  }
+  if (
+    !build.vaultTicket.objectKey ||
+    !(await verifyStoredObject(
+      build.vaultTicket.objectKey,
+      PLAY_STORE_SIGNING_SOURCE_LIMIT,
+      true,
+    )) ||
+    !(await verifyStoredObjectSignature(
+      build.vaultTicket.objectKey,
+      PLAY_STORE_PACKAGE_MIME,
+    ))
+  ) {
+    res.status(409).json({ message: "The signing-key recovery bundle could not be verified." });
+    return;
+  }
+
+  let vaultPinHash: string;
+  let encryptedKeyBundle: Buffer | null = null;
+  try {
+    vaultPinHash = signingVaultPinHash(pin);
+    const [existingVault] = await db
+      .select({
+        objectKey: playStoreSigningVaultTable.objectKey,
+        certificateSha256: playStoreSigningVaultTable.certificateSha256,
       })
-      .where(
-        and(
-          eq(appRequestsTable.id, build.app.id),
-          eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
-        ),
+      .from(playStoreSigningVaultTable)
+      .where(eq(playStoreSigningVaultTable.pinHash, vaultPinHash))
+      .limit(1);
+    if (
+      existingVault &&
+      existingVault.certificateSha256 !== certificateSha256
+    ) {
+      res.status(409).json({
+        message: "The uploaded signing key does not match the saved key for this Play Store app.",
+      });
+      return;
+    }
+    if (!existingVault) {
+      const plainKeyBundle = await readStoredObjectBuffer(
+        build.vaultTicket.objectKey,
+        PLAY_STORE_SIGNING_SOURCE_LIMIT,
       );
-  });
+      encryptedKeyBundle = encryptSigningVaultBundle(plainKeyBundle);
+      await replaceStoredObject(
+        build.vaultTicket.objectKey,
+        "application/octet-stream",
+        encryptedKeyBundle,
+      );
+    }
+  } catch (error) {
+    logger.error({ err: error, appRequestId: build.app.id }, "Could not protect the Play Store signing-key bundle");
+    res.status(503).json({
+      message: "The signing-key vault could not save this key. The existing package was kept unchanged.",
+    });
+    return;
+  }
+
+  let completedNow = false;
+  let permanentVaultObjectKey = build.vaultTicket.objectKey;
+  try {
+    await db.transaction(async (tx) => {
+      const [existingVault] = await tx
+        .select()
+        .from(playStoreSigningVaultTable)
+        .where(eq(playStoreSigningVaultTable.pinHash, vaultPinHash))
+        .limit(1)
+        .for("update");
+      if (
+        existingVault &&
+        existingVault.certificateSha256 !== certificateSha256
+      ) {
+        throw new Error("Signing-key certificate does not match the existing vault entry.");
+      }
+      if (existingVault) {
+        permanentVaultObjectKey = existingVault.objectKey;
+        await tx
+          .update(playStoreSigningVaultTable)
+          .set({
+            appRequestId: build.app.id,
+            appName: build.app.appName,
+            applicationId: build.app.playStoreApplicationId ?? "",
+            versionName: build.app.playStoreBuildVersionName!,
+            updatedAt: new Date(),
+          })
+          .where(eq(playStoreSigningVaultTable.pinHash, vaultPinHash));
+      } else {
+        await tx.insert(playStoreSigningVaultTable).values({
+          pinHash: vaultPinHash,
+          appRequestId: build.app.id,
+          objectKey: build.vaultTicket.objectKey,
+          appName: build.app.appName,
+          applicationId: build.app.playStoreApplicationId ?? "",
+          versionName: build.app.playStoreBuildVersionName!,
+          certificateSha256,
+        });
+      }
+
+      await tx
+        .update(uploadTicketsTable)
+        .set({ sizeBytes: actualSize, uploadedAt: new Date() })
+        .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
+      const [completedApp] = await tx
+        .update(appRequestsTable)
+        .set({
+          playStoreStatus: "ready",
+          playStorePackageError: null,
+          playStorePackageGeneratedAt: new Date(),
+          playStorePackageFirstDownloadAt: null,
+          playStorePackageRemovedEarlyAt: null,
+          playStoreBuildTokenHash: null,
+          playStorePreviousPackageObjectKey: null,
+          playStorePreviousApplicationId: null,
+          playStoreSigningSourceObjectKey: null,
+          playStoreSigningSourceEncrypted: false,
+          playStoreSigningVaultUploadObjectKey: null,
+          playStoreSigningVaultUploadTokenHash: null,
+          playStoreVersionName: build.app.playStoreBuildVersionName,
+          playStoreVersionCode: build.app.playStoreBuildVersionCode,
+          playStoreBuildVersionName: null,
+          playStoreBuildVersionCode: null,
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, build.app.id),
+            eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
+            eq(appRequestsTable.playStoreStatus, "building"),
+          ),
+        )
+        .returning({ id: appRequestsTable.id });
+      completedNow = Boolean(completedApp);
+    });
+  } catch (error) {
+    logger.error({ err: error, appRequestId: build.app.id }, "Could not finalize the Play Store build");
+    res.status(409).json({ message: "The Play Store package could not be finalized." });
+    return;
+  }
+  if (!completedNow) {
+    res.json({ success: true });
+    return;
+  }
+  await db
+    .delete(uploadTicketsTable)
+    .where(eq(uploadTicketsTable.tokenHash, build.vaultTicket.tokenHash));
+  if (permanentVaultObjectKey !== build.vaultTicket.objectKey) {
+    await deleteStoredObject(build.vaultTicket.objectKey).catch((error) =>
+      logger.warn({ err: error, appRequestId: build.app.id }, "Could not remove temporary signing-key upload"),
+    );
+  }
   const obsoleteObjects = new Set([
     build.app.playStorePreviousPackageObjectKey,
     build.app.playStoreSigningSourceObjectKey,
   ]);
   obsoleteObjects.delete(build.ticket.objectKey);
+  obsoleteObjects.delete(permanentVaultObjectKey);
   for (const objectKey of obsoleteObjects) {
     if (!objectKey) continue;
     await deleteStoredObject(objectKey).catch((error) =>
@@ -912,6 +1131,12 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
   } catch (error) {
     logger.warn({ err: error, pin }, "Could not remove a failed Play Store package upload");
   }
+  await deleteStoredObject(build.vaultTicket.objectKey).catch((error) =>
+    logger.warn(
+      { err: error, appRequestId: build.app.id },
+      "Could not remove a failed signing-key recovery upload",
+    ),
+  );
   await db
     .update(appRequestsTable)
     .set({
@@ -928,6 +1153,10 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
       playStorePackageError:
         "The package could not be prepared. Check the private GitHub Actions run for details.",
       playStoreBuildTokenHash: null,
+      playStoreSigningVaultUploadObjectKey: null,
+      playStoreSigningVaultUploadTokenHash: null,
+      playStoreBuildVersionName: null,
+      playStoreBuildVersionCode: null,
     })
     .where(
       and(
@@ -938,6 +1167,9 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
   await db
     .delete(uploadTicketsTable)
     .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
+  await db
+    .delete(uploadTicketsTable)
+    .where(eq(uploadTicketsTable.tokenHash, build.vaultTicket.tokenHash));
   res.json({ success: true });
 });
 

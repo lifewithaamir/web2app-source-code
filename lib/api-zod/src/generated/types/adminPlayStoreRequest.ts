@@ -11,7 +11,11 @@ import type { BuildStatus } from './buildStatus';
 import type { LanguageCode } from './languageCode';
 
 export interface AdminPlayStoreRequest {
-  /** @pattern ^[0-9]{6}$ */
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]{6,12}$
+     */
   pin: string;
   appName: string;
   websiteUrl: string;
@@ -30,7 +34,12 @@ export interface AdminPlayStoreRequest {
   packageError?: string | null;
   /** @nullable */
   packageGeneratedAt?: Date | null;
-  signingSourceAvailable?: boolean;
+  signingSourceAvailable: boolean;
+  keyVaultAvailable: boolean;
+  /** @nullable */
+  versionName: string | null;
+  /** @nullable */
+  versionCode: number | null;
   /** @nullable */
   packageExpiresAt: Date | null;
   /** @nullable */

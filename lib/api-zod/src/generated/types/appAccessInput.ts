@@ -7,7 +7,11 @@
  */
 
 export interface AppAccessInput {
-  /** @pattern ^[0-9]{6}$ */
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]{6,12}$
+     */
   pin: string;
   captchaId: string;
   /** @pattern ^[0-9]{4}$ */

@@ -1376,11 +1376,13 @@ describe('customer PIN return flow', () => {
       target: { value: 'com.example.customerapp' },
     });
     await screen.findByTestId('state-package-name-available');
+    expect((screen.getByTestId('input-playstore-version-name') as HTMLInputElement).value).toBe('1.0.0');
+    expect((screen.getByTestId('button-confirm-generate-playstore') as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
     await waitFor(() => {
       expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
         pin: '609434',
-        data: { applicationId: 'com.example.customerapp' },
+        data: { applicationId: 'com.example.customerapp', versionName: '1.0.0' },
       });
     });
   });
@@ -1475,6 +1477,8 @@ describe('customer PIN return flow', () => {
       target: { value: 'key-secret' },
     });
     await screen.findByTestId('state-package-name-available');
+    expect((screen.getByTestId('input-playstore-version-name') as HTMLInputElement).value).toBe('1.0.0');
+    expect((screen.getByTestId('button-confirm-generate-playstore') as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
 
     await waitFor(() => {
@@ -1488,7 +1492,7 @@ describe('customer PIN return flow', () => {
       });
       expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
         pin: '609434',
-        data: { applicationId: 'com.example.customerapp' },
+        data: { applicationId: 'com.example.customerapp', versionName: '1.0.0' },
       });
     });
   });
@@ -1543,6 +1547,9 @@ describe('customer PIN return flow', () => {
         packageGeneratedAt: '2026-10-30T09:00:00.000Z',
         packageExpiresAt: '2026-11-02T09:00:00.000Z',
         packageRemovedEarlyAt: null,
+        versionName: '1.0.0',
+        versionCode: 1,
+        keyVaultAvailable: true,
       }],
       page: 1,
       pageSize: 10,
@@ -1556,7 +1563,10 @@ describe('customer PIN return flow', () => {
     expect(screen.getByText('21 selected requests')).toBeTruthy();
     expect(screen.getByText('Page 1 of 3')).toBeTruthy();
     expect(screen.getByTestId('button-download-playstore-609434')).toBeTruthy();
-    expect(screen.queryByTestId('button-regenerate-playstore-609434')).toBeNull();
+    fireEvent.click(await screen.findByTestId('button-regenerate-playstore-609434'));
+    expect((screen.getByTestId('input-playstore-application-id') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId('input-playstore-version-name') as HTMLInputElement).value).toBe('1.0.1');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => {
@@ -1566,9 +1576,9 @@ describe('customer PIN return flow', () => {
   });
 
   it.each([
-    { status: 'expired', label: 'ZIP expired' },
-    { status: 'removed_early', label: 'ZIP removed' },
-  ] as const)('does not offer regeneration for a $status package', async ({ status, label }) => {
+    { status: 'expired' },
+    { status: 'removed_early' },
+  ] as const)('allows a retained $status package to be regenerated', async ({ status }) => {
     mocks.adminAuthenticated = true;
     mocks.adminPlayStoreResult = {
       items: [{
@@ -1590,6 +1600,9 @@ describe('customer PIN return flow', () => {
         packageExpiresAt: null,
         packageRemovedEarlyAt: null,
         signingSourceAvailable: false,
+        keyVaultAvailable: true,
+        versionName: '1.0.0',
+        versionCode: 1,
       }],
       page: 1,
       pageSize: 10,
@@ -1598,14 +1611,41 @@ describe('customer PIN return flow', () => {
     goTo('/admin/playstore');
     render(<App />);
 
-    expect(await screen.findByTestId('button-package-not-regenerable-981736')).toBeTruthy();
-    const unavailableButton = screen.getByTestId('button-package-not-regenerable-981736') as HTMLButtonElement;
-    expect(unavailableButton.disabled).toBe(true);
-    expect(unavailableButton.textContent).toContain(label);
-    expect(screen.queryByTestId('button-regenerate-playstore-981736')).toBeNull();
-    fireEvent.click(unavailableButton);
+    expect(await screen.findByTestId('button-regenerate-playstore-981736')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('button-regenerate-playstore-981736'));
+    expect((screen.getByTestId('input-playstore-application-id') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId('input-playstore-version-name') as HTMLInputElement).value).toBe('1.0.1');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('input-playstore-application-id')).toBeNull();
+  });
+
+  it('lets an administrator request a signing-key recovery by PIN', async () => {
+    mocks.adminAuthenticated = true;
+    const fetchRecovery = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ message: 'No signing-key backup exists for this request.' }),
+    });
+    vi.stubGlobal('fetch', fetchRecovery);
+    goTo('/admin/playstore');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('tab-signing-key-recovery'));
+    const pinField = screen.getByTestId('input-signing-recovery-pin');
+    fireEvent.change(pinField, { target: { value: '2AB34CD56EF7' } });
+    fireEvent.click(screen.getByTestId('button-recover-signing-key'));
+
+    const recoveryError = await screen.findByTestId('state-signing-key-recovery-error');
+    expect(recoveryError.textContent).toContain('No signing-key backup exists');
+    expect(fetchRecovery).toHaveBeenCalledWith(
+      expect.stringContaining('/api/admin/playstore-signing-vault/download'),
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: '2AB34CD56EF7' }),
+        credentials: 'include',
+        cache: 'no-store',
+      }),
+    );
   });
 
   it('searches app requests by PIN and resets pagination before querying', async () => {

@@ -18,7 +18,7 @@ export const appRequestsTable = pgTable(
   "web2app_app_requests",
   {
     id: serial("id").primaryKey(),
-    pin: varchar("pin", { length: 6 }).notNull(),
+    pin: varchar("pin", { length: 12 }).notNull(),
     appName: varchar("app_name", { length: 60 }).notNull(),
     websiteUrl: text("website_url").notNull(),
     themeColor: varchar("theme_color", { length: 7 }).notNull(),
@@ -54,6 +54,22 @@ export const appRequestsTable = pgTable(
       length: 255,
     }),
     playStoreSigningSourceObjectKey: text("play_store_signing_source_object_key"),
+    playStoreSigningSourceEncrypted: boolean("play_store_signing_source_encrypted")
+      .notNull()
+      .default(false),
+    playStoreSigningVaultUploadObjectKey: text(
+      "play_store_signing_vault_upload_object_key",
+    ),
+    playStoreSigningVaultUploadTokenHash: varchar(
+      "play_store_signing_vault_upload_token_hash",
+      { length: 64 },
+    ),
+    playStoreVersionName: varchar("play_store_version_name", { length: 32 }),
+    playStoreVersionCode: integer("play_store_version_code"),
+    playStoreBuildVersionName: varchar("play_store_build_version_name", {
+      length: 32,
+    }),
+    playStoreBuildVersionCode: integer("play_store_build_version_code"),
     playStorePackageError: text("play_store_package_error"),
     playStorePackageGeneratedAt: timestamp("play_store_package_generated_at", {
       withTimezone: true,
@@ -79,6 +95,50 @@ export const appRequestsTable = pgTable(
       table.playStorePackageGeneratedAt,
     ),
   ],
+);
+
+// PIN hashes are permanent, so an expired or manually deleted request PIN is
+// never issued to a different customer. New PINs have enough random entropy
+// that an unkeyed SHA-256 digest is not practical to reverse.
+export const requestPinRegistryTable = pgTable(
+  "web2app_request_pin_registry",
+  {
+    pinHash: varchar("pin_hash", { length: 64 }).primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("web2app_request_pin_registry_created_idx").on(table.createdAt)],
+);
+
+// This vault intentionally has no foreign key to appRequestsTable: signing
+// keys remain recoverable after request/profile cleanup or manual deletion.
+export const playStoreSigningVaultTable = pgTable(
+  "web2app_play_store_signing_vault",
+  {
+    pinHash: varchar("pin_hash", { length: 64 }).primaryKey(),
+    appRequestId: integer("app_request_id").notNull(),
+    objectKey: text("object_key").notNull(),
+    appName: varchar("app_name", { length: 60 }).notNull(),
+    applicationId: varchar("application_id", { length: 255 }).notNull(),
+    versionName: varchar("version_name", { length: 32 }).notNull(),
+    certificateSha256: varchar("certificate_sha256", { length: 64 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("web2app_play_store_signing_vault_object_uidx").on(table.objectKey),
+    index("web2app_play_store_signing_vault_request_idx").on(table.appRequestId),
+  ],
+);
+
+// Version codes stay reserved per Play package even when an app request is
+// deleted and its package-name reservation is later released.
+export const playStorePackageVersionsTable = pgTable(
+  "web2app_play_store_package_versions",
+  {
+    applicationId: varchar("application_id", { length: 255 }).primaryKey(),
+    latestVersionCode: integer("latest_version_code").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
 );
 
 export const appSessionsTable = pgTable(

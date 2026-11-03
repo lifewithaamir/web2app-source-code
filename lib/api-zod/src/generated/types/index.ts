@@ -60,6 +60,7 @@ export * from './contact';
 export * from './contactCategory';
 export * from './contactClickInput';
 export * from './contactInput';
+export * from './downloadAdminPlayStoreSigningVaultBody';
 export * from './downloadAvailability';
 export * from './failBuildBody';
 export * from './failBuildParams';

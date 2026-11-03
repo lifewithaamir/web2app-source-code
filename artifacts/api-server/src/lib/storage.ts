@@ -19,7 +19,8 @@ export type UploadPurpose =
   | "payment_qr"
   | "apk_build"
   | "play_store_package"
-  | "play_store_source";
+  | "play_store_source"
+  | "play_store_vault";
 export type UploadMime =
   | "image/png"
   | "image/jpeg"
@@ -143,7 +144,11 @@ export async function createUploadUrl(args: {
   token: string;
   purpose?: UploadPurpose;
 }): Promise<string> {
-  if (args.purpose === "play_store_source" || args.contentType.startsWith("image/")) {
+  if (
+    args.purpose === "play_store_source" ||
+    args.purpose === "play_store_vault" ||
+    args.contentType.startsWith("image/")
+  ) {
     return `/api/uploads/proxy?token=${encodeURIComponent(args.token)}`;
   }
   if (storageDriver() === "local") {
@@ -498,6 +503,58 @@ export async function readStoredObject(objectKey: string): Promise<{
     contentType: result.ContentType ?? "application/octet-stream",
     contentLength: result.ContentLength,
   };
+}
+
+export async function readStoredObjectBuffer(
+  objectKey: string,
+  maxBytes: number,
+): Promise<Buffer> {
+  const object = await readStoredObject(objectKey);
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of object.body) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += bytes.length;
+    if (total > maxBytes) {
+      object.body.destroy();
+      throw new Error("Stored object exceeds its allowed size.");
+    }
+    chunks.push(bytes);
+  }
+  if (!total) throw new Error("Stored object is empty.");
+  return Buffer.concat(chunks, total);
+}
+
+export async function replaceStoredObject(
+  objectKey: string,
+  contentType: string,
+  bytes: Buffer,
+): Promise<void> {
+  if (!isValidObjectKey(objectKey) || !bytes.length) {
+    throw new Error("Invalid stored object replacement.");
+  }
+  if (storageDriver() === "local") {
+    await mkdir(localStorageRoot(), { recursive: true });
+    const target = localPath(objectKey);
+    const temp = `${target}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temp, bytes, { flag: "wx" });
+      await rename(temp, target);
+    } catch (error) {
+      await unlink(temp).catch(() => undefined);
+      throw error;
+    }
+    return;
+  }
+  const { bucket, client } = getS3Settings();
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      Body: bytes,
+      ContentType: contentType,
+    }),
+  );
 }
 
 export async function deleteStoredObject(objectKey: string): Promise<void> {

@@ -181,7 +181,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
         - in: query
           name: token
           required: true
@@ -214,7 +216,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
         - in: query
           name: token
           required: true
@@ -702,12 +706,12 @@ paths:
             type: boolean
         - in: query
           name: pin
-          description: Find the exact six-digit app request PIN across all pages.
+          description: Find the exact app request PIN across all pages.
           schema:
             type: string
             minLength: 6
-            maxLength: 6
-            pattern: "^[0-9]{6}$"
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
         - in: query
           name: page
           schema:
@@ -791,7 +795,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       requestBody:
         required: true
         content:
@@ -820,7 +826,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       requestBody:
         required: true
         content:
@@ -851,7 +859,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       requestBody:
         required: true
         content:
@@ -882,7 +892,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       requestBody:
         required: true
         content:
@@ -902,6 +914,42 @@ paths:
           description: The profile is no longer retained
         "409":
           description: The package is already being generated
+  /admin/playstore-signing-vault/download:
+    post:
+      operationId: downloadAdminPlayStoreSigningVault
+      tags: [admin]
+      summary: Recover a permanently stored Play Store signing-key bundle
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin:
+                  type: string
+                  minLength: 6
+                  maxLength: 12
+                  pattern: "^[A-Za-z0-9]{6,12}$"
+      responses:
+        "200":
+          description: Decrypted signing-key recovery ZIP for the administrator
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No saved signing-key bundle exists for this PIN
+        "503":
+          description: Signing-key vault encryption is not configured
   /admin/playstore-requests/{pin}/download:
     get:
       operationId: downloadAdminPlayStorePackage
@@ -915,7 +963,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       responses:
         "200":
           description: Administrator-only Play Store package
@@ -941,7 +991,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       responses:
         "200":
           description: Private retained app logo
@@ -971,7 +1023,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
         - in: query
           name: token
           required: true
@@ -1006,7 +1060,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
         - in: query
           name: token
           required: true
@@ -1034,7 +1090,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
         - in: query
           name: token
           required: true
@@ -1099,7 +1157,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       requestBody:
         required: true
         content:
@@ -1127,7 +1187,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^[0-9]{6}$"
+            minLength: 6
+            maxLength: 12
+            pattern: "^[A-Za-z0-9]{6,12}$"
       responses:
         "200":
           description: App request and related data removed
@@ -1641,7 +1703,9 @@ components:
       properties:
         pin:
           type: string
-          pattern: "^[0-9]{6}$"
+          minLength: 6
+          maxLength: 12
+          pattern: "^[A-Za-z0-9]{6,12}$"
         status:
           $ref: "#/components/schemas/BuildStatus"
         expiresAt:
@@ -1661,7 +1725,9 @@ components:
       properties:
         pin:
           type: string
-          pattern: "^[0-9]{6}$"
+          minLength: 6
+          maxLength: 12
+          pattern: "^[A-Za-z0-9]{6,12}$"
         captchaId:
           type: string
         captchaAnswer:
@@ -1864,6 +1930,12 @@ components:
           format: date-time
         signingSourceAvailable:
           type: boolean
+        keyVaultAvailable:
+          type: boolean
+        versionName:
+          type: ["string", "null"]
+        versionCode:
+          type: ["number", "null"]
         queueNumber:
           type: ["number", "null"]
           minimum: 1
@@ -1894,7 +1966,9 @@ components:
       properties:
         pin:
           type: string
-          pattern: "^[0-9]{6}$"
+          minLength: 6
+          maxLength: 12
+          pattern: "^[A-Za-z0-9]{6,12}$"
         appName:
           type: string
         websiteUrl:
@@ -1931,13 +2005,19 @@ components:
           format: date-time
         signingSourceAvailable:
           type: boolean
+        keyVaultAvailable:
+          type: boolean
+        versionName:
+          type: ["string", "null"]
+        versionCode:
+          type: ["number", "null"]
         packageExpiresAt:
           type: ["string", "null"]
           format: date-time
         packageRemovedEarlyAt:
           type: ["string", "null"]
           format: date-time
-      required: [pin, appName, websiteUrl, themeColor, logoRatio, selectedLanguages, defaultLanguage, status, customerExpiresAt, profileExpiresAt, packageStatus, applicationId, packageExpiresAt]
+      required: [pin, appName, websiteUrl, themeColor, logoRatio, selectedLanguages, defaultLanguage, status, customerExpiresAt, profileExpiresAt, packageStatus, applicationId, packageExpiresAt, signingSourceAvailable, keyVaultAvailable, versionName, versionCode]
     AdminPlayStoreRequestPage:
       type: object
       properties:
@@ -1960,7 +2040,12 @@ components:
           minLength: 3
           maxLength: 255
           pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$"
-      required: [applicationId]
+        versionName:
+          type: string
+          minLength: 5
+          maxLength: 20
+          pattern: "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$"
+      required: [applicationId, versionName]
     AdminPlayStorePackageNameCheckInput:
       type: object
       properties:

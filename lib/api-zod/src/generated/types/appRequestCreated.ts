@@ -8,7 +8,11 @@
 import type { BuildStatus } from './buildStatus';
 
 export interface AppRequestCreated {
-  /** @pattern ^[0-9]{6}$ */
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^[A-Za-z0-9]{6,12}$
+     */
   pin: string;
   status: BuildStatus;
   expiresAt: Date;

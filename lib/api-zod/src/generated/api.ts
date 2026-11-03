@@ -161,11 +161,15 @@ export const GetPublicFileResponse = zod.unknown()
 /**
  * @summary Verify an uploaded APK and mark the build ready
  */
-export const completeBuildUploadPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const completeBuildUploadPathPinMin = 6;
+export const completeBuildUploadPathPinMax = 12;
+
+
+export const completeBuildUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const CompleteBuildUploadParams = zod.object({
-  "pin": zod.coerce.string().regex(completeBuildUploadPathPinRegExp)
+  "pin": zod.coerce.string().min(completeBuildUploadPathPinMin).max(completeBuildUploadPathPinMax).regex(completeBuildUploadPathPinRegExp)
 })
 
 export const CompleteBuildUploadQueryParams = zod.object({
@@ -189,11 +193,15 @@ export const CompleteBuildUploadResponse = zod.object({
 /**
  * @summary Mark a failed build using its one-time callback token
  */
-export const failBuildPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const failBuildPathPinMin = 6;
+export const failBuildPathPinMax = 12;
+
+
+export const failBuildPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const FailBuildParams = zod.object({
-  "pin": zod.coerce.string().regex(failBuildPathPinRegExp)
+  "pin": zod.coerce.string().min(failBuildPathPinMin).max(failBuildPathPinMax).regex(failBuildPathPinRegExp)
 })
 
 export const FailBuildQueryParams = zod.object({
@@ -240,7 +248,11 @@ export const CreateAppRequestBody = zod.object({
   "deviceFingerprint": zod.string().regex(createAppRequestBodyDeviceFingerprintRegExp).optional()
 })
 
-export const createAppRequestResponsePinRegExp = new RegExp('^[0-9]{6}$');
+export const createAppRequestResponsePinMin = 6;
+export const createAppRequestResponsePinMax = 12;
+
+
+export const createAppRequestResponsePinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 export const createAppRequestResponseQueueNumberMultipleOf = 1;
 
 export const createAppRequestResponseEstimatedWaitMinutesMultipleOf = 1;
@@ -248,7 +260,7 @@ export const createAppRequestResponseEstimatedWaitMinutesMultipleOf = 1;
 
 
 export const CreateAppRequestResponse = zod.object({
-  "pin": zod.string().regex(createAppRequestResponsePinRegExp),
+  "pin": zod.string().min(createAppRequestResponsePinMin).max(createAppRequestResponsePinMax).regex(createAppRequestResponsePinRegExp),
   "status": zod.enum(['queued', 'building', 'ready', 'failed']),
   "expiresAt": zod.coerce.date(),
   "queueNumber": zod.number().min(1).multipleOf(createAppRequestResponseQueueNumberMultipleOf).nullable(),
@@ -282,12 +294,16 @@ export const CheckAppRequestEligibilityResponse = zod.object({
 /**
  * @summary Verify an app PIN and captcha to open its status page
  */
-export const accessAppStatusBodyPinRegExp = new RegExp('^[0-9]{6}$');
+export const accessAppStatusBodyPinMin = 6;
+export const accessAppStatusBodyPinMax = 12;
+
+
+export const accessAppStatusBodyPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 export const accessAppStatusBodyCaptchaAnswerRegExp = new RegExp('^[0-9]{4}$');
 
 
 export const AccessAppStatusBody = zod.object({
-  "pin": zod.string().regex(accessAppStatusBodyPinRegExp),
+  "pin": zod.string().min(accessAppStatusBodyPinMin).max(accessAppStatusBodyPinMax).regex(accessAppStatusBodyPinRegExp),
   "captchaId": zod.string(),
   "captchaAnswer": zod.string().regex(accessAppStatusBodyCaptchaAnswerRegExp)
 })
@@ -730,10 +746,10 @@ export const DeleteAdminAdUnitResponse = zod.object({
  * @summary List app build requests
  */
 export const listAdminAppsQueryPinMin = 6;
-export const listAdminAppsQueryPinMax = 6;
+export const listAdminAppsQueryPinMax = 12;
 
 
-export const listAdminAppsQueryPinRegExp = new RegExp('^[0-9]{6}$');
+export const listAdminAppsQueryPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 export const listAdminAppsQueryPageDefault = 1;
 
 export const listAdminAppsQueryPageSizeDefault = 20;
@@ -744,7 +760,7 @@ export const listAdminAppsQueryPageSizeMax = 100;
 export const ListAdminAppsQueryParams = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']).optional(),
   "queueOnly": zod.coerce.boolean().optional().describe('Return active builds in first-in, first-out order.'),
-  "pin": zod.coerce.string().min(listAdminAppsQueryPinMin).max(listAdminAppsQueryPinMax).regex(listAdminAppsQueryPinRegExp).optional().describe('Find the exact six-digit app request PIN across all pages.'),
+  "pin": zod.coerce.string().min(listAdminAppsQueryPinMin).max(listAdminAppsQueryPinMax).regex(listAdminAppsQueryPinRegExp).optional().describe('Find the exact app request PIN across all pages.'),
   "page": zod.coerce.number().min(1).default(listAdminAppsQueryPageDefault),
   "pageSize": zod.coerce.number().min(1).max(listAdminAppsQueryPageSizeMax).default(listAdminAppsQueryPageSizeDefault)
 })
@@ -766,6 +782,9 @@ export const ListAdminAppsResponse = zod.object({
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "playStorePackageGeneratedAt": zod.coerce.date().nullish(),
   "signingSourceAvailable": zod.boolean().optional(),
+  "keyVaultAvailable": zod.boolean().optional(),
+  "versionName": zod.string().nullish(),
+  "versionCode": zod.number().nullish(),
   "queueNumber": zod.number().min(1).multipleOf(listAdminAppsResponseItemsItemQueueNumberMultipleOf).nullish()
 })),
   "page": zod.number(),
@@ -789,12 +808,16 @@ export const ListAdminPlayStoreRequestsQueryParams = zod.object({
   "pageSize": zod.coerce.number().min(1).max(listAdminPlayStoreRequestsQueryPageSizeMax).default(listAdminPlayStoreRequestsQueryPageSizeDefault)
 })
 
-export const listAdminPlayStoreRequestsResponseItemsItemPinRegExp = new RegExp('^[0-9]{6}$');
+export const listAdminPlayStoreRequestsResponseItemsItemPinMin = 6;
+export const listAdminPlayStoreRequestsResponseItemsItemPinMax = 12;
+
+
+export const listAdminPlayStoreRequestsResponseItemsItemPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const ListAdminPlayStoreRequestsResponse = zod.object({
   "items": zod.array(zod.object({
-  "pin": zod.string().regex(listAdminPlayStoreRequestsResponseItemsItemPinRegExp),
+  "pin": zod.string().min(listAdminPlayStoreRequestsResponseItemsItemPinMin).max(listAdminPlayStoreRequestsResponseItemsItemPinMax).regex(listAdminPlayStoreRequestsResponseItemsItemPinRegExp),
   "appName": zod.string(),
   "websiteUrl": zod.string(),
   "themeColor": zod.string(),
@@ -809,7 +832,10 @@ export const ListAdminPlayStoreRequestsResponse = zod.object({
   "applicationId": zod.string(),
   "packageError": zod.string().nullish(),
   "packageGeneratedAt": zod.coerce.date().nullish(),
-  "signingSourceAvailable": zod.boolean().optional(),
+  "signingSourceAvailable": zod.boolean(),
+  "keyVaultAvailable": zod.boolean(),
+  "versionName": zod.string().nullable(),
+  "versionCode": zod.number().nullable(),
   "packageExpiresAt": zod.coerce.date().nullable(),
   "packageRemovedEarlyAt": zod.coerce.date().nullish()
 })),
@@ -842,11 +868,15 @@ export const ReleaseAdminPlayStorePackageNameResponse = zod.object({
 /**
  * @summary Check and suggest an available Play Store package name
  */
-export const checkAdminPlayStorePackageNamePathPinRegExp = new RegExp('^[0-9]{6}$');
+export const checkAdminPlayStorePackageNamePathPinMin = 6;
+export const checkAdminPlayStorePackageNamePathPinMax = 12;
+
+
+export const checkAdminPlayStorePackageNamePathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const CheckAdminPlayStorePackageNameParams = zod.object({
-  "pin": zod.coerce.string().regex(checkAdminPlayStorePackageNamePathPinRegExp)
+  "pin": zod.coerce.string().min(checkAdminPlayStorePackageNamePathPinMin).max(checkAdminPlayStorePackageNamePathPinMax).regex(checkAdminPlayStorePackageNamePathPinRegExp)
 })
 
 export const checkAdminPlayStorePackageNameBodyApplicationIdMin = 3;
@@ -870,11 +900,15 @@ export const CheckAdminPlayStorePackageNameResponse = zod.object({
 /**
  * @summary Start creating a signed Play Store package
  */
-export const generateAdminPlayStorePackagePathPinRegExp = new RegExp('^[0-9]{6}$');
+export const generateAdminPlayStorePackagePathPinMin = 6;
+export const generateAdminPlayStorePackagePathPinMax = 12;
+
+
+export const generateAdminPlayStorePackagePathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const GenerateAdminPlayStorePackageParams = zod.object({
-  "pin": zod.coerce.string().regex(generateAdminPlayStorePackagePathPinRegExp)
+  "pin": zod.coerce.string().min(generateAdminPlayStorePackagePathPinMin).max(generateAdminPlayStorePackagePathPinMax).regex(generateAdminPlayStorePackagePathPinRegExp)
 })
 
 export const generateAdminPlayStorePackageBodyApplicationIdMin = 3;
@@ -882,17 +916,27 @@ export const generateAdminPlayStorePackageBodyApplicationIdMax = 255;
 
 
 export const generateAdminPlayStorePackageBodyApplicationIdRegExp = new RegExp('^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$');
+export const generateAdminPlayStorePackageBodyVersionNameMin = 5;
+export const generateAdminPlayStorePackageBodyVersionNameMax = 20;
+
+
+export const generateAdminPlayStorePackageBodyVersionNameRegExp = new RegExp('^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$');
 
 
 export const GenerateAdminPlayStorePackageBody = zod.object({
-  "applicationId": zod.string().min(generateAdminPlayStorePackageBodyApplicationIdMin).max(generateAdminPlayStorePackageBodyApplicationIdMax).regex(generateAdminPlayStorePackageBodyApplicationIdRegExp)
+  "applicationId": zod.string().min(generateAdminPlayStorePackageBodyApplicationIdMin).max(generateAdminPlayStorePackageBodyApplicationIdMax).regex(generateAdminPlayStorePackageBodyApplicationIdRegExp),
+  "versionName": zod.string().min(generateAdminPlayStorePackageBodyVersionNameMin).max(generateAdminPlayStorePackageBodyVersionNameMax).regex(generateAdminPlayStorePackageBodyVersionNameRegExp)
 })
 
-export const generateAdminPlayStorePackageResponsePinRegExp = new RegExp('^[0-9]{6}$');
+export const generateAdminPlayStorePackageResponsePinMin = 6;
+export const generateAdminPlayStorePackageResponsePinMax = 12;
+
+
+export const generateAdminPlayStorePackageResponsePinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const GenerateAdminPlayStorePackageResponse = zod.object({
-  "pin": zod.string().regex(generateAdminPlayStorePackageResponsePinRegExp),
+  "pin": zod.string().min(generateAdminPlayStorePackageResponsePinMin).max(generateAdminPlayStorePackageResponsePinMax).regex(generateAdminPlayStorePackageResponsePinRegExp),
   "appName": zod.string(),
   "websiteUrl": zod.string(),
   "themeColor": zod.string(),
@@ -907,7 +951,10 @@ export const GenerateAdminPlayStorePackageResponse = zod.object({
   "applicationId": zod.string(),
   "packageError": zod.string().nullish(),
   "packageGeneratedAt": zod.coerce.date().nullish(),
-  "signingSourceAvailable": zod.boolean().optional(),
+  "signingSourceAvailable": zod.boolean(),
+  "keyVaultAvailable": zod.boolean(),
+  "versionName": zod.string().nullable(),
+  "versionCode": zod.number().nullable(),
   "packageExpiresAt": zod.coerce.date().nullable(),
   "packageRemovedEarlyAt": zod.coerce.date().nullish()
 })
@@ -916,11 +963,15 @@ export const GenerateAdminPlayStorePackageResponse = zod.object({
 /**
  * @summary Request a private upload URL for a previous Play Store ZIP
  */
-export const requestAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const requestAdminPlayStoreSigningSourceUploadPathPinMin = 6;
+export const requestAdminPlayStoreSigningSourceUploadPathPinMax = 12;
+
+
+export const requestAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const RequestAdminPlayStoreSigningSourceUploadParams = zod.object({
-  "pin": zod.coerce.string().regex(requestAdminPlayStoreSigningSourceUploadPathPinRegExp)
+  "pin": zod.coerce.string().min(requestAdminPlayStoreSigningSourceUploadPathPinMin).max(requestAdminPlayStoreSigningSourceUploadPathPinMax).regex(requestAdminPlayStoreSigningSourceUploadPathPinRegExp)
 })
 
 export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMin = 4;
@@ -942,11 +993,15 @@ export const RequestAdminPlayStoreSigningSourceUploadResponse = zod.object({
 /**
  * @summary Validate and save an uploaded previous Play Store ZIP
  */
-export const completeAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const completeAdminPlayStoreSigningSourceUploadPathPinMin = 6;
+export const completeAdminPlayStoreSigningSourceUploadPathPinMax = 12;
+
+
+export const completeAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const CompleteAdminPlayStoreSigningSourceUploadParams = zod.object({
-  "pin": zod.coerce.string().regex(completeAdminPlayStoreSigningSourceUploadPathPinRegExp)
+  "pin": zod.coerce.string().min(completeAdminPlayStoreSigningSourceUploadPathPinMin).max(completeAdminPlayStoreSigningSourceUploadPathPinMax).regex(completeAdminPlayStoreSigningSourceUploadPathPinRegExp)
 })
 
 export const completeAdminPlayStoreSigningSourceUploadBodyObjectKeyMin = 36;
@@ -964,13 +1019,34 @@ export const CompleteAdminPlayStoreSigningSourceUploadResponse = zod.object({
 
 
 /**
+ * @summary Recover a permanently stored Play Store signing-key bundle
+ */
+export const downloadAdminPlayStoreSigningVaultBodyPinMin = 6;
+export const downloadAdminPlayStoreSigningVaultBodyPinMax = 12;
+
+
+export const downloadAdminPlayStoreSigningVaultBodyPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+
+
+export const DownloadAdminPlayStoreSigningVaultBody = zod.object({
+  "pin": zod.string().min(downloadAdminPlayStoreSigningVaultBodyPinMin).max(downloadAdminPlayStoreSigningVaultBodyPinMax).regex(downloadAdminPlayStoreSigningVaultBodyPinRegExp)
+})
+
+export const DownloadAdminPlayStoreSigningVaultResponse = zod.unknown()
+
+
+/**
  * @summary Download the prepared Play Store package ZIP
  */
-export const downloadAdminPlayStorePackagePathPinRegExp = new RegExp('^[0-9]{6}$');
+export const downloadAdminPlayStorePackagePathPinMin = 6;
+export const downloadAdminPlayStorePackagePathPinMax = 12;
+
+
+export const downloadAdminPlayStorePackagePathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const DownloadAdminPlayStorePackageParams = zod.object({
-  "pin": zod.coerce.string().regex(downloadAdminPlayStorePackagePathPinRegExp)
+  "pin": zod.coerce.string().min(downloadAdminPlayStorePackagePathPinMin).max(downloadAdminPlayStorePackagePathPinMax).regex(downloadAdminPlayStorePackagePathPinRegExp)
 })
 
 export const DownloadAdminPlayStorePackageResponse = zod.unknown()
@@ -979,11 +1055,15 @@ export const DownloadAdminPlayStorePackageResponse = zod.unknown()
 /**
  * @summary View the retained app logo as an administrator
  */
-export const getAdminPlayStoreRequestLogoPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const getAdminPlayStoreRequestLogoPathPinMin = 6;
+export const getAdminPlayStoreRequestLogoPathPinMax = 12;
+
+
+export const getAdminPlayStoreRequestLogoPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const GetAdminPlayStoreRequestLogoParams = zod.object({
-  "pin": zod.coerce.string().regex(getAdminPlayStoreRequestLogoPathPinRegExp)
+  "pin": zod.coerce.string().min(getAdminPlayStoreRequestLogoPathPinMin).max(getAdminPlayStoreRequestLogoPathPinMax).regex(getAdminPlayStoreRequestLogoPathPinRegExp)
 })
 
 export const GetAdminPlayStoreRequestLogoResponse = zod.unknown()
@@ -992,11 +1072,15 @@ export const GetAdminPlayStoreRequestLogoResponse = zod.unknown()
 /**
  * @summary Read a retained logo for a time-limited Play Store build
  */
-export const getInternalPlayStoreBuildLogoPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const getInternalPlayStoreBuildLogoPathPinMin = 6;
+export const getInternalPlayStoreBuildLogoPathPinMax = 12;
+
+
+export const getInternalPlayStoreBuildLogoPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const GetInternalPlayStoreBuildLogoParams = zod.object({
-  "pin": zod.coerce.string().regex(getInternalPlayStoreBuildLogoPathPinRegExp)
+  "pin": zod.coerce.string().min(getInternalPlayStoreBuildLogoPathPinMin).max(getInternalPlayStoreBuildLogoPathPinMax).regex(getInternalPlayStoreBuildLogoPathPinRegExp)
 })
 
 export const GetInternalPlayStoreBuildLogoQueryParams = zod.object({
@@ -1009,11 +1093,15 @@ export const GetInternalPlayStoreBuildLogoResponse = zod.unknown()
 /**
  * @summary Verify and save an uploaded Play Store package ZIP
  */
-export const completePlayStorePackageUploadPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const completePlayStorePackageUploadPathPinMin = 6;
+export const completePlayStorePackageUploadPathPinMax = 12;
+
+
+export const completePlayStorePackageUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const CompletePlayStorePackageUploadParams = zod.object({
-  "pin": zod.coerce.string().regex(completePlayStorePackageUploadPathPinRegExp)
+  "pin": zod.coerce.string().min(completePlayStorePackageUploadPathPinMin).max(completePlayStorePackageUploadPathPinMax).regex(completePlayStorePackageUploadPathPinRegExp)
 })
 
 export const CompletePlayStorePackageUploadQueryParams = zod.object({
@@ -1028,11 +1116,15 @@ export const CompletePlayStorePackageUploadResponse = zod.object({
 /**
  * @summary Record a failed Play Store package workflow
  */
-export const failPlayStorePackageBuildPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const failPlayStorePackageBuildPathPinMin = 6;
+export const failPlayStorePackageBuildPathPinMax = 12;
+
+
+export const failPlayStorePackageBuildPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const FailPlayStorePackageBuildParams = zod.object({
-  "pin": zod.coerce.string().regex(failPlayStorePackageBuildPathPinRegExp)
+  "pin": zod.coerce.string().min(failPlayStorePackageBuildPathPinMin).max(failPlayStorePackageBuildPathPinMax).regex(failPlayStorePackageBuildPathPinRegExp)
 })
 
 export const FailPlayStorePackageBuildQueryParams = zod.object({
@@ -1085,11 +1177,15 @@ export const ListAdminSystemLogsResponse = zod.object({
 /**
  * @summary Lock or unlock an app download
  */
-export const updateAdminAppPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const updateAdminAppPathPinMin = 6;
+export const updateAdminAppPathPinMax = 12;
+
+
+export const updateAdminAppPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const UpdateAdminAppParams = zod.object({
-  "pin": zod.coerce.string().regex(updateAdminAppPathPinRegExp)
+  "pin": zod.coerce.string().min(updateAdminAppPathPinMin).max(updateAdminAppPathPinMax).regex(updateAdminAppPathPinRegExp)
 })
 
 export const UpdateAdminAppBody = zod.object({
@@ -1112,6 +1208,9 @@ export const UpdateAdminAppResponse = zod.object({
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "playStorePackageGeneratedAt": zod.coerce.date().nullish(),
   "signingSourceAvailable": zod.boolean().optional(),
+  "keyVaultAvailable": zod.boolean().optional(),
+  "versionName": zod.string().nullish(),
+  "versionCode": zod.number().nullish(),
   "queueNumber": zod.number().min(1).multipleOf(updateAdminAppResponseQueueNumberMultipleOf).nullish()
 })
 
@@ -1119,11 +1218,15 @@ export const UpdateAdminAppResponse = zod.object({
 /**
  * @summary Permanently delete an app request and its stored files
  */
-export const deleteAdminAppPathPinRegExp = new RegExp('^[0-9]{6}$');
+export const deleteAdminAppPathPinMin = 6;
+export const deleteAdminAppPathPinMax = 12;
+
+
+export const deleteAdminAppPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
 
 
 export const DeleteAdminAppParams = zod.object({
-  "pin": zod.coerce.string().regex(deleteAdminAppPathPinRegExp)
+  "pin": zod.coerce.string().min(deleteAdminAppPathPinMin).max(deleteAdminAppPathPinMax).regex(deleteAdminAppPathPinRegExp)
 })
 
 export const DeleteAdminAppResponse = zod.object({

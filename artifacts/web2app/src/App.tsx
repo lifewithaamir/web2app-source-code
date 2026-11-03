@@ -681,10 +681,10 @@ function Home() {
   const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 25;
   const faq=[
     ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
-    ['How do I track my app build?','Save the six-digit PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
+    ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
     ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
     ['Can you publish my app on Google Play?','Yes. We offer an optional service to help publish your app on Google Play. '+(publishing===undefined?'Contact us to discuss the current offer.':publishing>0?`The current offer is $${publishing.toFixed(2)}. Contact us to get started.`:'Contact us to discuss the current offer.')+' Google sets the account requirements and makes the final approval decision.'],
-    ['Do I need an account or email?','No. A six-digit PIN is used to return to your request. Keep it private and somewhere safe.'],
+    ['Do I need an account or email?','No. A unique PIN is used to return to your request. Keep it private and somewhere safe.'],
   ];
   return <PublicFrame ads>
     <PublicTag tagId={cfg.data?.googleTagId}/>
@@ -788,12 +788,12 @@ function Home() {
         )}
       </section>
       <AdPlacementBlock placement="content"/>
-      <section className="proof-strip shell"><div><strong>01</strong><span>No account needed</span></div><div><strong>02</strong><span>Six-digit build PIN</span></div><div><strong>03</strong><span>Your website stays yours</span></div></section>
+      <section className="proof-strip shell"><div><strong>01</strong><span>No account needed</span></div><div><strong>02</strong><span>Private build PIN</span></div><div><strong>03</strong><span>Your website stays yours</span></div></section>
       <section id="how" className="how-section shell">
         <div className="section-heading"><div><div className="eyebrow">A SMALL, CLEAR PROCESS</div><h2>Three steps.<br/><em>Then it’s yours.</em></h2></div><p>We keep the process straightforward, so you can get back to the work of running your business.</p></div>
         <div className="steps-grid">
           <article className="step-card"><span className="step-index">01 / DETAILS</span><div className="step-icon"><Globe2/></div><h3>Start with your website</h3><p>Share your URL, choose a name and color, then pick the languages your customers use.</p></article>
-          <article className="step-card step-featured"><span className="step-index">02 / BUILD</span><div className="step-icon"><Cloud/></div><h3>We prepare the app</h3><p>Keep your six-digit PIN. Use it whenever you want to revisit the build status.</p></article>
+          <article className="step-card step-featured"><span className="step-index">02 / BUILD</span><div className="step-icon"><Cloud/></div><h3>We prepare the app</h3><p>Keep your unique PIN. Use it whenever you want to revisit the build status.</p></article>
           <article className="step-card"><span className="step-index">03 / LAUNCH</span><div className="step-icon"><Smartphone/></div><h3>Install and share</h3><p>When it’s ready, unlock the download and install your Android app on a device.</p></article>
         </div>
       </section>
@@ -1036,7 +1036,7 @@ function CreatePage() {
       : null;
     return <PublicFrame><main className="form-wrap shell page-enter"><div className="success-card card-surface">
       <div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>{isQueued?'Your app is in the queue.':'Your build has a PIN.'}</h1>
-      <p>Save this six-digit PIN. You’ll need it to check your build; no account is required.</p>
+      <p>Save this unique PIN. You’ll need it to check your build; no account is required.</p>
       <div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div>
       <button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button>
       <div className="success-expiry">Customer build access until {new Date(complete.expiresAt).toLocaleDateString()}</div>
@@ -1284,13 +1284,13 @@ function StatusPage() {
    };
    return <PublicFrame ads={!status}><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
      {!status&&<AdPlacementBlock placement="content"/>}
-    {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your six-digit PIN is your access key</small></div></div>
-      <label><span className="label">Six-digit PIN</span><input className="field pin-input font-mono" inputMode="numeric" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))} maxLength={6} required placeholder="— — — — — —" data-testid="input-pin"/></label>
+   {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your unique PIN is your access key</small></div></div>
+      <label><span className="label">Build PIN</span><input className="field pin-input font-mono" inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))} maxLength={12} required placeholder="Enter your PIN" data-testid="input-pin"/></label>
       <Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setAnswer('');cap.mutate();}} disabled={cap.isPending}/>
       <label><span className="label">Enter the 4 characters shown</span><input className="field font-mono" inputMode="numeric" value={answer} onChange={e=>setAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} maxLength={4} required data-testid="input-status-captcha"/></label>
-       {access.isError&&(isUnauthorizedApiError(access.error)||/PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the six digits or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
-       <button className="btn-primary submit-wide" disabled={access.isPending||cap.isPending||pin.length!==6} data-testid="button-access-status">{access.isPending?'Checking PIN…':'View build status'} <ArrowRight size={16}/></button>
-      <p className="form-footnote"><CircleHelp size={13}/> PIN not working? Check all six digits and refresh the security check.</p>
+       {access.isError&&(isUnauthorizedApiError(access.error)||/PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the code or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
+        <button className="btn-primary submit-wide" disabled={access.isPending||cap.isPending||pin.length<6} data-testid="button-access-status">{access.isPending?'Checking PIN…':'View build status'} <ArrowRight size={16}/></button>
+       <p className="form-footnote"><CircleHelp size={13}/> PIN not working? Check the code and refresh the security check.</p>
     </form> : <section className="status-result card-surface" data-testid="status-build-result">
       <div className="result-top"><div className="status-app-heading"><img className="status-brand-logo" src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="WebToApp Cloud logo" data-testid="img-status-brand-logo"/><div><div className="eyebrow">BUILD STATUS</div><h2 data-testid="text-status-app-name">{status.appName}</h2></div></div><span className={`status-pill status-${status.status}`} data-testid="status-build">{status.status==='ready'?<Check size={13}/>:<span className="status-dot"/>}{status.status}</span></div>
       <a href={status.websiteUrl} target="_blank" rel="noreferrer" className="site-link" data-testid="link-status-website">{status.websiteUrl}<ExternalLink size={14}/></a>
@@ -1313,7 +1313,7 @@ function StatusPage() {
         </div>
        {downloadError&&<LoadError retry={()=>void startDownload()} message={downloadError}/>}
       {status.status==='ready'&&!status.isUnlocked&&<section className="payment-instructions" data-testid="section-payment-instructions">
-         <div className="payment-instructions-heading"><span className="eyebrow">UNLOCK YOUR DOWNLOAD</span><h3>Payment instructions</h3><p>After sending payment, use the WhatsApp support button above with your app name and six-digit PIN. Your download unlocks only after payment is confirmed by the admin.</p></div>
+         <div className="payment-instructions-heading"><span className="eyebrow">UNLOCK YOUR DOWNLOAD</span><h3>Payment instructions</h3><p>After sending payment, use the WhatsApp support button above with your app name and PIN. Your download unlocks only after payment is confirmed by the admin.</p></div>
         {config.isLoading?<div className="payment-loading">Loading available payment methods…</div>:config.isError?<LoadError retry={()=>config.refetch()} message="Payment instructions could not be loaded."/>:config.data?.paymentMethods.length?<div className="payment-method-grid">{config.data.paymentMethods.map((method,index)=><article className="payment-method-card" key={`${method.currencyName}-${index}`} data-testid={`public-payment-method-${index}`}><div><b>{method.currencyName}</b>{method.extraDetails&&<p>{method.extraDetails}</p>}</div>{method.qrUrl&&<img src={method.qrUrl} alt={`${method.currencyName} payment QR code`} loading="lazy"/>}</article>)}</div>:<p className="payment-empty" data-testid="empty-public-payment-methods">No payment methods are configured yet. Please contact support before sending any payment.</p>}
       </section>}
       <section className="playstore-offer-card" data-testid="section-playstore-offer">
@@ -1472,6 +1472,10 @@ type PlayStorePackageTarget = {
   websiteUrl: string;
   applicationId?: string;
   signingSourceAvailable?: boolean;
+  keyVaultAvailable?: boolean;
+  packageGeneratedAt?: string | null;
+  versionName?: string | null;
+  versionCode?: number | null;
 };
 
 type PackageNameAvailability = {
@@ -1481,6 +1485,18 @@ type PackageNameAvailability = {
 };
 
 const PLAY_STORE_PACKAGE_NAME_PATTERN = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/;
+
+function suggestNextVersionName(versionName?: string | null, hasPreviousPackage = false): string {
+  const match = versionName?.match(/^(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/);
+  if (!match) return hasPreviousPackage ? '1.0.1' : '1.0.0';
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (patch < 999999) return `${major}.${minor}.${patch + 1}`;
+  if (minor < 999999) return `${major}.${minor + 1}.0`;
+  if (major < 999999) return `${major + 1}.0.0`;
+  return '1.0.0';
+}
 
 function PlayStorePackageDialog({
   target,
@@ -1492,6 +1508,7 @@ function PlayStorePackageDialog({
   onComplete: () => void;
 }) {
   const [applicationId, setApplicationId] = useState('');
+  const [versionName, setVersionName] = useState('1.0.0');
   const [signingKeyFile, setSigningKeyFile] = useState<File | null>(null);
   const [keyAlias, setKeyAlias] = useState('');
   const [keystorePassword, setKeystorePassword] = useState('');
@@ -1513,6 +1530,10 @@ function PlayStorePackageDialog({
 
   useEffect(() => {
     setApplicationId(target?.applicationId ?? '');
+    setVersionName(suggestNextVersionName(
+      target?.versionName,
+      Boolean(target?.packageGeneratedAt),
+    ));
     setSigningKeyFile(null);
     setKeyAlias('');
     setKeystorePassword('');
@@ -1562,8 +1583,14 @@ function PlayStorePackageDialog({
 
   if (!target) return null;
   const busy = phase !== 'idle';
+  const isRegeneration = Boolean(target.packageGeneratedAt);
   const normalizedApplicationId = applicationId.trim().toLowerCase();
   const packageNameIsValid = PLAY_STORE_PACKAGE_NAME_PATTERN.test(normalizedApplicationId);
+  const versionNameIsValid = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(versionName.trim());
+  const requiresKeyUpload =
+    isRegeneration &&
+    !target.keyVaultAvailable &&
+    !target.signingSourceAvailable;
   const packageNameIsAvailable =
     availability?.applicationId === normalizedApplicationId && availability.available;
   const checkPackageNameNow = (candidate: string, pin: string) =>
@@ -1634,6 +1661,14 @@ function PlayStorePackageDialog({
       setError('Enter the exact package name from Google Play Console (for example, com.example.myapp).');
       return;
     }
+    if (!versionNameIsValid) {
+      setError('Enter a version in the format 1.0.1.');
+      return;
+    }
+    if (requiresKeyUpload && !signingKeyFile) {
+      setError('Upload the same signing key used by the existing Play Store app before regenerating this ZIP.');
+      return;
+    }
     let activePhase: 'checking' | 'uploading' | 'building' = 'checking';
     try {
       setPhase('checking');
@@ -1682,7 +1717,7 @@ function PlayStorePackageDialog({
       setPhase('building');
       await generate.mutateAsync({
         pin: target.pin,
-        data: { applicationId: normalizedId },
+        data: { applicationId: normalizedId, versionName: versionName.trim() },
       });
       onComplete();
       onClose();
@@ -1707,13 +1742,16 @@ function PlayStorePackageDialog({
   return <div className="modal-backdrop" role="presentation" onClick={()=>{if(!busy)onClose();}}>
     <div className="settings-modal card-surface playstore-generate-dialog" role="dialog" aria-modal="true" aria-labelledby="playstore-generate-title" onClick={event=>event.stopPropagation()}>
       <div className="modal-head">
-        <div><div className="eyebrow">GOOGLE PLAY PACKAGE</div><h2 id="playstore-generate-title">Prepare ZIP for {target.appName}</h2></div>
+         <div><div className="eyebrow">GOOGLE PLAY PACKAGE</div><h2 id="playstore-generate-title">{isRegeneration?'Regenerate ZIP':'Prepare ZIP'} for {target.appName}</h2></div>
         <button className="icon-button" type="button" onClick={onClose} disabled={busy} aria-label="Close dialog"><X/></button>
       </div>
-      <p className="field-help">Create or select the app in Google Play Console first. Suggested names use <strong>com.webtoappcloud.&lt;app-name&gt;</strong> and are checked against names assigned by this service. Google Play may already use a name, so confirm it in the Console before generating the ZIP.</p>
+       <p className="field-help">{isRegeneration?'Keep the existing package name for Play Store updates and enter a version higher than the latest version in Google Play Console. The internal version code increases automatically.':'Create or select the app in Google Play Console first. Suggested names use'}{!isRegeneration&&<> <strong>com.webtoappcloud.&lt;app-name&gt;</strong> and are checked against names assigned by this service. Google Play may already use a name, so confirm it in the Console before generating the ZIP.</>}</p>
       <form onSubmit={submit} className="playstore-generate-form">
         <label htmlFor="playstore-application-id">Google Play package name</label>
-        <input id="playstore-application-id" value={applicationId} onChange={event=>{availabilityRequestIdRef.current+=1;setApplicationId(event.target.value.toLowerCase());setGeneratedApplicationId('');setError('');}} placeholder="com.webtoappcloud.myapp" autoComplete="off" required data-testid="input-playstore-application-id"/>
+         <input id="playstore-application-id" value={applicationId} onChange={event=>{availabilityRequestIdRef.current+=1;setApplicationId(event.target.value.toLowerCase());setGeneratedApplicationId('');setError('');}} placeholder="com.webtoappcloud.myapp" autoComplete="off" required disabled={isRegeneration} data-testid="input-playstore-application-id"/>
+         <label htmlFor="playstore-version-name">Version name</label>
+         <input id="playstore-version-name" value={versionName} onChange={event=>setVersionName(event.target.value.trim())} placeholder="1.0.1" inputMode="decimal" pattern="[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}" required data-testid="input-playstore-version-name"/>
+         <small className="field-help">Play Store’s numeric version code is assigned automatically and increases with each generated version.</small>
         {generatedApplicationId===normalizedApplicationId&&<p className="generated-package-name" data-testid="text-generated-package-name"><strong>Generated Package Name:</strong> <code>{generatedApplicationId}</code></p>}
         {checkingAvailability&&<p className="package-name-status" role="status" data-testid="state-package-name-checking">Checking package name…</p>}
         {!checkingAvailability&&availability?.applicationId===normalizedApplicationId&&availability.available&&<p className="package-name-status available" role="status" data-testid="state-package-name-available">Available in WebToApp Cloud records. Confirm it in Google Play Console before generating.</p>}
@@ -1721,19 +1759,21 @@ function PlayStorePackageDialog({
         {availabilityError&&<p className="package-name-status unavailable" role="alert" data-testid="state-package-name-check-error">{availabilityError}</p>}
         {Boolean(applicationId.trim())&&!packageNameIsValid&&<p className="package-name-status unavailable" role="alert">Enter a valid package name, such as com.webtoappcloud.myapp.</p>}
         {availabilityError&&<button type="button" className="package-name-retry" onClick={()=>void retryAvailabilityCheck()} disabled={!packageNameIsValid||checkingAvailability} data-testid="button-retry-package-name-check">Check again</button>}
-        <div className="playstore-package-name-actions">
-          <button className="btn-quiet" type="button" onClick={()=>void suggestPackageName()} disabled={busy} data-testid="button-suggest-playstore-id">Suggest package name</button>
-          <a className="btn-quiet" href="https://play.google.com/console/" target="_blank" rel="noreferrer" data-testid="link-google-play-console">Open Google Play Console <ExternalLink size={13}/></a>
-        </div>
+         {!isRegeneration&&<div className="playstore-package-name-actions">
+           <button className="btn-quiet" type="button" onClick={()=>void suggestPackageName()} disabled={busy} data-testid="button-suggest-playstore-id">Suggest package name</button>
+           <a className="btn-quiet" href="https://play.google.com/console/" target="_blank" rel="noreferrer" data-testid="link-google-play-console">Open Google Play Console <ExternalLink size={13}/></a>
+         </div>}
         <div className="playstore-signing-upload">
-          <strong>Existing signing key (optional)</strong>
-          <p>Upload a PKCS#12 key to keep using an existing Play Store signing key. Without a key file, a new key is created. The downloadable ZIP includes the AAB, listing assets, key, and credentials—not Android source code.</p>
-          {target.signingSourceAvailable&&<p className="playstore-signing-note" role="status">A saved signing key is available and will be reused automatically unless you upload another one.</p>}
+           <strong>{isRegeneration?'Signing key for this app':'Signing key (optional)'}</strong>
+           <p>{isRegeneration?'The saved key is reused automatically. Any replacement must be the same signing key already used for this Play Store app.':'Upload a PKCS#12 key to keep using an existing Play Store signing key. Without a key file, a new key is created.'} The ZIP includes the AAB, listing assets, signing key, and credentials—not Android source code.</p>
+           {target.keyVaultAvailable&&<p className="playstore-signing-note" role="status">The saved key is protected in the signing vault and will be reused automatically.</p>}
+           {!target.keyVaultAvailable&&target.signingSourceAvailable&&<p className="playstore-signing-note" role="status">A previous ZIP or uploaded key is available to reuse. It will be saved in the signing vault after a successful build.</p>}
+           {requiresKeyUpload&&<p className="package-name-status unavailable" role="alert">The previous ZIP and saved key are no longer available. Upload the original .p12 or .pfx signing key to continue.</p>}
           <label htmlFor="playstore-signing-key">Signing key file (.p12 or .pfx)</label>
           <input ref={signingKeyInputRef} className="visually-hidden" id="playstore-signing-key" type="file" accept=".p12,.pfx,application/x-pkcs12" tabIndex={-1} aria-hidden="true" onChange={event=>{const file=event.target.files?.[0]??null;setSigningKeyFile(file);if(!file){setKeyAlias('');setKeystorePassword('');setKeyPassword('');}}} data-testid="input-playstore-signing-key"/>
           <div className="signing-file-picker">
             <button type="button" className="btn-quiet" onClick={()=>signingKeyInputRef.current?.click()} disabled={busy} data-testid="button-choose-signing-key">{signingKeyFile?'Change signing key':'Choose signing key file'}</button>
-            <span role="status" data-testid="text-signing-key-selection">{signingKeyFile?`${signingKeyFile.name} · ${(signingKeyFile.size/1024/1024).toFixed(1)} MB`:target.signingSourceAvailable?'No new file selected. The saved key will be reused.':'No file selected. A new signing key will be created.'}</span>
+             <span role="status" data-testid="text-signing-key-selection">{signingKeyFile?`${signingKeyFile.name} · ${(signingKeyFile.size/1024/1024).toFixed(1)} MB`:target.keyVaultAvailable?'No new file selected. The saved key will be reused.':target.signingSourceAvailable?'No new file selected. The saved source will be reused.':isRegeneration?'No key selected. The original signing key is required.':'No file selected. A new signing key will be created.'}</span>
           </div>
           {signingKeyFile&&<>
             <label htmlFor="playstore-key-alias">Key alias</label>
@@ -1748,8 +1788,8 @@ function PlayStorePackageDialog({
         {error&&<p className="delete-dialog-error" role="alert" data-testid="state-playstore-generate-error">{error}</p>}
         <div className="dialog-actions">
           <button className="btn-quiet" type="button" onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="btn-primary" type="submit" disabled={busy||checkingAvailability||!packageNameIsValid||!packageNameIsAvailable} data-testid="button-confirm-generate-playstore">
-            {phase==='checking'?'Checking package name…':phase==='uploading'?'Saving signing key…':phase==='building'?'Starting build…':'Generate ZIP'} <ArrowRight size={15}/>
+           <button className="btn-primary" type="submit" disabled={busy||checkingAvailability||!packageNameIsValid||!packageNameIsAvailable||!versionNameIsValid||(requiresKeyUpload&&!signingKeyFile)} data-testid="button-confirm-generate-playstore">
+             {phase==='checking'?'Checking package name…':phase==='uploading'?'Saving signing key…':phase==='building'?'Starting build…':isRegeneration?'Regenerate ZIP':'Generate ZIP'} <ArrowRight size={15}/>
           </button>
         </div>
       </form>
@@ -1800,7 +1840,7 @@ function AdminApps() {
       void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()});
     }});
   };
-  const submitPinSearch=(event:FormEvent)=>{event.preventDefault();if(pinInput.length!==6)return;setPage(1);setPinFilter(pinInput);};
+  const submitPinSearch=(event:FormEvent)=>{event.preventDefault();if(!/^[A-Z0-9]{6,12}$/.test(pinInput))return;setPage(1);setPinFilter(pinInput);};
   const clearPinSearch=()=>{setPage(1);setPinInput('');setPinFilter('');};
   return <AdminGate><AdminShell active="apps">
     <div className="admin-page-heading">
@@ -1851,8 +1891,8 @@ function AdminApps() {
       <div className="table-toolbar-controls">
         <form className="pin-search-form" onSubmit={submitPinSearch} role="search">
           <Search size={15}/>
-          <input type="search" inputMode="numeric" value={pinInput} onChange={e=>setPinInput(e.target.value.replace(/\D/g,'').slice(0,6))} placeholder="Search six-digit PIN" aria-label="Search app requests by PIN" data-testid="input-search-app-pin"/>
-          <button type="submit" disabled={pinInput.length!==6} data-testid="button-search-app-pin">Search</button>
+          <input type="search" inputMode="text" autoCapitalize="characters" value={pinInput} onChange={e=>setPinInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))} placeholder="Search PIN" aria-label="Search app requests by PIN" data-testid="input-search-app-pin"/>
+          <button type="submit" disabled={!/^[A-Z0-9]{6,12}$/.test(pinInput)} data-testid="button-search-app-pin">Search</button>
           {pinFilter&&<button type="button" className="pin-search-clear" onClick={clearPinSearch} aria-label="Clear PIN search" data-testid="button-clear-app-pin">Clear</button>}
         </form>
         {!queueOnly&&<label className="filter-select"><select value={status} onChange={e=>{setPage(1);setStatus(e.target.value);}} aria-label="Filter by status" data-testid="select-app-status">
@@ -2048,8 +2088,89 @@ function AdminPlayStorePackageNameRecovery() {
   </>;
 }
 
+function AdminSigningKeyRecovery() {
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [downloaded, setDownloaded] = useState(false);
+
+  const recover = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!/^(?:[0-9]{6}|[A-Z0-9]{12})$/.test(pin) || busy) return;
+    setBusy(true);
+    setError('');
+    setDownloaded(false);
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/admin/playstore-signing-vault/download`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin }),
+          credentials: 'include',
+          cache: 'no-store',
+        },
+      );
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(
+          typeof body?.message === 'string'
+            ? body.message
+            : 'The signing-key backup could not be downloaded.',
+        );
+      }
+      const content = await response.blob();
+      const objectUrl = URL.createObjectURL(content);
+      const disposition = response.headers.get('Content-Disposition') ?? '';
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1]
+        ?? 'WebToAppCloud-signing-key.zip';
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      setDownloaded(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The signing-key backup could not be downloaded.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <section className="editor-panel card-surface signing-vault-recovery" data-testid="section-signing-key-recovery">
+    <div className="editor-section-title"><span className="quick-icon"><ShieldCheck size={18}/></span><div><b>Recover a signing-key backup</b><small>Available only to an authenticated administrator.</small></div></div>
+    <p>Enter the request PIN to download its encrypted-vault backup. It contains the private signing key and its passwords; store the ZIP offline and keep it private. Customer PIN access can expire while this admin recovery record remains available.</p>
+    <form className="settings-form" onSubmit={recover}>
+      <label htmlFor="signing-recovery-pin">Request PIN</label>
+      <input
+        id="signing-recovery-pin"
+        className="field font-mono"
+        value={pin}
+        onChange={event=>setPin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))}
+        inputMode="text"
+        autoCapitalize="characters"
+        autoComplete="off"
+        maxLength={12}
+        required
+        placeholder="Enter the request PIN"
+        data-testid="input-signing-recovery-pin"
+      />
+      <div className="dialog-actions">
+        <button className="btn-primary" type="submit" disabled={busy||!/^([0-9]{6}|[A-Z0-9]{12})$/.test(pin)} data-testid="button-recover-signing-key">
+          <ArrowDownToLine size={15}/>{busy?'Preparing download…':'Download key backup'}
+        </button>
+      </div>
+    </form>
+    {downloaded&&<p className="package-name-status available" role="status" data-testid="state-signing-key-downloaded">The recovery ZIP was downloaded. Keep it secure.</p>}
+    {error&&<p className="error-inline" role="alert" data-testid="state-signing-key-recovery-error">{error}</p>}
+  </section>;
+}
+
 function AdminPlayStoreRequests() {
   const [page,setPage]=useState(1);
+  const [view,setView]=useState<'packages'|'signing-keys'>('packages');
   const [playStoreTarget,setPlayStoreTarget]=useState<PlayStorePackageTarget|null>(null);
   const pageSize=10;
   const params={page,pageSize};
@@ -2063,7 +2184,14 @@ function AdminPlayStoreRequests() {
       <div><div className="eyebrow">SELECTED REQUESTS</div><h1>Play Store packages</h1><p>Package status and ZIP downloads.</p></div>
       <button className="btn-quiet" onClick={()=>query.refetch()} disabled={query.isFetching} data-testid="button-refresh-playstore"><RefreshCw size={15}/> Refresh</button>
     </div>
-    <div className="playstore-security-note"><ShieldCheck size={15}/><span>ZIP files contain a private signing key. Store them securely.</span></div>
+    <div className="admin-request-tabs" role="tablist" aria-label="Play Store tools">
+      <button type="button" role="tab" aria-selected={view==='packages'} className={`admin-request-tab ${view==='packages'?'is-active':''}`} onClick={()=>setView('packages')} data-testid="tab-playstore-packages"><span>Packages</span><small>Generate and manage ZIPs</small></button>
+      <button type="button" role="tab" aria-selected={view==='signing-keys'} className={`admin-request-tab ${view==='signing-keys'?'is-active':''}`} onClick={()=>setView('signing-keys')} data-testid="tab-signing-key-recovery"><span>Signing-key recovery</span><small>Download a secure backup by PIN</small></button>
+    </div>
+    {view==='signing-keys'
+      ? <AdminSigningKeyRecovery/>
+      : <>
+    <div className="playstore-security-note"><ShieldCheck size={15}/><span>Signing keys are encrypted in private storage and are never sent to customers as separate recovery links.</span></div>
     <AdminPlayStorePackageNameRecovery/>
     <div className="table-toolbar"><div className="table-count">{result?`${result.total} selected request${result.total===1?'':'s'}`:'Loading packages'}</div><span className="field-help">Newest first</span></div>
     {query.isLoading?<div className="table-card card-surface"><div className="table-skeleton"><i/><i/><i/></div></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
@@ -2076,6 +2204,10 @@ function AdminPlayStoreRequests() {
           websiteUrl:app.websiteUrl,
           applicationId:app.applicationId,
           signingSourceAvailable:app.signingSourceAvailable,
+          keyVaultAvailable:app.keyVaultAvailable,
+          packageGeneratedAt:app.packageGeneratedAt,
+          versionName:app.versionName,
+          versionCode:app.versionCode,
         });
         return <article className="playstore-request-card card-surface" key={app.pin} data-testid={`row-playstore-${app.pin}`}>
           <div className="playstore-request-main">
@@ -2083,7 +2215,7 @@ function AdminPlayStoreRequests() {
             <div className="playstore-request-details">
               <div className="playstore-request-title"><div><h2>{app.appName}</h2><span className="pin-small font-mono">PIN {app.pin}</span></div><span className={`status-pill status-${app.packageStatus==='ready'?'ready':app.packageStatus==='building'?'building':app.packageStatus==='available'?'queued':'failed'}`}>{app.packageStatus.replace('_',' ')}</span></div>
               <a className="table-link" href={app.websiteUrl} target="_blank" rel="noreferrer">{app.websiteUrl}<ExternalLink size={12}/></a>
-              <div className="playstore-request-meta"><span className="font-mono">{app.applicationId||'Package name not set'}</span>{app.packageStatus==='ready'&&app.packageExpiresAt&&<span>ZIP expires {new Date(app.packageExpiresAt).toLocaleString()}</span>}</div>
+              <div className="playstore-request-meta"><span className="font-mono">{app.applicationId||'Package name not set'}</span>{app.versionName&&<span>Version {app.versionName}{app.versionCode?` · code ${app.versionCode}`:''}</span>}{app.packageStatus==='ready'&&app.packageExpiresAt&&<span>ZIP expires {new Date(app.packageExpiresAt).toLocaleString()}</span>}</div>
               {app.packageRemovedEarlyAt&&<p className="storage-warning" role="status">Storage cleanup removed the previous package early on {new Date(app.packageRemovedEarlyAt).toLocaleString()}. The saved profile is still available.</p>}
               {app.packageError&&<p className="storage-warning" role="alert">{app.packageError}</p>}
             </div>
@@ -2092,12 +2224,10 @@ function AdminPlayStoreRequests() {
             {!profileRetained
               ? <button className="btn-primary" type="button" disabled data-testid={`button-profile-expired-${app.pin}`}>Profile expired</button>
               : app.packageStatus==='ready'
-                ? <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
+                ? <><a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a><button className="btn-quiet" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Regenerate ZIP <RefreshCw size={14}/></button></>
                 : app.packageStatus==='building'
                   ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
-                  : app.packageGeneratedAt || app.packageStatus==='expired' || app.packageStatus==='removed_early'
-                    ? <button className="btn-primary" type="button" disabled data-testid={`button-package-not-regenerable-${app.pin}`}>{app.packageStatus==='removed_early'?'ZIP removed':'ZIP expired'}</button>
-                    : <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-generate-playstore-${app.pin}`}>{app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
+                  : <button className="btn-primary" type="button" onClick={openGenerator} data-testid={app.packageGeneratedAt?`button-regenerate-playstore-${app.pin}`:`button-generate-playstore-${app.pin}`}>{app.packageGeneratedAt?'Regenerate ZIP':app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
           </div>
         </article>;
       })}</div>}
@@ -2110,6 +2240,7 @@ function AdminPlayStoreRequests() {
         void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
       }}
     />
+      </>}
   </AdminShell></AdminGate>;
 }
 

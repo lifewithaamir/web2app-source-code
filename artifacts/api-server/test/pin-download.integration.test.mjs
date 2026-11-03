@@ -256,7 +256,7 @@ async function createAppRequest(
   });
   assert.equal(created.response.status, 201, "valid CAPTCHA should create an app request");
   assert.equal(created.data.status, "building");
-  assert.match(created.data.pin, /^\d{6}$/, "each app request should receive a six-digit PIN");
+  assert.match(created.data.pin, /^[2-9][A-Z0-9]{11}$/, "new requests should receive a unique 12-character PIN");
   assert.ok(Number.isInteger(created.data.queueNumber) && created.data.queueNumber >= 1);
   assert.ok(
     Number.isInteger(created.data.estimatedWaitMinutes) &&
@@ -927,7 +927,16 @@ async function runExpiredRequestPath() {
     "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
     [created.pin],
   );
-  assert.equal(remaining.rowCount, 0, "expired request removal should release its unique PIN");
+  assert.equal(remaining.rowCount, 0, "expired request removal should delete the active request");
+  const retainedPin = await pool.query(
+    "SELECT 1 FROM web2app_request_pin_registry WHERE pin_hash = $1",
+    [createHash("sha256").update(created.pin).digest("hex")],
+  );
+  assert.equal(
+    retainedPin.rowCount,
+    1,
+    "the PIN registry must remain after request expiry so the PIN cannot be reassigned",
+  );
   const remainingTicket = await pool.query(
     "SELECT 1 FROM web2app_upload_tickets WHERE token_hash = ANY($1::text[])",
     [[ticketTokenHash, unexpiredTicketTokenHash]],
@@ -942,14 +951,6 @@ async function runExpiredRequestPath() {
     "legacy expired build artifacts should be found by PIN and deleted",
   );
 
-  await pool.query(
-    `INSERT INTO web2app_app_requests
-      (pin, app_name, website_url, theme_color, selected_languages, default_language, expires_at)
-     VALUES ($1, 'Reused PIN test', 'https://example.org', '#123456', '["en"]'::jsonb, 'en',
-             NOW() + INTERVAL '73 hours')`,
-    [created.pin],
-  );
-  await pool.query("DELETE FROM web2app_app_requests WHERE pin = $1", [created.pin]);
 }
 
 async function runPlayStoreProfileRetentionPath() {
