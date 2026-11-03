@@ -906,6 +906,10 @@ td>small { display:block;margin-top:4px; }
 .system-log-list { display:grid;gap:10px; }
 .system-log-card { border:1px solid #e0e5df;background:#fff;border-radius:14px;padding:15px 17px;min-width:0; }
 .system-log-card-header { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+.system-log-card-actions { display:flex;align-items:center;gap:9px; }
+.system-log-copy-button { width:30px;height:30px;display:grid;place-items:center;border:1px solid #e0e7e2;border-radius:8px;background:#fff;color:#66818b;cursor:pointer;transition:background .15s,color .15s,border-color .15s; }
+.system-log-copy-button:hover { background:#edf5f3;border-color:#c9dcd5;color:#2672a7; }
+.system-log-copy-button:focus-visible { outline:2px solid #2878b8;outline-offset:2px; }
 .system-log-card-header time,.system-log-page-count { color:#87969a;font-size:10px; }
 .system-log-level { display:inline-flex;align-items:center;border-radius:99px;padding:5px 9px;background:#fff0dd;color:#986c28;text-transform:uppercase;font:700 9px 'DM Mono',monospace;letter-spacing:.06em; }
 .system-log-level-error,.system-log-level-fatal { background:#fae9e6;color:#a64e45; }

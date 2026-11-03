@@ -1628,10 +1628,35 @@ function AdminPlayStoreRequests() {
 
 function AdminLogs() {
   const [page, setPage] = useState(1);
+  const [copyState, setCopyState] = useState<{
+    id: AdminSystemLog['id'];
+    status: 'copied' | 'failed';
+  } | null>(null);
   const pageSize = 20;
   const query = useListAdminSystemLogs({ page, pageSize });
   const result = query.data;
   const pageCount = Math.max(1, Math.ceil((result?.total ?? 0) / pageSize));
+  const copyLogDetails = async (log: AdminSystemLog) => {
+    const content = [
+      `Level: ${log.level}`,
+      `Time: ${new Date(log.createdAt).toLocaleString()}`,
+      `Message: ${log.message}`,
+      `Metadata:\n${JSON.stringify(log.meta, null, 2) ?? 'No metadata'}`,
+      `Stack trace:\n${log.stack || 'No stack trace was captured.'}`,
+    ].join('\n\n');
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopyState({ id: log.id, status: 'copied' });
+      window.setTimeout(() => {
+        setCopyState((current) => current?.id === log.id ? null : current);
+      }, 1800);
+    } catch {
+      setCopyState({ id: log.id, status: 'failed' });
+      window.setTimeout(() => {
+        setCopyState((current) => current?.id === log.id ? null : current);
+      }, 2500);
+    }
+  };
 
   return <AdminGate><AdminShell active="logs">
     <div className="admin-page-heading">
@@ -1649,7 +1674,27 @@ function AdminLogs() {
         result.items.map((log: AdminSystemLog) => <article className={`system-log-card system-log-${log.level}`} key={log.id} data-testid={`system-log-${log.id}`}>
           <div className="system-log-card-header">
             <span className={`system-log-level system-log-level-${log.level}`}>{log.level}</span>
-            <time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time>
+            <div className="system-log-card-actions">
+              <time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time>
+              <button
+                type="button"
+                className="system-log-copy-button"
+                aria-label={copyState?.id === log.id
+                  ? copyState.status === 'copied' ? 'Log details copied' : 'Copy failed'
+                  : 'Copy log details'}
+                title={copyState?.id === log.id
+                  ? copyState.status === 'copied' ? 'Copied' : 'Copy failed'
+                  : 'Copy log details'}
+                onClick={() => void copyLogDetails(log)}
+                data-testid={`button-copy-system-log-${log.id}`}
+              >
+                {copyState?.id === log.id && copyState.status === 'copied'
+                  ? <Check size={14}/>
+                  : copyState?.id === log.id && copyState.status === 'failed'
+                    ? <X size={14}/>
+                    : <Copy size={14}/>}
+              </button>
+            </div>
           </div>
           <p className="system-log-message">{log.message}</p>
           <details className="system-log-details">

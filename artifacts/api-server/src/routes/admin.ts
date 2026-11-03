@@ -599,11 +599,12 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         ...app,
         isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
         status: app.expiresAt <= now ? "expired" : app.status,
-        createdAt: app.createdAt.toISOString(),
-        expiresAt: app.expiresAt.toISOString(),
-        profileExpiresAt: app.profileExpiresAt.toISOString(),
-        playStorePackageGeneratedAt:
-          app.playStorePackageGeneratedAt?.toISOString() ?? null,
+        createdAt: toIsoTimestamp(app.createdAt),
+        expiresAt: toIsoTimestamp(app.expiresAt),
+        profileExpiresAt: toIsoTimestamp(app.profileExpiresAt),
+        playStorePackageGeneratedAt: app.playStorePackageGeneratedAt
+          ? toIsoTimestamp(app.playStorePackageGeneratedAt)
+          : null,
       })),
       page,
       pageSize,
@@ -617,6 +618,14 @@ function playStoreProfileExpiry(
   storedExpiry: Date | null,
 ): Date {
   return storedExpiry ?? new Date(createdAt.getTime() + 14 * 24 * 60 * 60 * 1000);
+}
+
+function toIsoTimestamp(value: unknown): string {
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (!Number.isFinite(date.getTime())) {
+    throw new Error("The database returned an invalid app request timestamp.");
+  }
+  return date.toISOString();
 }
 
 function adminPlayStoreRequestPayload(app: {

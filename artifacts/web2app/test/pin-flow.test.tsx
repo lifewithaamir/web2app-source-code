@@ -1190,6 +1190,19 @@ describe('customer PIN return flow', () => {
     expect(screen.getByText('API request failed.')).toBeTruthy();
     expect(mocks.adminSystemLogsQueryArgs.at(-1)).toMatchObject({ page: 1, pageSize: 20 });
 
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    fireEvent.click(screen.getByTestId('button-copy-system-log-42'));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('API request failed.'));
+      expect(screen.getByTestId('button-copy-system-log-42').getAttribute('aria-label')).toBe(
+        'Log details copied',
+      );
+    });
+
     fireEvent.click(screen.getByText('View error details'));
     expect(screen.getByText(/route\.ts:12:3/)).toBeTruthy();
     expect(screen.getByText(/"statusCode": 500/)).toBeTruthy();

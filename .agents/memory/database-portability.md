@@ -20,3 +20,9 @@ When Linux startup schema synchronization launches `pnpm`/Drizzle, isolate it in
 **Why:** The user wants the app to run on different hosting providers and initialize a new database without crashing. They explicitly accepted an Aiven-only certificate-verification exception to resolve the provider's current self-signed chain error.
 
 **How to apply:** On a new external host, let startup compare and safely sync the schema. On Replit, do not run startup DDL against the managed database. Require a platform restart after changing environment variables so the connection pool is recreated. Prefer a provider CA with verification enabled. Only when no CA is configured and the hostname is Aiven's, use the explicitly accepted `rejectUnauthorized: false` fallback; never apply that fallback to other providers.
+
+Computed timestamp expressions written with Drizzle `sql<Date>` can still arrive from PostgreSQL as strings; the generic does not convert driver values. Normalize them to `Date` before calling date methods such as `toISOString()`.
+
+**Why:** The admin app list returned HTTP 500 when a `COALESCE` timestamp expression was a string at runtime despite its TypeScript `Date` annotation.
+
+**How to apply:** Apply an explicit Drizzle `.mapWith()` decoder or a runtime-safe timestamp normalizer to computed SQL timestamps, especially `COALESCE` and interval expressions.
