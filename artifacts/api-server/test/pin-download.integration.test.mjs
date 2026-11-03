@@ -187,7 +187,11 @@ async function createAppRequest(
     .find((value) => value.startsWith("web2app_request_device="))
     ?.split(";")[0];
   trackRequestDeviceCookie(deviceCookie);
-  assert.equal(rejected.response.status, 400);
+  assert.equal(
+    rejected.response.status,
+    400,
+    `invalid CAPTCHA should be rejected with validation status; got ${JSON.stringify(rejected.data)}`,
+  );
   assert.match(rejected.data.message, /verification code/i);
 
   const missingCaptcha = await requestJson("/api/apps", {
@@ -309,7 +313,7 @@ async function runDailyRequestLimitPath() {
     },
   });
   assert.equal(secondRequest.response.status, 429);
-  assert.match(secondRequest.data.message, /app build.*available in about/i);
+  assert.match(secondRequest.data.message, /start another app build.*about/i);
   const retryAfterSeconds = Number(secondRequest.response.headers.get("retry-after"));
   assert.ok(retryAfterSeconds > 43_000 && retryAfterSeconds <= 43_200);
 
@@ -364,7 +368,11 @@ async function runLogoUploadPath(driver) {
     if (originalReplitDevDomain === undefined) delete process.env.REPLIT_DEV_DOMAIN;
     else process.env.REPLIT_DEV_DOMAIN = originalReplitDevDomain;
   }
-  assert.equal(uploadTicket.response.status, 200, "logo upload URL creation should not require CAPTCHA");
+  assert.equal(
+    uploadTicket.response.status,
+    200,
+    `logo upload URL creation should not require CAPTCHA; got ${JSON.stringify(uploadTicket.data)}`,
+  );
   assert.ok(uploadTicket.data.objectKey);
 
   const signedUploadUrl = new URL(uploadTicket.data.uploadUrl, apiOrigin);
@@ -1258,7 +1266,29 @@ async function runRejectedUploadPath(driver) {
 
 async function startS3Stub() {
   s3Server = createHttpServer(async (request, response) => {
-    const key = decodeURIComponent(new URL(request.url, s3Origin).pathname.split("/").at(-1));
+    const requestUrl = new URL(request.url, s3Origin);
+    const key = decodeURIComponent(requestUrl.pathname.split("/").at(-1));
+    if (request.method === "GET" && requestUrl.searchParams.get("list-type") === "2") {
+      const prefix = requestUrl.searchParams.get("prefix") ?? "";
+      const matchingObjects = [...s3Objects.entries()].filter(([objectKey]) =>
+        objectKey.startsWith(prefix),
+      );
+      const escapeXml = (value) =>
+        value.replace(/[<>&'"]/g, (character) => ({
+          "<": "&lt;",
+          ">": "&gt;",
+          "&": "&amp;",
+          "'": "&apos;",
+          '"': "&quot;",
+        })[character]);
+      const contents = matchingObjects.map(([objectKey, object]) =>
+        `<Contents><Key>${escapeXml(objectKey)}</Key><LastModified>2026-01-01T00:00:00.000Z</LastModified><ETag>"fixture"</ETag><Size>${object.bytes.length}</Size><StorageClass>STANDARD</StorageClass></Contents>`,
+      ).join("");
+      response.writeHead(200, { "content-type": "application/xml" }).end(
+        `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>web2app-integration-test</Name><Prefix>${escapeXml(prefix)}</Prefix><KeyCount>${matchingObjects.length}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`,
+      );
+      return;
+    }
     if (request.method === "PUT") {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
@@ -1340,6 +1370,7 @@ async function cleanup() {
 after(cleanup);
 
 test("PIN request, CAPTCHA, build callback, uploads, global fee lock, and APK download", async () => {
+  for (const key of R2_ENV_KEYS) delete process.env[key];
   process.env.FILE_STORAGE_DRIVER = "local";
   process.env.S3_BUCKET = "web2app-integration-test";
   process.env.S3_ACCESS_KEY_ID = "integration-test-access-key";

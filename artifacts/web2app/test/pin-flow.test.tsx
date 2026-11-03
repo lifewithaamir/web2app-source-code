@@ -584,7 +584,7 @@ describe('customer PIN return flow', () => {
 
     render(<App />);
     await user.upload(
-      screen.getByTestId('input-logo-file'),
+      await screen.findByTestId('input-logo-file'),
       new File(['source image'], 'northside.png', { type: 'image/png' }),
     );
     await screen.findByText('Logo selected · 1:1');
@@ -594,7 +594,7 @@ describe('customer PIN return flow', () => {
     expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.width).toBe('112px');
     expect((screen.getByTestId('img-upload-logo-thumbnail').parentElement as HTMLElement).style.height).toBe('112px');
 
-    const logoInput=screen.getByTestId('input-logo-file') as HTMLInputElement;
+    const logoInput=await screen.findByTestId('input-logo-file') as HTMLInputElement;
     const inputClick=vi.spyOn(logoInput,'click');
     await user.click(screen.getByTestId('button-change-logo'));
     expect(inputClick).toHaveBeenCalled();
@@ -651,7 +651,7 @@ describe('customer PIN return flow', () => {
 
     render(<App />);
     await user.upload(
-      screen.getByTestId('input-logo-file'),
+      await screen.findByTestId('input-logo-file'),
       new File(['source image'], 'northside.png', { type: 'image/png' }),
     );
     await screen.findByText('Logo selected · 1:1');
@@ -679,7 +679,7 @@ describe('customer PIN return flow', () => {
 
     render(<App />);
     await user.upload(
-      screen.getByTestId('input-logo-file'),
+      await screen.findByTestId('input-logo-file'),
       new File(['source image'], 'northside.png', { type: 'image/png' }),
     );
     await screen.findByText('Logo selected · 1:1');
@@ -695,14 +695,14 @@ describe('customer PIN return flow', () => {
     expect(screen.queryByTestId('text-created-pin')).toBeNull();
   });
 
-  it('removes the fee disclosure and lets the request proceed if public configuration is unavailable', () => {
+  it('removes the fee disclosure and lets the request proceed if public configuration is unavailable', async () => {
     mocks.configError = true;
     render(<App />);
 
     expect(screen.queryByTestId('notice-fee-disclosure')).toBeNull();
     expect(screen.queryByText(/Loading current fee details/)).toBeNull();
     expect(screen.queryByText(/Could not load current pricing/)).toBeNull();
-    expect(screen.getByTestId('button-submit-app').hasAttribute('disabled')).toBe(false);
+    expect((await screen.findByTestId('button-submit-app')).hasAttribute('disabled')).toBe(false);
   });
 
   it('submits the selected theme and RTL language settings from the form', async () => {
@@ -710,7 +710,7 @@ describe('customer PIN return flow', () => {
     render(<App />);
 
     await user.click(
-      screen.getByTestId('option-theme-emerald-pro').querySelector('input')!,
+      (await screen.findByTestId('option-theme-emerald-pro')).querySelector('input')!,
     );
     await user.click(screen.getByTestId('language-option-ar').querySelector('input')!);
     await user.selectOptions(screen.getByTestId('select-default-language'), 'ar');
