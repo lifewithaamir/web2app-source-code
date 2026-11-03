@@ -804,6 +804,43 @@ router.get("/internal/playstore-requests/:pin/logo", async (req, res) => {
   }
 });
 
+router.get("/internal/playstore-requests/:pin/signing-source", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const tokenHash = tokenDigest(token);
+  const [app] = await db
+    .select({ objectKey: appRequestsTable.playStoreSigningSourceObjectKey })
+    .from(appRequestsTable)
+    .where(
+      and(
+        eq(appRequestsTable.pin, pin),
+        eq(appRequestsTable.playStoreStatus, "building"),
+        eq(appRequestsTable.playStoreBuildTokenHash, tokenHash),
+        sql`COALESCE(
+          ${appRequestsTable.playStoreProfileExpiresAt},
+          ${appRequestsTable.createdAt} + INTERVAL '14 days'
+        ) > CURRENT_TIMESTAMP`,
+      ),
+    )
+    .limit(1);
+  if (!app?.objectKey || token.length < 32) {
+    res.status(401).json({ message: "The package build link is invalid or expired." });
+    return;
+  }
+  try {
+    const object = await readStoredObject(app.objectKey);
+    res.setHeader("Content-Type", "application/zip");
+    if (object.contentLength !== undefined) {
+      res.setHeader("Content-Length", String(object.contentLength));
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    object.body.pipe(res);
+  } catch {
+    res.status(404).json({ message: "The saved signing-key ZIP is no longer available." });
+  }
+});
+
 router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
   const pin = String(req.params.pin);
   const token = typeof req.query.token === "string" ? req.query.token : "";
@@ -833,7 +870,12 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
         playStoreStatus: "ready",
         playStorePackageError: null,
         playStorePackageGeneratedAt: new Date(),
+        playStorePackageFirstDownloadAt: null,
+        playStorePackageRemovedEarlyAt: null,
         playStoreBuildTokenHash: null,
+        playStorePreviousPackageObjectKey: null,
+        playStorePreviousApplicationId: null,
+        playStoreSigningSourceObjectKey: null,
       })
       .where(
         and(
@@ -842,6 +884,18 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
         ),
       );
   });
+  const obsoleteObjects = new Set([
+    build.app.playStorePreviousPackageObjectKey,
+    build.app.playStoreSigningSourceObjectKey,
+  ]);
+  obsoleteObjects.delete(build.ticket.objectKey);
+  for (const objectKey of obsoleteObjects) {
+    if (!objectKey) continue;
+    await deleteStoredObject(objectKey).catch((error) =>
+      logger.warn({ err: error, pin }, "Could not remove an old Play Store signing ZIP"),
+    );
+    await db.delete(uploadTicketsTable).where(eq(uploadTicketsTable.objectKey, objectKey));
+  }
   res.json({ success: true });
 });
 
@@ -861,7 +915,16 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
   await db
     .update(appRequestsTable)
     .set({
-      playStoreStatus: "failed",
+      playStoreStatus: build.app.playStorePreviousPackageObjectKey ? "ready" : "failed",
+      playStorePackageObjectKey: build.app.playStorePreviousPackageObjectKey,
+      playStoreApplicationId: build.app.playStorePreviousApplicationId,
+      playStorePreviousPackageObjectKey: null,
+      playStorePreviousApplicationId: null,
+      playStoreSigningSourceObjectKey:
+        build.app.playStoreSigningSourceObjectKey ===
+        build.app.playStorePreviousPackageObjectKey
+          ? null
+          : build.app.playStoreSigningSourceObjectKey,
       playStorePackageError:
         "The package could not be prepared. Check the private GitHub Actions run for details.",
       playStoreBuildTokenHash: null,

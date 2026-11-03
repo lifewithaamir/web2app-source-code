@@ -61,6 +61,11 @@ const mocks = vi.hoisted(() => ({
     reason: null,
   }),
   generatePlayStoreRequest: vi.fn(),
+  requestSigningSourceUpload: vi.fn().mockResolvedValue({
+    uploadUrl: '/test-signing-upload',
+    objectKey: 'playstore/test-signing-source.zip',
+  }),
+  completeSigningSourceUpload: vi.fn().mockResolvedValue({ success: true }),
   updateContact: vi.fn(),
   updateSiteSettings: vi.fn(),
   downloadRequest: vi.fn(),
@@ -128,10 +133,21 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isPending: false,
       isError: false,
       variables: null,
+      mutateAsync: async (input: unknown) => {
+        mocks.generatePlayStoreRequest(input);
+      },
       mutate: (input: unknown, callbacks?: { onSuccess?: () => void }) => {
         mocks.generatePlayStoreRequest(input);
         callbacks?.onSuccess?.();
       },
+    })),
+    useRequestAdminPlayStoreSigningSourceUpload: vi.fn(() => ({
+      isPending: false,
+      mutateAsync: mocks.requestSigningSourceUpload,
+    })),
+    useCompleteAdminPlayStoreSigningSourceUpload: vi.fn(() => ({
+      isPending: false,
+      mutateAsync: mocks.completeSigningSourceUpload,
     })),
     useListAdminSystemLogs: vi.fn((params: unknown) => {
       mocks.adminSystemLogsQueryArgs.push(params);
@@ -1205,7 +1221,7 @@ describe('customer PIN return flow', () => {
     });
   });
 
-  it('starts a Play Store package for the selected app request', async () => {
+  it('requires an explicit Play Store package name before starting a package', async () => {
     mocks.adminAuthenticated = true;
     mocks.adminAppsResult = {
       items: [{
@@ -1227,9 +1243,16 @@ describe('customer PIN return flow', () => {
     render(<App />);
 
     fireEvent.click(await screen.findByTestId('button-generate-playstore-609434'));
-    expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
-      pin: '609434',
-      data: { applicationId: 'com.webtoappcloud.apps.app609434' },
+    expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
+    fireEvent.change(await screen.findByTestId('input-playstore-application-id'), {
+      target: { value: 'com.example.customerapp' },
+    });
+    fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
+    await waitFor(() => {
+      expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
+        pin: '609434',
+        data: { applicationId: 'com.example.customerapp' },
+      });
     });
   });
 
@@ -1301,6 +1324,48 @@ describe('customer PIN return flow', () => {
       expect(mocks.adminPlayStoreQueryArgs.at(-1)).toMatchObject({ page: 2, pageSize: 10 });
     });
     expect(screen.getByText('Page 2 of 3')).toBeTruthy();
+  });
+
+  it('blocks regeneration without the previous ZIP when its signing key is unavailable', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminPlayStoreResult = {
+      items: [{
+        pin: '981736',
+        appName: 'WebToAppCloud',
+        websiteUrl: 'https://webtoappcloud.com',
+        themeColor: '#17243A',
+        logoRatio: '1:1',
+        logoUrl: null,
+        selectedLanguages: ['en'],
+        defaultLanguage: 'en',
+        status: 'ready',
+        customerExpiresAt: '2026-11-02T09:00:00.000Z',
+        profileExpiresAt: '2099-11-13T09:00:00.000Z',
+        packageStatus: 'expired',
+        applicationId: 'com.webtoappcloud.apps.app981736',
+        packageError: null,
+        packageGeneratedAt: '2026-10-30T09:00:00.000Z',
+        packageExpiresAt: null,
+        packageRemovedEarlyAt: null,
+        signingSourceAvailable: false,
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/playstore');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-regenerate-playstore-981736'));
+    expect(await screen.findByTestId('input-playstore-signing-source')).toBeTruthy();
+    fireEvent.change(screen.getByTestId('input-playstore-application-id'), {
+      target: { value: 'com.webtoappcloud.app' },
+    });
+    fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
+    expect((await screen.findByTestId('state-playstore-generate-error')).textContent).toContain(
+      'Upload the previous Play Store ZIP',
+    );
+    expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
   });
 
   it('searches app requests by PIN and resets pagination before querying', async () => {

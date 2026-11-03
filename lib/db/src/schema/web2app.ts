@@ -49,6 +49,11 @@ export const appRequestsTable = pgTable(
       .default("available"),
     playStoreApplicationId: varchar("play_store_application_id", { length: 255 }),
     playStorePackageObjectKey: text("play_store_package_object_key"),
+    playStorePreviousPackageObjectKey: text("play_store_previous_package_object_key"),
+    playStorePreviousApplicationId: varchar("play_store_previous_application_id", {
+      length: 255,
+    }),
+    playStoreSigningSourceObjectKey: text("play_store_signing_source_object_key"),
     playStorePackageError: text("play_store_package_error"),
     playStorePackageGeneratedAt: timestamp("play_store_package_generated_at", {
       withTimezone: true,

@@ -32,6 +32,9 @@ import type {
   AdminPlayStorePackageInput,
   AdminPlayStoreRequest,
   AdminPlayStoreRequestPage,
+  AdminPlayStoreSigningSourceCompleteInput,
+  AdminPlayStoreSigningSourceUpload,
+  AdminPlayStoreSigningSourceUploadInput,
   AdminSession,
   AdminSiteSettings,
   AdminSiteSettingsInput,
@@ -2870,6 +2873,150 @@ export const useGenerateAdminPlayStorePackage = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getGenerateAdminPlayStorePackageMutationOptions(options));
+    }
+
+export const getRequestAdminPlayStoreSigningSourceUploadUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/signing-source/upload-url`
+}
+
+/**
+ * @summary Request a private upload URL for a previous Play Store ZIP
+ */
+export const requestAdminPlayStoreSigningSourceUpload = async (pin: string,
+    adminPlayStoreSigningSourceUploadInput: AdminPlayStoreSigningSourceUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStoreSigningSourceUpload> => {
+
+  return customFetch<AdminPlayStoreSigningSourceUpload>(getRequestAdminPlayStoreSigningSourceUploadUrl(pin),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminPlayStoreSigningSourceUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestAdminPlayStoreSigningSourceUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAdminPlayStoreSigningSourceUpload>>, TError,{pin: string;data: BodyType<AdminPlayStoreSigningSourceUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestAdminPlayStoreSigningSourceUpload>>, TError,{pin: string;data: BodyType<AdminPlayStoreSigningSourceUploadInput>}, TContext> => {
+
+const mutationKey = ['requestAdminPlayStoreSigningSourceUpload'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestAdminPlayStoreSigningSourceUpload>>, {pin: string;data: BodyType<AdminPlayStoreSigningSourceUploadInput>}> = (props) => {
+          const {pin,data} = props ?? {};
+
+          return  requestAdminPlayStoreSigningSourceUpload(pin,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestAdminPlayStoreSigningSourceUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestAdminPlayStoreSigningSourceUpload>>>
+    export type RequestAdminPlayStoreSigningSourceUploadMutationBody = BodyType<AdminPlayStoreSigningSourceUploadInput>
+    export type RequestAdminPlayStoreSigningSourceUploadMutationError = ErrorType<void>
+
+    /**
+ * @summary Request a private upload URL for a previous Play Store ZIP
+ */
+export const useRequestAdminPlayStoreSigningSourceUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAdminPlayStoreSigningSourceUpload>>, TError,{pin: string;data: BodyType<AdminPlayStoreSigningSourceUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestAdminPlayStoreSigningSourceUpload>>,
+        TError,
+        {pin: string;data: BodyType<AdminPlayStoreSigningSourceUploadInput>},
+        TContext
+      > => {
+      return useMutation(getRequestAdminPlayStoreSigningSourceUploadMutationOptions(options));
+    }
+
+export const getCompleteAdminPlayStoreSigningSourceUploadUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/signing-source/complete`
+}
+
+/**
+ * @summary Validate and save an uploaded previous Play Store ZIP
+ */
+export const completeAdminPlayStoreSigningSourceUpload = async (pin: string,
+    adminPlayStoreSigningSourceCompleteInput: AdminPlayStoreSigningSourceCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getCompleteAdminPlayStoreSigningSourceUploadUrl(pin),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminPlayStoreSigningSourceCompleteInput)
+  }
+);}
+
+
+
+
+
+export const getCompleteAdminPlayStoreSigningSourceUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeAdminPlayStoreSigningSourceUpload>>, TError,{pin: string;data: BodyType<AdminPlayStoreSigningSourceCompleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeAdminPlayStoreSigningSourceUpload>>, TError,{pin: string;data: BodyType<AdminPlayStoreSigningSourceCompleteInput>}, TContext> => {
+
+const mutationKey = ['completeAdminPlayStoreSigningSourceUpload'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeAdminPlayStoreSigningSourceUpload>>, {pin: string;data: BodyType<AdminPlayStoreSigningSourceCompleteInput>}> = (props) => {
+          const {pin,data} = props ?? {};
+
+          return  completeAdminPlayStoreSigningSourceUpload(pin,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteAdminPlayStoreSigningSourceUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeAdminPlayStoreSigningSourceUpload>>>
+    export type CompleteAdminPlayStoreSigningSourceUploadMutationBody = BodyType<AdminPlayStoreSigningSourceCompleteInput>
+    export type CompleteAdminPlayStoreSigningSourceUploadMutationError = ErrorType<void>
+
+    /**
+ * @summary Validate and save an uploaded previous Play Store ZIP
+ */
+export const useCompleteAdminPlayStoreSigningSourceUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeAdminPlayStoreSigningSourceUpload>>, TError,{pin: string;data: BodyType<AdminPlayStoreSigningSourceCompleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof completeAdminPlayStoreSigningSourceUpload>>,
+        TError,
+        {pin: string;data: BodyType<AdminPlayStoreSigningSourceCompleteInput>},
+        TContext
+      > => {
+      return useMutation(getCompleteAdminPlayStoreSigningSourceUploadMutationOptions(options));
     }
 
 export const getDownloadAdminPlayStorePackageUrl = (pin: string,) => {

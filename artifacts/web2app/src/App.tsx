@@ -20,6 +20,8 @@ import {
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
     useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
     useListAdminPlayStoreRequests, useGenerateAdminPlayStorePackage,
+     useRequestAdminPlayStoreSigningSourceUpload,
+     useCompleteAdminPlayStoreSigningSourceUpload,
   getGetAdminDashboardQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
 } from '@workspace/api-client-react';
 import type { AdminApp, AppRequestEligibility, AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
@@ -1259,9 +1261,124 @@ function AdminStorage() {
     </>}
   </AdminShell></AdminGate>;
 }
+type PlayStorePackageTarget = {
+  pin: string;
+  appName: string;
+  applicationId?: string;
+  hadPreviousBuild: boolean;
+  signingSourceAvailable?: boolean;
+};
+
+function PlayStorePackageDialog({
+  target,
+  onClose,
+  onComplete,
+}: {
+  target: PlayStorePackageTarget | null;
+  onClose: () => void;
+  onComplete: () => void;
+}) {
+  const [applicationId, setApplicationId] = useState('');
+  const [sourceZip, setSourceZip] = useState<File | null>(null);
+  const [phase, setPhase] = useState<'idle' | 'uploading' | 'building'>('idle');
+  const [error, setError] = useState('');
+  const requestUpload = useRequestAdminPlayStoreSigningSourceUpload();
+  const completeUpload = useCompleteAdminPlayStoreSigningSourceUpload();
+  const generate = useGenerateAdminPlayStorePackage();
+
+  useEffect(() => {
+    setApplicationId('');
+    setSourceZip(null);
+    setPhase('idle');
+    setError('');
+  }, [target?.pin]);
+
+  if (!target) return null;
+  const needsOldZip = target.hadPreviousBuild && !target.signingSourceAvailable;
+  const isWebToAppCloudListing =
+    target.appName.replace(/[^a-z0-9]/gi, '').toLowerCase() === 'webtoappcloud';
+  const busy = phase !== 'idle';
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    const normalizedId = applicationId.trim();
+    if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/.test(normalizedId)) {
+      setError('Enter the exact package name from Google Play Console (for example, com.example.myapp).');
+      return;
+    }
+    if (needsOldZip && !sourceZip) {
+      setError('Upload the previous Play Store ZIP to reuse the original signing key.');
+      return;
+    }
+    try {
+      if (sourceZip) {
+        if (sourceZip.size > 350 * 1024 * 1024) {
+          throw new Error('The previous ZIP must be 350 MB or smaller.');
+        }
+        setPhase('uploading');
+        const upload = await requestUpload.mutateAsync({
+          pin: target.pin,
+          data: { sizeBytes: sourceZip.size },
+        });
+        const result = await fetch(upload.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/zip' },
+          body: sourceZip,
+        });
+        if (!result.ok) throw new Error('The previous ZIP could not be uploaded. Try again.');
+        await completeUpload.mutateAsync({
+          pin: target.pin,
+          data: { objectKey: upload.objectKey },
+        });
+      }
+      setPhase('building');
+      await generate.mutateAsync({
+        pin: target.pin,
+        data: { applicationId: normalizedId },
+      });
+      onComplete();
+      onClose();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The package could not be prepared. Check the package name and previous signing ZIP.');
+      setPhase('idle');
+    }
+  };
+
+  return <div className="modal-backdrop" role="presentation" onClick={()=>{if(!busy)onClose();}}>
+    <div className="settings-modal card-surface playstore-generate-dialog" role="dialog" aria-modal="true" aria-labelledby="playstore-generate-title" onClick={event=>event.stopPropagation()}>
+      <div className="modal-head">
+        <div><div className="eyebrow">GOOGLE PLAY PACKAGE</div><h2 id="playstore-generate-title">Prepare ZIP for {target.appName}</h2></div>
+        <button className="icon-button" type="button" onClick={onClose} disabled={busy} aria-label="Close dialog"><X/></button>
+      </div>
+      <p className="field-help">First create or select the app in Google Play Console. Enter its exact package name below; Play Console does not let you change it later. For this listing, use the package name you selected there.</p>
+      {isWebToAppCloudListing&&<p className="playstore-signing-note">For this WebToApp Cloud listing, the requested package name is <span className="font-mono">com.webtoappcloud.app</span>. Confirm it matches the name shown in Play Console.</p>}
+      <form onSubmit={submit} className="playstore-generate-form">
+        <label htmlFor="playstore-application-id">Google Play package name</label>
+        <input id="playstore-application-id" value={applicationId} onChange={event=>setApplicationId(event.target.value.trim().toLowerCase())} placeholder={isWebToAppCloudListing?'com.webtoappcloud.app':'com.example.myapp'} autoComplete="off" required data-testid="input-playstore-application-id"/>
+        {target.hadPreviousBuild&&<div className="playstore-signing-upload">
+          <strong>{needsOldZip?'Previous ZIP needed to keep the same signing key':'Keep the original signing key'}</strong>
+          <p>{needsOldZip?'The saved package is no longer available. Upload your previously downloaded WebToApp Cloud Play Store ZIP. Its signing key will be reused, and the request, APK, logo, and app settings will remain unchanged.':'A retained ZIP will be used automatically. If the server reports that it is missing, you can upload your saved copy here.'}</p>
+          <label htmlFor="playstore-signing-source">Previous Play Store ZIP{needsOldZip?' (required)':' (optional)'}</label>
+          <input id="playstore-signing-source" type="file" accept=".zip,application/zip" onChange={event=>setSourceZip(event.target.files?.[0]??null)} data-testid="input-playstore-signing-source"/>
+          {sourceZip&&<small>{sourceZip.name} · {(sourceZip.size/1024/1024).toFixed(1)} MB</small>}
+        </div>}
+        {target.hadPreviousBuild&&target.signingSourceAvailable&&<p className="playstore-signing-note" role="status">A retained ZIP is available to reuse its original signing key.</p>}
+        {error&&<p className="delete-dialog-error" role="alert" data-testid="state-playstore-generate-error">{error}</p>}
+        <div className="dialog-actions">
+          <button className="btn-quiet" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="btn-primary" type="submit" disabled={busy} data-testid="button-confirm-generate-playstore">
+            {phase==='uploading'?'Saving previous ZIP…':phase==='building'?'Starting build…':'Generate ZIP'} <ArrowRight size={15}/>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>;
+}
+
 function AdminApps() {
   const [page,setPage]=useState(1);const [status,setStatus]=useState('');const [pinInput,setPinInput]=useState('');const [pinFilter,setPinFilter]=useState('');
   const [deleteTarget,setDeleteTarget]=useState<AdminApp|null>(null);
+  const [playStoreTarget,setPlayStoreTarget]=useState<PlayStorePackageTarget|null>(null);
   const queueOnly=status==='queue';
   const appStatus=status&& !queueOnly?status as 'queued'|'building'|'ready'|'failed'|'expired':undefined;
   const listParams={page,pageSize:10,...(appStatus?{status:appStatus}:{}),...(queueOnly?{queueOnly:true}:{}),...(pinFilter?{pin:pinFilter}:{})};
@@ -1269,7 +1386,7 @@ function AdminApps() {
   const queueCountQuery=useListAdminApps(queueCountParams,{query:{queryKey:getListAdminAppsQueryKey(queueCountParams),refetchInterval:15_000}});
   const query=useListAdminApps(listParams,{query:{queryKey:getListAdminAppsQueryKey(listParams),refetchInterval:15_000}});
   const downloadPolicy=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
-  const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const generatePlayStore=useGenerateAdminPlayStorePackage();const qc=useQueryClient();const result=query.data;
+  const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const qc=useQueryClient();const result=query.data;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
   const toggleGlobalDownloadPolicy=()=>{
     const settings=downloadPolicy.data;
@@ -1283,13 +1400,12 @@ function AdminApps() {
       }},
     );
   };
-  const startPlayStorePackage=(pin:string)=>generatePlayStore.mutate(
-    {pin,data:{applicationId:`com.webtoappcloud.apps.app${pin}`}},
-    {onSuccess:()=>{
-      void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)});
-      void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey({page:1,pageSize:10})});
-    }},
-  );
+  const startPlayStorePackage=(app:AdminApp)=>setPlayStoreTarget({
+    pin:app.pin,
+    appName:app.appName,
+    hadPreviousBuild:Boolean(app.playStorePackageGeneratedAt),
+    signingSourceAvailable:app.signingSourceAvailable,
+  });
   const permanentlyDeleteRequest=()=>{
     if(!deleteTarget||deleteRequest.isPending)return;
     deleteRequest.mutate({pin:deleteTarget.pin},{onSuccess:()=>{
@@ -1377,8 +1493,8 @@ function AdminApps() {
             <td>{Date.parse(app.profileExpiresAt)<=Date.now()
               ? <button className="small-action playstore-action" type="button" disabled aria-label={`Play Store profile expired for ${app.appName}`} title="The 14-day app profile has expired." data-testid={`button-generate-playstore-${app.pin}`}>Profile expired</button>
               : !app.playStoreStatus||app.playStoreStatus==='available'
-              ? <button className="small-action playstore-action" type="button" disabled={generatePlayStore.isPending&&generatePlayStore.variables?.pin===app.pin} onClick={()=>startPlayStorePackage(app.pin)} aria-label={`Generate Play Store ZIP for ${app.appName}`} data-testid={`button-generate-playstore-${app.pin}`}>
-                  {generatePlayStore.isPending&&generatePlayStore.variables?.pin===app.pin?<><RefreshCw size={12} className="spin"/> Starting…</>:<><GooglePlayMark/> Generate ZIP</>}
+               ? <button className="small-action playstore-action" type="button" onClick={()=>startPlayStorePackage(app)} aria-label={`Set up Play Store ZIP for ${app.appName}`} data-testid={`button-generate-playstore-${app.pin}`}>
+                   <GooglePlayMark/> Generate ZIP
                 </button>
               : <Link className="small-action playstore-action" href="/admin/playstore" data-testid={`link-playstore-package-${app.pin}`}>View package</Link>}
             </td>
@@ -1401,7 +1517,6 @@ function AdminApps() {
     </div>
     {update.isError&&<div className="error-box admin-action-error" data-testid="state-lock-error">Could not update request-specific download access. Please retry the action.</div>}
     {deleteRequest.isError&&<div className="error-box admin-action-error" role="alert" data-testid="state-delete-app-error">The request was not removed completely. Its record was kept; check storage and GitHub access, then retry.</div>}
-    {generatePlayStore.isError&&<div className="error-box admin-action-error" role="alert">The Play Store ZIP could not be started. Check storage and build settings, then retry.</div>}
     <div className="pagination"><span>{result?`Page ${result.page} of ${Math.max(1,Math.ceil(result.total/result.pageSize))}`:'—'}</span><div>
       <button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page" data-testid="button-page-previous"><ChevronLeft size={16}/></button>
       <button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=Math.ceil(result.total/result.pageSize)} aria-label="Next page" data-testid="button-page-next"><ChevronRight size={16}/></button>
@@ -1415,7 +1530,7 @@ function AdminApps() {
           <AlertDialogTitle>Permanently delete this app request?</AlertDialogTitle>
           <AlertDialogDescription>
             {deleteTarget
-              ? `This will permanently remove “${deleteTarget.appName}” (PIN ${deleteTarget.pin}), its saved app details, PIN sessions, APK, logo, Play Store package and related upload records. This cannot be undone.`
+              ? `This will permanently remove “${deleteTarget.appName}” (PIN ${deleteTarget.pin}), its saved app details, PIN sessions, APK, logo, Play Store package and signing ZIPs, plus related upload records. This cannot be undone.`
               : 'This request and all its related data will be permanently removed.'}
           </AlertDialogDescription>
           {deleteRequest.isError&&<p className="delete-dialog-error" role="alert" data-testid="state-delete-app-dialog-error">Some files could not be removed. The request is still saved; retry after storage and GitHub are available.</p>}
@@ -1432,15 +1547,23 @@ function AdminApps() {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    <PlayStorePackageDialog
+      target={playStoreTarget}
+      onClose={()=>setPlayStoreTarget(null)}
+      onComplete={()=>{
+        void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
+        void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey()});
+      }}
+    />
   </AdminShell></AdminGate>;
 }
 
 function AdminPlayStoreRequests() {
   const [page,setPage]=useState(1);
+  const [playStoreTarget,setPlayStoreTarget]=useState<PlayStorePackageTarget|null>(null);
   const pageSize=10;
   const params={page,pageSize};
   const query=useListAdminPlayStoreRequests(params,{query:{queryKey:getListAdminPlayStoreRequestsQueryKey(params),refetchInterval:15_000}});
-  const generate=useGenerateAdminPlayStorePackage();
   const qc=useQueryClient();
   const result=query.data;
   const pageCount=Math.max(1,Math.ceil((result?.total??0)/pageSize));
@@ -1455,16 +1578,20 @@ function AdminPlayStoreRequests() {
     {query.isLoading?<div className="table-card card-surface"><div className="table-skeleton"><i/><i/><i/></div></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
       <div className="empty-state card-surface"><div className="empty-icon"><GooglePlayMark/></div><h3>No selected requests</h3><p>Start a Play Store ZIP from the App requests tab.</p></div>:
       <div className="playstore-request-list">{result.items.map(app=>{
-        const generating=generate.isPending&&generate.variables?.pin===app.pin;
-        const retrying=app.packageStatus==='failed';
         const profileRetained=Date.parse(app.profileExpiresAt)>Date.now();
+        const openGenerator=()=>setPlayStoreTarget({
+          pin:app.pin,
+          appName:app.appName,
+          hadPreviousBuild:Boolean(app.packageGeneratedAt),
+          signingSourceAvailable:app.signingSourceAvailable,
+        });
         return <article className="playstore-request-card card-surface" key={app.pin} data-testid={`row-playstore-${app.pin}`}>
           <div className="playstore-request-main">
             {app.logoUrl?<img className="playstore-request-logo" src={app.logoUrl} alt={`${app.appName} app logo`} loading="lazy"/>:<span className="playstore-request-logo is-empty"><Smartphone size={20}/></span>}
             <div className="playstore-request-details">
               <div className="playstore-request-title"><div><h2>{app.appName}</h2><span className="pin-small font-mono">PIN {app.pin}</span></div><span className={`status-pill status-${app.packageStatus==='ready'?'ready':app.packageStatus==='building'?'building':app.packageStatus==='available'?'queued':'failed'}`}>{app.packageStatus.replace('_',' ')}</span></div>
               <a className="table-link" href={app.websiteUrl} target="_blank" rel="noreferrer">{app.websiteUrl}<ExternalLink size={12}/></a>
-              <div className="playstore-request-meta"><span className="font-mono">{app.applicationId}</span>{app.packageStatus==='ready'&&app.packageExpiresAt&&<span>ZIP expires {new Date(app.packageExpiresAt).toLocaleString()}</span>}</div>
+              <div className="playstore-request-meta"><span className="font-mono">{app.applicationId||'Package name not set'}</span>{app.packageStatus==='ready'&&app.packageExpiresAt&&<span>ZIP expires {new Date(app.packageExpiresAt).toLocaleString()}</span>}</div>
               {app.packageRemovedEarlyAt&&<p className="storage-warning" role="status">Storage cleanup removed the previous package early on {new Date(app.packageRemovedEarlyAt).toLocaleString()}. The saved profile is still available.</p>}
               {app.packageError&&<p className="storage-warning" role="alert">{app.packageError}</p>}
             </div>
@@ -1473,19 +1600,29 @@ function AdminPlayStoreRequests() {
             {!profileRetained
               ? <button className="btn-primary" type="button" disabled data-testid={`button-profile-expired-${app.pin}`}>Profile expired</button>
               : app.packageStatus==='ready'
-              ? <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
+              ? <div className="playstore-package-actions">
+                  <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
+                  <button className="btn-quiet" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Regenerate</button>
+                </div>
               : app.packageStatus==='building'
                 ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
                 : app.packageStatus==='expired'
-                  ? <span className="playstore-building-state">ZIP expired and deleted.</span>
+                  ? <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Generate again <ArrowRight size={15}/></button>
                 : app.packageStatus==='removed_early'
-                  ? <span className="playstore-building-state">ZIP removed to free storage. The saved profile is still available.</span>
-                : <button className="btn-primary" type="button" disabled={generating} onClick={()=>generate.mutate({pin:app.pin,data:{applicationId:app.applicationId}},{onSuccess:()=>void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey(params)})})} data-testid={`button-generate-playstore-${app.pin}`}>{generating?'Starting…':retrying?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
+                  ? <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Generate again <ArrowRight size={15}/></button>
+                : <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-generate-playstore-${app.pin}`}>{app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
           </div>
         </article>;
       })}</div>}
-    {generate.isError&&<div className="error-box admin-action-error" role="alert">The package could not be started. Check the app ID and storage capacity, then retry.</div>}
     <div className="pagination"><span>Page {page} of {pageCount}</span><div><button className="page-button" onClick={()=>setPage(Math.max(1,page-1))} disabled={page<=1} aria-label="Previous page"><ChevronLeft size={16}/></button><button className="page-button" onClick={()=>setPage(page+1)} disabled={!result||page>=pageCount} aria-label="Next page"><ChevronRight size={16}/></button></div></div>
+    <PlayStorePackageDialog
+      target={playStoreTarget}
+      onClose={()=>setPlayStoreTarget(null)}
+      onComplete={()=>{
+        void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey()});
+        void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
+      }}
+    />
   </AdminShell></AdminGate>;
 }
 

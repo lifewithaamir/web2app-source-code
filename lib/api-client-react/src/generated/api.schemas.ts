@@ -490,6 +490,9 @@ export interface AdminApp {
   expiresAt: string;
   profileExpiresAt: string;
   playStoreStatus: AdminPlayStorePackageStatus;
+  /** @nullable */
+  playStorePackageGeneratedAt?: string | null;
+  signingSourceAvailable?: boolean;
   /**
      * @minimum 1
      * @nullable
@@ -534,6 +537,7 @@ export interface AdminPlayStoreRequest {
   packageError?: string | null;
   /** @nullable */
   packageGeneratedAt?: string | null;
+  signingSourceAvailable?: boolean;
   /** @nullable */
   packageExpiresAt: string | null;
   /** @nullable */
@@ -554,6 +558,27 @@ export interface AdminPlayStorePackageInput {
      * @pattern ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$
      */
   applicationId: string;
+}
+
+export interface AdminPlayStoreSigningSourceUploadInput {
+  /**
+     * @minimum 4
+     * @maximum 367001600
+     */
+  sizeBytes: number;
+}
+
+export interface AdminPlayStoreSigningSourceUpload {
+  uploadUrl: string;
+  objectKey: string;
+}
+
+export interface AdminPlayStoreSigningSourceCompleteInput {
+  /**
+     * @minLength 36
+     * @maxLength 160
+     */
+  objectKey: string;
 }
 
 export type AdminSystemLogLevel = typeof AdminSystemLogLevel[keyof typeof AdminSystemLogLevel];

@@ -30,6 +30,7 @@ export interface AdminPlayStoreRequest {
   packageError?: string | null;
   /** @nullable */
   packageGeneratedAt?: Date | null;
+  signingSourceAvailable?: boolean;
   /** @nullable */
   packageExpiresAt: Date | null;
   /** @nullable */

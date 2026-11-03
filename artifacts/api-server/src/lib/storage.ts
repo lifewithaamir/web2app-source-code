@@ -18,7 +18,8 @@ export type UploadPurpose =
   | "app_logo"
   | "payment_qr"
   | "apk_build"
-  | "play_store_package";
+  | "play_store_package"
+  | "play_store_source";
 export type UploadMime =
   | "image/png"
   | "image/jpeg"

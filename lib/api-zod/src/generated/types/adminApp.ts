@@ -18,6 +18,9 @@ export interface AdminApp {
   expiresAt: Date;
   profileExpiresAt: Date;
   playStoreStatus: AdminPlayStorePackageStatus;
+  /** @nullable */
+  playStorePackageGeneratedAt?: Date | null;
+  signingSourceAvailable?: boolean;
   /**
      * @minimum 1
      * @nullable

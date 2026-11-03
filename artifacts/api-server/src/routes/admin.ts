@@ -26,6 +26,10 @@ import {
   GetAdminStorageUsageResponse,
   GenerateAdminPlayStorePackageBody,
   GenerateAdminPlayStorePackageResponse,
+  RequestAdminPlayStoreSigningSourceUploadBody,
+  RequestAdminPlayStoreSigningSourceUploadResponse,
+  CompleteAdminPlayStoreSigningSourceUploadBody,
+  CompleteAdminPlayStoreSigningSourceUploadResponse,
   ListAdminPlayStoreRequestsQueryParams,
   ListAdminPlayStoreRequestsResponse,
   UpdateAdminAppBody,
@@ -92,7 +96,9 @@ import {
   deleteStoredObject,
   isValidObjectKey,
   readStoredObject,
+  storedObjectExists,
   verifyStoredObject,
+  verifyStoredObjectSignature,
   type UploadMime,
 } from "../lib/storage";
 import { logger } from "../lib/logger";
@@ -573,6 +579,11 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
           ${appRequestsTable.createdAt} + INTERVAL '14 days'
         )`,
         playStoreStatus: appRequestsTable.playStoreStatus,
+        playStorePackageGeneratedAt: appRequestsTable.playStorePackageGeneratedAt,
+        signingSourceAvailable: sql<boolean>`(
+          ${appRequestsTable.playStoreSigningSourceObjectKey} IS NOT NULL
+          OR ${appRequestsTable.playStorePackageObjectKey} IS NOT NULL
+        )`,
         queueNumber,
       })
       .from(appRequestsTable)
@@ -591,6 +602,8 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         createdAt: app.createdAt.toISOString(),
         expiresAt: app.expiresAt.toISOString(),
         profileExpiresAt: app.profileExpiresAt.toISOString(),
+        playStorePackageGeneratedAt:
+          app.playStorePackageGeneratedAt?.toISOString() ?? null,
       })),
       page,
       pageSize,
@@ -621,6 +634,8 @@ function adminPlayStoreRequestPayload(app: {
   playStoreProfileExpiresAt: Date | null;
   playStoreStatus: string;
   playStoreApplicationId: string | null;
+  playStorePackageObjectKey: string | null;
+  playStoreSigningSourceObjectKey: string | null;
   playStorePackageError: string | null;
   playStorePackageGeneratedAt: Date | null;
   playStorePackageFirstDownloadAt: Date | null;
@@ -655,7 +670,10 @@ function adminPlayStoreRequestPayload(app: {
       app.playStoreProfileExpiresAt,
     ).toISOString(),
     packageStatus: app.playStoreStatus,
-    applicationId: app.playStoreApplicationId ?? `com.webtoappcloud.apps.app${app.pin}`,
+    applicationId: app.playStoreApplicationId ?? "",
+    signingSourceAvailable: Boolean(
+      app.playStoreSigningSourceObjectKey || app.playStorePackageObjectKey,
+    ),
     packageError: app.playStorePackageError,
     packageGeneratedAt: app.playStorePackageGeneratedAt?.toISOString() ?? null,
     packageExpiresAt,
@@ -722,6 +740,142 @@ router.get("/admin/playstore-requests/:pin/logo", requireAdmin, async (req, res)
 });
 
 router.post(
+  "/admin/playstore-requests/:pin/signing-source/upload-url",
+  requireAdmin,
+  async (req, res) => {
+    const pin = String(req.params.pin);
+    const input = RequestAdminPlayStoreSigningSourceUploadBody.parse(req.body);
+    const [app] = await db
+      .select()
+      .from(appRequestsTable)
+      .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
+      .limit(1);
+    if (!app) {
+      res.status(404).json({ message: "This app profile is no longer retained." });
+      return;
+    }
+    if (app.playStoreStatus === "building") {
+      res.status(409).json({ message: "Wait for the current Play Store package build to finish." });
+      return;
+    }
+
+    const token = randomBytes(32).toString("hex");
+    const tokenHash = tokenDigest(token);
+    const objectKey = createObjectKey(PLAY_STORE_PACKAGE_MIME);
+    try {
+      await createUploadTicketWithCapacity({
+        tokenHash,
+        objectKey,
+        contentType: PLAY_STORE_PACKAGE_MIME,
+        sizeBytes: input.sizeBytes,
+        purpose: "play_store_source",
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+      });
+      const uploadUrl = await createUploadUrl({
+        objectKey,
+        contentType: PLAY_STORE_PACKAGE_MIME,
+        token,
+      });
+      res.json(
+        RequestAdminPlayStoreSigningSourceUploadResponse.parse({
+          uploadUrl: publicUrlOrRelative(uploadUrl),
+          objectKey,
+        }),
+      );
+    } catch (error) {
+      await db.delete(uploadTicketsTable).where(eq(uploadTicketsTable.tokenHash, tokenHash));
+      if (error instanceof StorageCapacityError) {
+        res.status(507).json({ message: "Object storage is full. Free space before uploading the previous ZIP." });
+        return;
+      }
+      logger.error({ err: error, pin }, "Could not create a previous Play Store ZIP upload");
+      res.status(503).json({ message: "The signing-key ZIP upload is temporarily unavailable." });
+    }
+  },
+);
+
+router.post(
+  "/admin/playstore-requests/:pin/signing-source/complete",
+  requireAdmin,
+  async (req, res) => {
+    const pin = String(req.params.pin);
+    const input = CompleteAdminPlayStoreSigningSourceUploadBody.parse(req.body);
+    if (!isValidObjectKey(input.objectKey)) {
+      res.status(400).json({ message: "The uploaded ZIP is invalid." });
+      return;
+    }
+    const [app] = await db
+      .select()
+      .from(appRequestsTable)
+      .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
+      .limit(1);
+    if (!app) {
+      res.status(404).json({ message: "This app profile is no longer retained." });
+      return;
+    }
+    if (app.playStoreStatus === "building") {
+      res.status(409).json({ message: "Wait for the current Play Store package build to finish." });
+      return;
+    }
+    const [ticket] = await db
+      .select()
+      .from(uploadTicketsTable)
+      .where(
+        and(
+          eq(uploadTicketsTable.objectKey, input.objectKey),
+          eq(uploadTicketsTable.purpose, "play_store_source"),
+          eq(uploadTicketsTable.contentType, PLAY_STORE_PACKAGE_MIME),
+          gt(uploadTicketsTable.expiresAt, new Date()),
+        ),
+      )
+      .limit(1);
+    if (
+      !ticket ||
+      !(await verifyStoredObject(input.objectKey, ticket.sizeBytes)) ||
+      !(await verifyStoredObjectSignature(input.objectKey, PLAY_STORE_PACKAGE_MIME))
+    ) {
+      res.status(400).json({ message: "The previous Play Store ZIP is missing, invalid, or expired." });
+      return;
+    }
+
+    const profileExpiry = playStoreProfileExpiry(app.createdAt, app.playStoreProfileExpiresAt);
+    const [updated] = await db
+      .update(appRequestsTable)
+      .set({ playStoreSigningSourceObjectKey: input.objectKey })
+      .where(
+        and(
+          eq(appRequestsTable.id, app.id),
+          ne(appRequestsTable.playStoreStatus, "building"),
+          retainedPlayStoreProfile,
+        ),
+      )
+      .returning({ pin: appRequestsTable.pin });
+    if (!updated) {
+      res.status(409).json({ message: "The app profile changed. Refresh and upload again." });
+      return;
+    }
+    await db
+      .update(uploadTicketsTable)
+      .set({ uploadedAt: new Date(), expiresAt: profileExpiry })
+      .where(eq(uploadTicketsTable.tokenHash, ticket.tokenHash));
+
+    if (
+      app.playStoreSigningSourceObjectKey &&
+      app.playStoreSigningSourceObjectKey !== input.objectKey &&
+      app.playStoreSigningSourceObjectKey !== app.playStorePackageObjectKey
+    ) {
+      await deleteStoredObject(app.playStoreSigningSourceObjectKey).catch((error) =>
+        logger.warn({ err: error, pin }, "Could not remove a replaced signing-source ZIP"),
+      );
+      await db
+        .delete(uploadTicketsTable)
+        .where(eq(uploadTicketsTable.objectKey, app.playStoreSigningSourceObjectKey));
+    }
+    res.json(CompleteAdminPlayStoreSigningSourceUploadResponse.parse({ success: true }));
+  },
+);
+
+router.post(
   "/admin/playstore-requests/:pin/generate",
   requireAdmin,
   async (req, res) => {
@@ -736,20 +890,24 @@ router.post(
       res.status(404).json({ message: "This app profile is no longer retained." });
       return;
     }
-    if (app.playStoreStatus === "ready" && app.playStorePackageObjectKey) {
-      res.json(
-        GenerateAdminPlayStorePackageResponse.parse(
-          adminPlayStoreRequestPayload(app),
-        ),
-      );
-      return;
-    }
     if (app.playStoreStatus === "building") {
       res.status(409).json({ message: "This Play Store package is already being prepared." });
       return;
     }
-    if (app.playStoreStatus === "expired" || app.playStoreStatus === "removed_early") {
-      res.status(410).json({ message: "This Play Store ZIP has expired or was removed." });
+    const signingSourceObjectKey =
+      app.playStoreSigningSourceObjectKey ?? app.playStorePackageObjectKey;
+    if (app.playStorePackageGeneratedAt && !signingSourceObjectKey) {
+      res.status(409).json({
+        message:
+          "The previous ZIP has expired. Upload your saved Play Store ZIP first so its signing key can be reused.",
+      });
+      return;
+    }
+    if (signingSourceObjectKey && !(await storedObjectExists(signingSourceObjectKey))) {
+      res.status(409).json({
+        message:
+          "The saved signing-key ZIP is missing. Upload your saved Play Store ZIP before regenerating.",
+      });
       return;
     }
 
@@ -757,35 +915,16 @@ router.post(
     const tokenHash = tokenDigest(buildToken);
     const objectKey = createObjectKey(PLAY_STORE_PACKAGE_MIME);
     const uploadExpiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    try {
-      await createUploadTicketWithCapacity({
-        tokenHash,
-        objectKey,
-        contentType: PLAY_STORE_PACKAGE_MIME,
-        sizeBytes: PLAY_STORE_PACKAGE_LIMIT,
-        purpose: "play_store_package",
-        expiresAt: uploadExpiresAt,
-      });
-    } catch (error) {
-      if (error instanceof StorageCapacityError) {
-        res.status(507).json({ message: "Object storage is full. Older stored app files are being cleared." });
-        return;
-      }
-      logger.error({ err: error, pin }, "Could not reserve storage for a Play Store package");
-      res.status(503).json({ message: "Package storage is temporarily unavailable." });
-      return;
-    }
-
     const [updated] = await db
       .update(appRequestsTable)
       .set({
         playStoreStatus: "building",
         playStoreApplicationId: input.applicationId,
+        playStorePreviousPackageObjectKey: app.playStorePackageObjectKey,
+        playStorePreviousApplicationId: app.playStoreApplicationId,
+        playStoreSigningSourceObjectKey: signingSourceObjectKey,
         playStorePackageObjectKey: objectKey,
         playStorePackageError: null,
-        playStorePackageGeneratedAt: null,
-        playStorePackageFirstDownloadAt: null,
-        playStorePackageRemovedEarlyAt: null,
         playStoreBuildTokenHash: tokenHash,
       })
       .where(
@@ -797,8 +936,50 @@ router.post(
       )
       .returning();
     if (!updated) {
-      await db.delete(uploadTicketsTable).where(eq(uploadTicketsTable.tokenHash, tokenHash));
       res.status(409).json({ message: "This app profile changed. Refresh the list and try again." });
+      return;
+    }
+
+    try {
+      await createUploadTicketWithCapacity({
+        tokenHash,
+        objectKey,
+        contentType: PLAY_STORE_PACKAGE_MIME,
+        sizeBytes: PLAY_STORE_PACKAGE_LIMIT,
+        purpose: "play_store_package",
+        expiresAt: uploadExpiresAt,
+      });
+    } catch (error) {
+      await db
+        .update(appRequestsTable)
+        .set({
+          playStoreStatus: app.playStoreStatus,
+          playStorePackageObjectKey: app.playStorePackageObjectKey,
+          playStorePreviousPackageObjectKey: null,
+          playStoreApplicationId: app.playStoreApplicationId,
+          playStorePreviousApplicationId: null,
+          playStoreSigningSourceObjectKey:
+            signingSourceObjectKey === app.playStorePackageObjectKey
+              ? null
+              : app.playStoreSigningSourceObjectKey,
+          playStorePackageError: app.playStorePackageError,
+          playStoreBuildTokenHash: null,
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreBuildTokenHash, tokenHash),
+          ),
+        );
+      await db.delete(uploadTicketsTable).where(eq(uploadTicketsTable.tokenHash, tokenHash));
+      if (error instanceof StorageCapacityError) {
+        res.status(507).json({
+          message: "Object storage is full. The existing Play Store ZIP and app request were preserved.",
+        });
+        return;
+      }
+      logger.error({ err: error, pin }, "Could not reserve storage for a Play Store package");
+      res.status(503).json({ message: "Package storage is temporarily unavailable." });
       return;
     }
 
@@ -811,6 +992,11 @@ router.post(
       const logoUrl = app.logoObjectKey
         ? publicUrl(
             `/api/internal/playstore-requests/${encodeURIComponent(pin)}/logo?token=${encodeURIComponent(buildToken)}`,
+          )
+        : null;
+      const signingSourceUrl = signingSourceObjectKey
+        ? publicUrl(
+            `/api/internal/playstore-requests/${encodeURIComponent(pin)}/signing-source?token=${encodeURIComponent(buildToken)}`,
           )
         : null;
       await dispatchPlayStoreBuild({
@@ -834,6 +1020,7 @@ router.post(
           failedUrl: publicUrl(
             `/api/internal/playstore-requests/${encodeURIComponent(pin)}/failed?token=${encodeURIComponent(buildToken)}`,
           ),
+          signingSourceUrl,
         },
       });
     } catch (error) {
@@ -841,8 +1028,15 @@ router.post(
       await db
         .update(appRequestsTable)
         .set({
-          playStoreStatus: "failed",
-          playStorePackageObjectKey: null,
+          playStoreStatus: app.playStorePackageObjectKey ? "ready" : "failed",
+          playStorePackageObjectKey: app.playStorePackageObjectKey,
+          playStorePreviousPackageObjectKey: null,
+          playStoreApplicationId: app.playStoreApplicationId,
+          playStorePreviousApplicationId: null,
+          playStoreSigningSourceObjectKey:
+            signingSourceObjectKey === app.playStorePackageObjectKey
+              ? null
+              : app.playStoreSigningSourceObjectKey,
           playStorePackageError: "The package build could not be started. Check the server and GitHub Actions settings.",
           playStoreBuildTokenHash: null,
         })
@@ -1028,6 +1222,8 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
     app.apkObjectKey,
     app.buildUploadObjectKey,
     app.playStorePackageObjectKey,
+    app.playStorePreviousPackageObjectKey,
+    app.playStoreSigningSourceObjectKey,
   ].filter((key): key is string => Boolean(key));
   const ticketConditions = [
     requestObjectKeys.length
@@ -1068,6 +1264,8 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
     inArray(appRequestsTable.apkObjectKey, objectKeys),
     inArray(appRequestsTable.buildUploadObjectKey, objectKeys),
     inArray(appRequestsTable.playStorePackageObjectKey, objectKeys),
+    inArray(appRequestsTable.playStorePreviousPackageObjectKey, objectKeys),
+    inArray(appRequestsTable.playStoreSigningSourceObjectKey, objectKeys),
   ];
   const otherReferences = objectKeys.length
     ? await db
@@ -1076,6 +1274,10 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
           apkObjectKey: appRequestsTable.apkObjectKey,
           buildUploadObjectKey: appRequestsTable.buildUploadObjectKey,
           playStorePackageObjectKey: appRequestsTable.playStorePackageObjectKey,
+          playStorePreviousPackageObjectKey:
+            appRequestsTable.playStorePreviousPackageObjectKey,
+          playStoreSigningSourceObjectKey:
+            appRequestsTable.playStoreSigningSourceObjectKey,
         })
         .from(appRequestsTable)
         .where(
@@ -1092,6 +1294,8 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
         row.apkObjectKey,
         row.buildUploadObjectKey,
         row.playStorePackageObjectKey,
+        row.playStorePreviousPackageObjectKey,
+        row.playStoreSigningSourceObjectKey,
       ])
       .filter((key): key is string => Boolean(key)),
   );

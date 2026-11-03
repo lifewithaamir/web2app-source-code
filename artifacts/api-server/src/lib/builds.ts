@@ -35,6 +35,7 @@ export type PlayStoreDispatchPayload = {
     packageUploadUrl: string;
     completeUrl: string;
     failedUrl: string;
+    signingSourceUrl: string | null;
   };
 };
 

@@ -18,6 +18,8 @@ type ExpiredRequest = {
   apkObjectKey: string | null;
   buildUploadObjectKey: string | null;
   playStorePackageObjectKey: string | null;
+  playStorePreviousPackageObjectKey: string | null;
+  playStoreSigningSourceObjectKey: string | null;
   githubRunId: string | null;
   githubArtifactId: string | null;
 };
@@ -249,6 +251,8 @@ export async function cleanupExpiredRequests(): Promise<{
               apk_object_key AS "apkObjectKey",
               build_upload_object_key AS "buildUploadObjectKey",
               play_store_package_object_key AS "playStorePackageObjectKey",
+              play_store_previous_package_object_key AS "playStorePreviousPackageObjectKey",
+              play_store_signing_source_object_key AS "playStoreSigningSourceObjectKey",
               github_run_id AS "githubRunId",
               github_artifact_id AS "githubArtifactId"
          FROM web2app_app_requests
@@ -272,6 +276,8 @@ export async function cleanupExpiredRequests(): Promise<{
             row.apkObjectKey,
             row.buildUploadObjectKey,
             row.playStorePackageObjectKey,
+            row.playStorePreviousPackageObjectKey,
+            row.playStoreSigningSourceObjectKey,
           ])
           .filter((key): key is string => Boolean(key)),
       ),
@@ -288,6 +294,10 @@ export async function cleanupExpiredRequests(): Promise<{
              SELECT build_upload_object_key AS object_key FROM web2app_app_requests
               UNION ALL
               SELECT play_store_package_object_key AS object_key FROM web2app_app_requests
+               UNION ALL
+               SELECT play_store_previous_package_object_key AS object_key FROM web2app_app_requests
+               UNION ALL
+               SELECT play_store_signing_source_object_key AS object_key FROM web2app_app_requests
            ) AS stored_objects
           WHERE object_key = ANY($1::text[])
             AND EXISTS (
@@ -298,7 +308,9 @@ export async function cleanupExpiredRequests(): Promise<{
                    live_request.logo_object_key = stored_objects.object_key
                    OR live_request.apk_object_key = stored_objects.object_key
                    OR live_request.build_upload_object_key = stored_objects.object_key
-                    OR live_request.play_store_package_object_key = stored_objects.object_key
+                     OR live_request.play_store_package_object_key = stored_objects.object_key
+                     OR live_request.play_store_previous_package_object_key = stored_objects.object_key
+                     OR live_request.play_store_signing_source_object_key = stored_objects.object_key
                  )
             )`,
         [objectKeys],
@@ -358,6 +370,8 @@ export async function cleanupExpiredRequests(): Promise<{
             row.apkObjectKey,
             row.buildUploadObjectKey,
             row.playStorePackageObjectKey,
+            row.playStorePreviousPackageObjectKey,
+            row.playStoreSigningSourceObjectKey,
           ]
             .filter((key): key is string => Boolean(key))
             .every((key) => liveObjectKeys.has(key) || !failedObjectKeys.has(key)),
@@ -378,7 +392,9 @@ export async function cleanupExpiredRequests(): Promise<{
                   logo_object_key AS "logoObjectKey",
                   apk_object_key AS "apkObjectKey",
                   build_upload_object_key AS "buildUploadObjectKey",
-                  play_store_package_object_key AS "playStorePackageObjectKey"`,
+                  play_store_package_object_key AS "playStorePackageObjectKey",
+                  play_store_previous_package_object_key AS "playStorePreviousPackageObjectKey",
+                  play_store_signing_source_object_key AS "playStoreSigningSourceObjectKey"`,
         [deletableRequestIds],
       );
       deletedRequests = deleted.rowCount ?? 0;
@@ -391,6 +407,8 @@ export async function cleanupExpiredRequests(): Promise<{
               row.apkObjectKey,
               row.buildUploadObjectKey,
               row.playStorePackageObjectKey,
+              row.playStorePreviousPackageObjectKey,
+              row.playStoreSigningSourceObjectKey,
             ])
             .filter((key): key is string => key !== null && !liveObjectKeys.has(key)),
         ),

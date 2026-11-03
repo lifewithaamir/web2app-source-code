@@ -786,6 +786,70 @@ paths:
         "404":
           description: The profile is no longer retained
         "409":
+          description: The package is already being generated or its previous signing key is unavailable
+  /admin/playstore-requests/{pin}/signing-source/upload-url:
+    post:
+      operationId: requestAdminPlayStoreSigningSourceUpload
+      tags: [admin]
+      summary: Request a private upload URL for a previous Play Store ZIP
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPlayStoreSigningSourceUploadInput"
+      responses:
+        "200":
+          description: Private upload URL for the old ZIP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayStoreSigningSourceUpload"
+        "404":
+          description: The profile is no longer retained
+        "409":
+          description: The package is already being generated
+  /admin/playstore-requests/{pin}/signing-source/complete:
+    post:
+      operationId: completeAdminPlayStoreSigningSourceUpload
+      tags: [admin]
+      summary: Validate and save an uploaded previous Play Store ZIP
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPlayStoreSigningSourceCompleteInput"
+      responses:
+        "200":
+          description: Signing source saved for a package regeneration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: The ZIP is missing, invalid, or expired
+        "404":
+          description: The profile is no longer retained
+        "409":
           description: The package is already being generated
   /admin/playstore-requests/{pin}/download:
     get:
@@ -1744,6 +1808,11 @@ components:
           format: date-time
         playStoreStatus:
           $ref: "#/components/schemas/AdminPlayStorePackageStatus"
+        playStorePackageGeneratedAt:
+          type: ["string", "null"]
+          format: date-time
+        signingSourceAvailable:
+          type: boolean
         queueNumber:
           type: ["number", "null"]
           minimum: 1
@@ -1809,6 +1878,8 @@ components:
         packageGeneratedAt:
           type: ["string", "null"]
           format: date-time
+        signingSourceAvailable:
+          type: boolean
         packageExpiresAt:
           type: ["string", "null"]
           format: date-time
@@ -1839,6 +1910,31 @@ components:
           maxLength: 255
           pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$"
       required: [applicationId]
+    AdminPlayStoreSigningSourceUploadInput:
+      type: object
+      properties:
+        sizeBytes:
+          type: number
+          minimum: 4
+          maximum: 367001600
+          multipleOf: 1
+      required: [sizeBytes]
+    AdminPlayStoreSigningSourceUpload:
+      type: object
+      properties:
+        uploadUrl:
+          type: string
+        objectKey:
+          type: string
+      required: [uploadUrl, objectKey]
+    AdminPlayStoreSigningSourceCompleteInput:
+      type: object
+      properties:
+        objectKey:
+          type: string
+          minLength: 36
+          maxLength: 160
+      required: [objectKey]
     AdminSystemLog:
       type: object
       properties:

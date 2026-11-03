@@ -764,6 +764,8 @@ export const ListAdminAppsResponse = zod.object({
   "expiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
+  "playStorePackageGeneratedAt": zod.coerce.date().nullish(),
+  "signingSourceAvailable": zod.boolean().optional(),
   "queueNumber": zod.number().min(1).multipleOf(listAdminAppsResponseItemsItemQueueNumberMultipleOf).nullish()
 })),
   "page": zod.number(),
@@ -807,6 +809,7 @@ export const ListAdminPlayStoreRequestsResponse = zod.object({
   "applicationId": zod.string(),
   "packageError": zod.string().nullish(),
   "packageGeneratedAt": zod.coerce.date().nullish(),
+  "signingSourceAvailable": zod.boolean().optional(),
   "packageExpiresAt": zod.coerce.date().nullable(),
   "packageRemovedEarlyAt": zod.coerce.date().nullish()
 })),
@@ -856,8 +859,59 @@ export const GenerateAdminPlayStorePackageResponse = zod.object({
   "applicationId": zod.string(),
   "packageError": zod.string().nullish(),
   "packageGeneratedAt": zod.coerce.date().nullish(),
+  "signingSourceAvailable": zod.boolean().optional(),
   "packageExpiresAt": zod.coerce.date().nullable(),
   "packageRemovedEarlyAt": zod.coerce.date().nullish()
+})
+
+
+/**
+ * @summary Request a private upload URL for a previous Play Store ZIP
+ */
+export const requestAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const RequestAdminPlayStoreSigningSourceUploadParams = zod.object({
+  "pin": zod.coerce.string().regex(requestAdminPlayStoreSigningSourceUploadPathPinRegExp)
+})
+
+export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMin = 4;
+export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMax = 367001600;
+export const requestAdminPlayStoreSigningSourceUploadBodySizeBytesMultipleOf = 1;
+
+
+
+export const RequestAdminPlayStoreSigningSourceUploadBody = zod.object({
+  "sizeBytes": zod.number().min(requestAdminPlayStoreSigningSourceUploadBodySizeBytesMin).max(requestAdminPlayStoreSigningSourceUploadBodySizeBytesMax).multipleOf(requestAdminPlayStoreSigningSourceUploadBodySizeBytesMultipleOf)
+})
+
+export const RequestAdminPlayStoreSigningSourceUploadResponse = zod.object({
+  "uploadUrl": zod.string(),
+  "objectKey": zod.string()
+})
+
+
+/**
+ * @summary Validate and save an uploaded previous Play Store ZIP
+ */
+export const completeAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const CompleteAdminPlayStoreSigningSourceUploadParams = zod.object({
+  "pin": zod.coerce.string().regex(completeAdminPlayStoreSigningSourceUploadPathPinRegExp)
+})
+
+export const completeAdminPlayStoreSigningSourceUploadBodyObjectKeyMin = 36;
+export const completeAdminPlayStoreSigningSourceUploadBodyObjectKeyMax = 160;
+
+
+
+export const CompleteAdminPlayStoreSigningSourceUploadBody = zod.object({
+  "objectKey": zod.string().min(completeAdminPlayStoreSigningSourceUploadBodyObjectKeyMin).max(completeAdminPlayStoreSigningSourceUploadBodyObjectKeyMax)
+})
+
+export const CompleteAdminPlayStoreSigningSourceUploadResponse = zod.object({
+  "success": zod.boolean()
 })
 
 
@@ -1008,6 +1062,8 @@ export const UpdateAdminAppResponse = zod.object({
   "expiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
+  "playStorePackageGeneratedAt": zod.coerce.date().nullish(),
+  "signingSourceAvailable": zod.boolean().optional(),
   "queueNumber": zod.number().min(1).multipleOf(updateAdminAppResponseQueueNumberMultipleOf).nullish()
 })
 
