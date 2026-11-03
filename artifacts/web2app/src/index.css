@@ -779,6 +779,7 @@ body {
 .session-user small { display:block;font-size:9px;color:#859498;margin-top:3px; }
 .logout-button { width:100%;padding:10px;display:flex;align-items:center;gap:9px;color:#6f818a;font-size:11px;font-weight:800;border-radius:9px; }
 .logout-button:hover { background:#dce9e8;color:#ad4d40; }
+.logout-error { display:block;margin:4px 10px;color:#a64f43;font-size:10px;line-height:1.4; }
 .inactivity-note { display:flex;align-items:center;gap:6px;color:#95a1a2;font-size:9px;margin:8px 7px; }
 .admin-main { min-width:0; }
 .admin-topbar { height:61px;border-bottom:1px solid #e2e5df;background:#f9f8f4;display:flex;align-items:center;justify-content:space-between;padding:0 34px;color:#64798a;font-size:11px; }

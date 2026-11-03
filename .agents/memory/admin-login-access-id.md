@@ -9,8 +9,8 @@ Authenticator secrets are encrypted using a key derived from `SESSION_SECRET`. K
 
 When a protected admin session expires, redirect directly to the public homepage. Keep `/admin` on its branded 404 page.
 
-**Why:** admin access must remain a single-ID flow while adding authenticator-based second-factor protection and a usable offline recovery path.
+On explicit logout, clear cached admin query data before navigating to the sign-in route. If a protected admin API returns 401, clear that cache and send the browser to the public homepage instead of leaving stale admin content on screen.
 
-**How to apply:** accept any non-empty private access ID, never expose it in logs or public config, retain rate limiting, require CAPTCHA before TOTP enrollment and after repeated failures, preserve authenticator/recovery-code checks, keep `SESSION_SECRET` stable across hosts, and send expired sessions to the homepage.
+**Why:** admin access must remain a single-ID flow with a usable offline recovery path, expired sessions should go to the public homepage, and stale authenticated queries must not reopen protected pages after logout.
 
-**Why:** the user chose a direct homepage redirect after an admin session expires instead of showing an error page or returning to sign-in.
+**How to apply:** accept any non-empty private access ID, never expose it in logs or public config, retain rate limiting, require CAPTCHA before TOTP enrollment and after repeated failures, preserve authenticator/recovery-code checks, keep `SESSION_SECRET` stable across hosts, and send expired sessions to the public homepage. Clear cached admin data before every logout or expiry redirect so cached authenticated state cannot route back into a protected page.

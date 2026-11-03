@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   nextStatus: null as unknown,
   adminAuthenticated: false,
   adminSessionError: null as unknown,
+  adminLogoutError: null as unknown,
   adminLoginOptions: { totpEnabled: false, captchaRequired: true },
   adminTotpEnabled: false,
   adminSiteSettings: {
@@ -51,6 +52,8 @@ const mocks = vi.hoisted(() => ({
     error: null,
   })),
   adminLogin: vi.fn(),
+  adminLogout: vi.fn(),
+  redirectToPublicHomepage: vi.fn(),
   checkRequestEligibility: vi.fn().mockResolvedValue({
     allowed: true,
     retryAfterSeconds: 0,
@@ -63,6 +66,10 @@ const mocks = vi.hoisted(() => ({
   downloadRequest: vi.fn(),
   uploadUrlRequest: vi.fn(),
   clipboardWrite: vi.fn(),
+}));
+
+vi.mock('../src/lib/admin-session-navigation', () => ({
+  redirectToPublicHomepage: mocks.redirectToPublicHomepage,
 }));
 
 vi.mock('@workspace/api-client-react', async (importOriginal) => {
@@ -140,6 +147,27 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isPending: false,
       isError: false,
       mutate: (input: unknown) => mocks.adminLogin(input),
+      reset: vi.fn(),
+    })),
+    useAdminLogout: vi.fn(() => ({
+      isPending: false,
+      isError: Boolean(mocks.adminLogoutError),
+      error: mocks.adminLogoutError,
+      mutate: (_input: unknown, callbacks?: {
+        onSuccess?: (response: { success: boolean }) => void;
+        onError?: (error: unknown) => void;
+      }) => {
+        mocks.adminLogout();
+        if (mocks.adminLogoutError) {
+          if ((mocks.adminLogoutError as { status?: number }).status === 401) {
+            mocks.adminAuthenticated = false;
+          }
+          callbacks?.onError?.(mocks.adminLogoutError);
+          return;
+        }
+        mocks.adminAuthenticated = false;
+        callbacks?.onSuccess?.({ success: true });
+      },
       reset: vi.fn(),
     })),
     useGetAdminLoginOptions: vi.fn(() => ({
@@ -336,6 +364,9 @@ beforeEach(() => {
   mocks.nextStatus = null;
   mocks.adminAuthenticated = false;
   mocks.adminSessionError = null;
+  mocks.adminLogoutError = null;
+  mocks.adminLogout.mockClear();
+  mocks.redirectToPublicHomepage.mockClear();
   mocks.adminLoginOptions = { totpEnabled: false, captchaRequired: true };
   mocks.adminTotpEnabled = false;
   mocks.adminSiteSettings = {
@@ -1057,13 +1088,53 @@ describe('customer PIN return flow', () => {
     });
   });
 
-  it('redirects an expired admin session to the admin login route', async () => {
+  it('does not render a protected admin page for an expired session', async () => {
     mocks.adminSessionError = Object.assign(new Error('Admin sign-in required.'), { status: 401 });
     goTo('/admin/apps');
     render(<App />);
 
-    expect(await screen.findByTestId('input-admin-login-id')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByTestId('button-admin-logout')).toBeNull();
+      expect(mocks.redirectToPublicHomepage).toHaveBeenCalled();
+    });
     expect(screen.queryByTestId('input-search-app-pin')).toBeNull();
+  });
+
+  it('clears cached admin state before returning to sign-in after logout', async () => {
+    mocks.adminAuthenticated = true;
+    goTo('/admin/apps');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-admin-logout'));
+
+    expect(await screen.findByTestId('input-admin-login-id')).toBeTruthy();
+    expect(mocks.adminLogout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('button-admin-logout')).toBeNull();
+  });
+
+  it('returns to the public homepage when logout detects an expired session', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminLogoutError = Object.assign(new Error('Admin session expired.'), { status: 401 });
+    goTo('/admin/apps');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-admin-logout'));
+
+    await waitFor(() => {
+      expect(mocks.redirectToPublicHomepage).toHaveBeenCalled();
+    });
+  });
+
+  it('shows a friendly message if logout fails for a non-session reason', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminLogoutError = Object.assign(new Error('Temporary server issue.'), { status: 503 });
+    goTo('/admin/apps');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-admin-logout'));
+
+    expect(await screen.findByTestId('state-admin-logout-error')).toBeTruthy();
+    expect(screen.queryByTestId('input-admin-login-id')).toBeNull();
   });
 
   it('shows the Play Store packages navigation on a direct admin page load', async () => {

@@ -31,6 +31,7 @@ import {
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
 import { createDeviceFingerprint } from '@/lib/device-fingerprint';
+import { redirectToPublicHomepage } from '@/lib/admin-session-navigation';
 import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from '@/lib/i18n';
 import { ENGLISH_MESSAGES } from '@/lib/i18n/messages';
 import { AdminAuthenticatorSettings } from '@/components/admin-authenticator-settings';
@@ -450,6 +451,18 @@ function errorMessage(error: unknown) {
 }
 function isUnauthorizedApiError(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && error.status === 401;
+}
+function isProtectedAdminQuery(queryKey: readonly unknown[]) {
+  const path = queryKey[0];
+  return typeof path === 'string'
+    && path.startsWith('/api/admin/')
+    && path !== '/api/admin/session'
+    && path !== '/api/admin/login-options';
+}
+function clearAdminQueryCache(queryClient: QueryClient) {
+  queryClient.removeQueries({
+    predicate: ({ queryKey }) => typeof queryKey[0] === 'string' && queryKey[0].startsWith('/api/admin/'),
+  });
 }
 function LoadError({ retry, message }: { retry: () => void; message?: string }) {
   return <LocalizedTree><div className="error-box" role="alert" data-testid="state-error">{message || 'We could not load this right now.'} <button className="inline-retry" onClick={retry} data-testid="button-retry"><RefreshCw size={13}/> Try again</button></div></LocalizedTree>;
@@ -1127,28 +1140,42 @@ function AdminLogin() {
 
 function AdminGate({children}: {children:ReactNode}) {
   usePageMeta('Administration | WebToApp Cloud','Private WebToApp Cloud administration.',true);
-  const session=useGetAdminSession(); const [,go]=useLocation();
+  const session=useGetAdminSession();
   useEffect(()=>{
     if(session.isLoading||session.data?.authenticated)return;
     if(session.isError&&!isUnauthorizedApiError(session.error))return;
-    go('/admin/login');
-  },[session.isLoading,session.data?.authenticated,session.isError,session.error,go]);
+    redirectToPublicHomepage();
+  },[session.isLoading,session.data?.authenticated,session.isError,session.error]);
   if(session.isLoading)return <div className="admin-loading"><div className="admin-loading-brand"><Brand/></div><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
   if(session.isError&&!isUnauthorizedApiError(session.error))return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
   if(!session.data?.authenticated)return null;
   return <>{children}</>;
 }
 function AdminShell({children,active}:{children:ReactNode;active:string}) {
-  const session=useGetAdminSession();const logout=useAdminLogout();const [,go]=useLocation();
+  const session=useGetAdminSession();const logout=useAdminLogout();const [,go]=useLocation();const queryClient=useQueryClient();
   const logoutRef=useRef(logout.mutate);logoutRef.current=logout.mutate;
-  const goRef=useRef(go);goRef.current=go;
-  const sessionRefreshRef=useRef(session.refetch);sessionRefreshRef.current=session.refetch;
+  const finishLogout=()=>{
+    clearAdminQueryCache(queryClient);
+    go('/admin/login');
+  };
+  const finishExpiredSession=()=>{
+    clearAdminQueryCache(queryClient);
+    redirectToPublicHomepage();
+  };
+  const finishExpiredSessionRef=useRef(finishExpiredSession);finishExpiredSessionRef.current=finishExpiredSession;
+  useEffect(()=>{
+    const unsubscribe=queryClient.getQueryCache().subscribe((event)=>{
+      if(event.type!=='updated'||event.action.type!=='error')return;
+      if(!isProtectedAdminQuery(event.query.queryKey)||!isUnauthorizedApiError(event.query.state.error))return;
+      finishExpiredSessionRef.current();
+    });
+    return unsubscribe;
+  },[queryClient,go]);
   useEffect(()=>{
     if(!session.data?.authenticated)return;
     let timer:ReturnType<typeof setTimeout>;
     const expire=()=>{
-      goRef.current('/admin/login');
-      logoutRef.current(undefined,{onSettled:()=>{sessionRefreshRef.current();}});
+      logoutRef.current(undefined,{onSettled:()=>{finishExpiredSessionRef.current();}});
     };
     const reset=()=>{clearTimeout(timer);timer=setTimeout(expire,15*60*1000);};
     const events=['pointerdown','keydown','touchstart','scroll'];
@@ -1167,7 +1194,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     <Link href="/admin/settings" className={active==='settings'?'active':''} data-testid="link-admin-settings"><Settings2 size={18}/> Settings</Link>
      <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
-  </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:()=>{session.refetch();go('/admin/login');}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button><small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
+   </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:finishLogout,onError:(error)=>{if(isUnauthorizedApiError(error))finishExpiredSession();}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button>{logout.isError&&!isUnauthorizedApiError(logout.error)&&<small className="logout-error" role="alert" data-testid="state-admin-logout-error">Sign out failed. Check your connection and try again.</small>}<small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
        <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
