@@ -692,11 +692,13 @@ function CreatePage() {
   const logoInputRef=useRef<HTMLInputElement>(null);
   const deviceFingerprintRef=useRef<string|undefined>(undefined);
   const deviceFingerprintResolvedRef=useRef(false);
+  const requestSubmissionInProgressRef=useRef(false);
   const captchaRequestedRef=useRef(false);
   const [requestEligibility,setRequestEligibility]=useState<AppRequestEligibility|null>(null);
   const [eligibilityLoading,setEligibilityLoading]=useState(true);
   const [eligibilityChecking,setEligibilityChecking]=useState(false);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
+  const [requestSubmissionActive,setRequestSubmissionActive] = useState(false);
   const selectedTheme=themes.find(theme=>theme.id===themeId)??themes[0];
    const previewAppName=name.trim()||'Your app name';
    const previewWebsite=url.trim().replace(/^https?:\/\//i,'').replace(/\/+$/,'')||'yourwebsite.com';
@@ -704,8 +706,8 @@ function CreatePage() {
   const logoPreviewScale=Math.min(112/selectedLogoPreset.width,112/selectedLogoPreset.height);
   const logoPreviewWidth=Math.round(selectedLogoPreset.width*logoPreviewScale);
   const logoPreviewHeight=Math.round(selectedLogoPreset.height*logoPreviewScale);
-  const checkRequestAvailability = async (): Promise<AppRequestEligibility | null> => {
-    setEligibilityLoading(true);
+  const checkRequestAvailability = async (showPageLoading = true): Promise<AppRequestEligibility | null> => {
+    if (showPageLoading) setEligibilityLoading(true);
     setEligibilityChecking(true);
     try {
       if (!deviceFingerprintResolvedRef.current) {
@@ -722,7 +724,7 @@ function CreatePage() {
       setRequestEligibility(null);
       return null;
     } finally {
-      setEligibilityLoading(false);
+      if (showPageLoading) setEligibilityLoading(false);
       setEligibilityChecking(false);
     }
   };
@@ -790,10 +792,20 @@ function CreatePage() {
   };
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (logoProcessing || logoUploadPending || eligibilityChecking) return;
-    const eligibility = await checkRequestAvailability();
-    if (eligibility && !eligibility.allowed) return;
-    if (!challenge) return;
+    if (requestSubmissionInProgressRef.current || submit.isPending || logoProcessing || logoUploadPending || eligibilityChecking) return;
+    requestSubmissionInProgressRef.current = true;
+    setRequestSubmissionActive(true);
+    const eligibility = await checkRequestAvailability(false);
+    if (eligibility && !eligibility.allowed) {
+      requestSubmissionInProgressRef.current = false;
+      setRequestSubmissionActive(false);
+      return;
+    }
+    if (!challenge) {
+      requestSubmissionInProgressRef.current = false;
+      setRequestSubmissionActive(false);
+      return;
+    }
     let logoObjectKey=logo||null;
     if (pendingLogo && !logoObjectKey) {
       setLogoUploadPending(true);
@@ -819,6 +831,8 @@ function CreatePage() {
         setPendingLogo(null);
       } catch (err) {
         setLogoUploadError(errorMessage(err));
+        requestSubmissionInProgressRef.current = false;
+        setRequestSubmissionActive(false);
         return;
       } finally {
         setLogoUploadPending(false);
@@ -826,7 +840,27 @@ function CreatePage() {
     }
     const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer,...(deviceFingerprintRef.current?{deviceFingerprint:deviceFingerprintRef.current}:{})};
-    submit.mutate({data:input},{onSuccess:created=>setComplete({pin:created.pin,expiresAt:created.expiresAt,status:created.status,queueNumber:created.queueNumber,estimatedWaitMinutes:created.estimatedWaitMinutes}),onError:()=>{void checkRequestAvailability();}});
+    submit.mutate(
+      {data:input},
+      {
+        onSuccess: created => {
+          requestSubmissionInProgressRef.current = false;
+          setRequestSubmissionActive(false);
+          setComplete({
+            pin: created.pin,
+            expiresAt: created.expiresAt,
+            status: created.status,
+            queueNumber: created.queueNumber,
+            estimatedWaitMinutes: created.estimatedWaitMinutes,
+          });
+        },
+        onError: () => {
+          requestSubmissionInProgressRef.current = false;
+          setRequestSubmissionActive(false);
+          void checkRequestAvailability(false);
+        },
+      },
+    );
   };
   if (complete) {
     const isQueued=complete.status!=='failed'&&complete.queueNumber!==null&&complete.estimatedWaitMinutes!==null;
@@ -948,7 +982,18 @@ function CreatePage() {
       <div className="form-step-title form-step-languages"><span>03</span><div><b>One last check</b><small>Help us keep automated requests out</small></div></div>
       <div className="captcha-area"><Captcha image={challenge?.imageDataUrl} onRefresh={refresh} disabled={cap.isPending}/><label className="captcha-input"><span className="label">Enter the 4 characters shown</span><input className="field font-mono" value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" minLength={4} maxLength={4} pattern="[0-9]{4}" title="Enter the four digits shown" required data-testid="input-captcha-answer" placeholder="0000"/></label></div>
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
-      <button className="btn-primary submit-wide" type="submit" disabled={submit.isPending||eligibilityChecking||logoProcessing||logoUploadPending||!challenge} data-testid="button-submit-app">{submit.isPending?'Sending your request…':eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':'Request my app'} <ArrowRight size={17}/></button>
+      <button
+        className="btn-primary submit-wide"
+        type="submit"
+        disabled={requestSubmissionActive||submit.isPending||eligibilityChecking||logoProcessing||logoUploadPending||!challenge}
+        aria-busy={requestSubmissionActive||submit.isPending||eligibilityChecking||logoProcessing||logoUploadPending}
+        aria-live="polite"
+        data-testid="button-submit-app"
+      >
+        {requestSubmissionActive||submit.isPending||eligibilityChecking||logoProcessing||logoUploadPending
+          ? <><RefreshCw size={15} className="spin" aria-hidden="true"/>{eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':submit.isPending?'Sending your request…':'Preparing your request…'}</>
+          : <>Request my app <ArrowRight size={17}/></>}
+      </button>
        <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. App profiles are retained for up to 14 days for optional Google Play preparation.</p>
        <p className="request-limit-privacy" data-testid="notice-request-limit-privacy">{t(ENGLISH_MESSAGES.requestLimitPrivacyNotice)}</p>
         </form></div></div>

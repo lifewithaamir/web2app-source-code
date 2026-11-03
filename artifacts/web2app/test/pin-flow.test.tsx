@@ -857,6 +857,43 @@ describe('customer PIN return flow', () => {
     expect(mocks.createRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the form visible and shows progress while rechecking request eligibility', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const form = await screen.findByTestId('form-create-app');
+    await user.type(screen.getByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+
+    const allowed = {
+      allowed: true,
+      retryAfterSeconds: 0,
+      retryAt: null,
+      reason: null,
+    };
+    let resolveAvailability!: (value: typeof allowed) => void;
+    mocks.checkRequestEligibility.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveAvailability = resolve; }),
+    );
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect(screen.getByTestId('form-create-app')).toBe(form);
+    expect(screen.queryByTestId('request-availability-loading')).toBeNull();
+    const submitButton = screen.getByTestId('button-submit-app');
+    expect((submitButton as HTMLButtonElement).disabled).toBe(true);
+    expect(submitButton.getAttribute('aria-busy')).toBe('true');
+    expect(submitButton.textContent).toContain('Checking');
+    expect(submitButton.querySelector('.spin')).toBeTruthy();
+    expect(mocks.createRequest).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveAvailability(allowed);
+    });
+
+    expect(await screen.findByTestId('text-created-pin')).toBeTruthy();
+    expect(mocks.createRequest).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a manual-save alert and keeps the PIN visible when clipboard access is denied', async () => {
     const user = userEvent.setup();
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
