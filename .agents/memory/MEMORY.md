@@ -11,7 +11,7 @@
 - [APK retention policy](apk-retention-policy.md) — preserve the 73-hour pre-download lease, then expire the PIN and related files two hours after the latest successful download.
 - [CAPTCHA scope](captcha-scope.md) — require CAPTCHA on app submission, not logo upload; preserve upload rate and file-size limits.
 - [App request device limits](app-request-device-limits.md) — keep fingerprinting first-party, privacy-limited, and restricted to abuse prevention; never expose it in admin views.
-- [Play Store profile retention](play-store-profile-retention.md) — retain admin profiles 14 days; ZIPs expire sooner; reserve assigned package IDs after request deletion.
+- [Play Store profile retention](play-store-profile-retention.md) — manual deletion releases a package name; automatic expiry keeps it reserved; admins can recover orphan reservations.
 - [WhatsApp message context](whatsapp-message-context.md) — homepage inquiries must not require a PIN; status and submitted-build messages should fill the actual PIN.
 - [Admin authentication and session expiry](admin-login-access-id.md) — keep one access ID, require TOTP or single-use recovery codes after setup, and expire idle sessions.
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.

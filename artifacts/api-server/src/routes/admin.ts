@@ -897,6 +897,10 @@ router.post(
   async (req, res) => {
     const pin = String(req.params.pin);
     const input = RequestAdminPlayStoreSigningSourceUploadBody.parse(req.body);
+    if (input.sizeBytes > PLAY_STORE_SIGNING_SOURCE_LIMIT) {
+      res.status(413).json({ message: "The signing-key bundle is larger than allowed." });
+      return;
+    }
     const [app] = await db
       .select()
       .from(appRequestsTable)
@@ -1555,6 +1559,15 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
       }
       const packageApplicationId =
         app.playStoreApplicationId?.trim().toLowerCase() || null;
+      const [packageReservation] = packageApplicationId
+        ? await tx
+            .select({ appRequestId: playStorePackageNamesTable.appRequestId })
+            .from(playStorePackageNamesTable)
+            .where(
+              eq(playStorePackageNamesTable.applicationId, packageApplicationId),
+            )
+            .limit(1)
+        : [];
       const [otherPackageAssignment] = packageApplicationId
         ? await tx
             .select({ id: appRequestsTable.id })
@@ -1567,7 +1580,10 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
             )
             .limit(1)
         : [];
-      if (!otherPackageAssignment) {
+      const reservationBelongsToAnotherRequest =
+        packageReservation?.appRequestId != null &&
+        packageReservation.appRequestId !== app.id;
+      if (!otherPackageAssignment && !reservationBelongsToAnotherRequest) {
         const packageReservationConditions = [
           eq(playStorePackageNamesTable.appRequestId, app.id),
           packageApplicationId

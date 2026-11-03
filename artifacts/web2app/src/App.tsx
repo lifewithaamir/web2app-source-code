@@ -20,6 +20,7 @@ import {
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
     useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
     useListAdminPlayStoreRequests, useCheckAdminPlayStorePackageName, useGenerateAdminPlayStorePackage,
+     useReleaseAdminPlayStorePackageName,
      useRequestAdminPlayStoreSigningSourceUpload,
      useCompleteAdminPlayStoreSigningSourceUpload,
   getGetAdminDashboardQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
@@ -1633,6 +1634,7 @@ function PlayStorePackageDialog({
       setError('Enter the exact package name from Google Play Console (for example, com.example.myapp).');
       return;
     }
+    let activePhase: 'checking' | 'uploading' | 'building' = 'checking';
     try {
       setPhase('checking');
       const checkedName = await checkPackageNameNow(normalizedId, target.pin);
@@ -1647,6 +1649,7 @@ function PlayStorePackageDialog({
         return;
       }
       if (signingKeyFile) {
+        activePhase = 'uploading';
         setPhase('uploading');
         const signingBundle = await createPlayStoreSigningBundle(signingKeyFile, {
           alias: keyAlias,
@@ -1662,12 +1665,20 @@ function PlayStorePackageDialog({
           headers: { 'Content-Type': 'application/zip' },
           body: signingBundle,
         });
-        if (!result.ok) throw new Error('The signing key could not be uploaded. Try again.');
+        if (!result.ok) {
+          const responseBody = await result.json().catch(() => null);
+          throw new Error(
+            typeof responseBody?.message === 'string'
+              ? responseBody.message
+              : 'The signing key could not be uploaded. ZIP generation has not started; please retry.',
+          );
+        }
         await completeUpload.mutateAsync({
           pin: target.pin,
           data: { objectKey: upload.objectKey },
         });
       }
+      activePhase = 'building';
       setPhase('building');
       await generate.mutateAsync({
         pin: target.pin,
@@ -1676,7 +1687,19 @@ function PlayStorePackageDialog({
       onComplete();
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The package could not be prepared. Check the package name and signing key.');
+      const fetchFailure =
+        caught instanceof TypeError && /fetch/i.test(caught.message);
+      setError(
+        fetchFailure
+          ? activePhase === 'checking'
+            ? 'The server could not check this package name. No signing key was uploaded and ZIP generation did not start. Please retry.'
+            : activePhase === 'uploading'
+              ? 'The signing key upload could not be confirmed. ZIP generation did not start; please retry the upload.'
+              : 'The response was lost while starting ZIP generation. A build may already be running; refresh the Play Store list before retrying.'
+          : caught instanceof Error
+            ? caught.message
+            : 'The package could not be prepared. Check the package name and signing key.',
+      );
       setPhase('idle');
     }
   };
@@ -1889,7 +1912,7 @@ function AdminApps() {
           <AlertDialogTitle>Permanently delete this app request?</AlertDialogTitle>
           <AlertDialogDescription>
             {deleteTarget
-              ? `This will permanently remove “${deleteTarget.appName}” (PIN ${deleteTarget.pin}), its saved app details, PIN sessions, APK, logo, Play Store package and signing ZIPs, plus related upload records. Its Google Play package name will remain reserved, but no request or user details are kept. This cannot be undone.`
+              ? `This permanently removes “${deleteTarget.appName}” (PIN ${deleteTarget.pin}) and its saved files. Its package name will be released for reuse unless another retained request still uses it. Automatic expiry does not release package names.`
               : 'This request and all its related data will be permanently removed.'}
           </AlertDialogDescription>
           {deleteRequest.isError&&<p className="delete-dialog-error" role="alert" data-testid="state-delete-app-dialog-error">Some files could not be removed. The request is still saved; retry after storage and GitHub are available.</p>}
@@ -1917,6 +1940,114 @@ function AdminApps() {
   </AdminShell></AdminGate>;
 }
 
+function AdminPlayStorePackageNameRecovery() {
+  const [applicationId, setApplicationId] = useState('');
+  const [confirmationName, setConfirmationName] = useState('');
+  const [releaseMessage, setReleaseMessage] = useState('');
+  const [releaseError, setReleaseError] = useState('');
+  const releasePackageName = useReleaseAdminPlayStorePackageName();
+  const normalizedApplicationId = applicationId.trim().toLowerCase();
+  const validPackageName = PLAY_STORE_PACKAGE_NAME_PATTERN.test(normalizedApplicationId);
+
+  const requestRelease = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!validPackageName) return;
+    setReleaseMessage('');
+    setReleaseError('');
+    setConfirmationName(normalizedApplicationId);
+  };
+
+  const confirmRelease = async () => {
+    if (!confirmationName) return;
+    try {
+      const result = await releasePackageName.mutateAsync({
+        data: { applicationId: confirmationName },
+      });
+      setReleaseMessage(
+        result.status === 'released'
+          ? `${result.applicationId} is now available.`
+          : `${result.applicationId} was already available.`,
+      );
+      setApplicationId('');
+    } catch (caught) {
+      const details = caught as {
+        message?: string;
+        status?: number;
+        statusCode?: number;
+        data?: { message?: string };
+        response?: { data?: { message?: string } };
+      };
+      setReleaseError(
+        details.data?.message ??
+          details.response?.data?.message ??
+          (details.status === 409 || details.statusCode === 409
+            ? 'This package name is still linked to an app request and cannot be released.'
+            : undefined) ??
+          details.message ??
+          'The package name could not be released. Please try again.',
+      );
+    } finally {
+      setConfirmationName('');
+    }
+  };
+
+  return <>
+    <section className="playstore-package-recovery card-surface" aria-labelledby="package-recovery-title">
+      <div>
+        <h2 id="package-recovery-title">Release an unused package name</h2>
+        <p>Manual request deletion releases its package name. Automatic profile or file expiry keeps reservations. Use this for an orphaned name; one linked to a retained request is protected.</p>
+      </div>
+      <form className="playstore-package-recovery-form" onSubmit={requestRelease}>
+        <label className="application-id-field">
+          <span>Google Play package name</span>
+          <input
+            className="field"
+            type="text"
+            value={applicationId}
+            onChange={(event) => {
+              setApplicationId(event.target.value);
+              setReleaseMessage('');
+              setReleaseError('');
+            }}
+            placeholder="com.example.app"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-testid="input-package-name-release"
+          />
+        </label>
+        <button className="btn-quiet" type="submit" disabled={!validPackageName || releasePackageName.isPending} data-testid="button-release-package-name">
+          Release package name
+        </button>
+      </form>
+      {releaseMessage && <p className="package-recovery-success" role="status">{releaseMessage}</p>}
+      {releaseError && <p className="package-recovery-error" role="alert">{releaseError}</p>}
+    </section>
+
+    <AlertDialog
+      open={Boolean(confirmationName)}
+      onOpenChange={(open) => {
+        if (!open && !releasePackageName.isPending) setConfirmationName('');
+      }}
+    >
+      <AlertDialogContent data-testid="dialog-release-package-name">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Make this package name available?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This removes WebToApp Cloud’s reservation for {confirmationName}. The name can then be used for another request. A name linked to a retained app request will be protected.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={releasePackageName.isPending}>Cancel</AlertDialogCancel>
+          <button className="btn-primary" type="button" onClick={() => void confirmRelease()} disabled={releasePackageName.isPending} data-testid="button-confirm-release-package-name">
+            {releasePackageName.isPending ? 'Releasing…' : 'Make available'}
+          </button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>;
+}
+
 function AdminPlayStoreRequests() {
   const [page,setPage]=useState(1);
   const [playStoreTarget,setPlayStoreTarget]=useState<PlayStorePackageTarget|null>(null);
@@ -1933,6 +2064,7 @@ function AdminPlayStoreRequests() {
       <button className="btn-quiet" onClick={()=>query.refetch()} disabled={query.isFetching} data-testid="button-refresh-playstore"><RefreshCw size={15}/> Refresh</button>
     </div>
     <div className="playstore-security-note"><ShieldCheck size={15}/><span>ZIP files contain a private signing key. Store them securely.</span></div>
+    <AdminPlayStorePackageNameRecovery/>
     <div className="table-toolbar"><div className="table-count">{result?`${result.total} selected request${result.total===1?'':'s'}`:'Loading packages'}</div><span className="field-help">Newest first</span></div>
     {query.isLoading?<div className="table-card card-surface"><div className="table-skeleton"><i/><i/><i/></div></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
       <div className="empty-state card-surface"><div className="empty-icon"><GooglePlayMark/></div><h3>No selected requests</h3><p>Start a Play Store ZIP from the App requests tab.</p></div>:

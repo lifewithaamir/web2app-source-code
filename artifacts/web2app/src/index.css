@@ -1226,9 +1226,21 @@ td>small { display:block;margin-top:4px; }
 .playstore-offer-actions { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px; }
 .playstore-security-note { display:flex;align-items:flex-start;gap:9px;margin:12px 0;padding:12px 14px;background:#fff8e8;border:1px solid #f0e1bc;border-radius:10px;color:#74643d;font-size:10px;line-height:1.55; }
 .playstore-security-note svg { flex:none;color:#ac8a36; }
+.playstore-package-recovery { display:grid;gap:12px;margin:12px 0 16px;padding:16px; }
+.playstore-package-recovery h2 { margin:0;color:#203347;font-size:14px; }
+.playstore-package-recovery p { margin:5px 0 0;color:#70817d;font-size:10px;line-height:1.55; }
+.playstore-package-recovery-form { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px; }
+.playstore-package-recovery-form .application-id-field { min-width:0;margin:0; }
+.playstore-package-recovery-form .btn-quiet { min-height:42px;white-space:nowrap; }
+.playstore-package-recovery .package-recovery-success { color:#267551; }
+.playstore-package-recovery .package-recovery-error { color:#a4433e; }
 .playstore-retention-note { margin:15px 0 10px; }
 .playstore-retention-note p { margin:5px 0 0;color:#71837e;font-size:10px;line-height:1.6; }
 .playstore-request-list { display:grid;gap:12px; }
+@media (max-width: 640px) {
+  .playstore-package-recovery-form { grid-template-columns:1fr; }
+  .playstore-package-recovery-form .btn-quiet { width:100%;justify-content:center; }
+}
 .playstore-request-card { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px;padding:17px; }
 .playstore-request-main { display:flex;align-items:flex-start;gap:13px;min-width:0; }
 .playstore-request-logo { width:56px;height:56px;flex:none;object-fit:contain;background:#f7f8f4;border:1px solid #e6ebe6;border-radius:10px; }
