@@ -3,6 +3,7 @@
 - [Build ETA calibration](build-eta-calibration.md) — keep the customer-facing GitHub Actions duration approximate and configurable; calibrate against customer-triggered runs when available.
 - [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.
 - [Product and APK preview scope](product-preview-scope.md) — the customer-facing product is one website; its phone mockup is illustrative, while Expo source builds the actual APK.
+- [Admin SPA separation](admin-spa-separation.md) — keep the admin console as a separate same-domain SPA; protect data at the API, not by hiding its bundle.
 - [Expo shared config placement](expo-shared-config.md) — keep JSON imported by Expo Metro inside the mobile artifact; workspace-root imports fail bundling.
 - [Preview and callback URLs](preview-callback-urls.md) — browser uploads should work on same-origin routes; GitHub build callbacks still need a reachable public API URL.
 - [APK download fee policy](apk-download-fee-policy.md) — retain the separate $5 ready-download fee and the existing payment, admin-unlock, and PIN-download flow.
@@ -11,13 +12,16 @@
 - [App request device limits](app-request-device-limits.md) — keep fingerprinting first-party, privacy-limited, and restricted to abuse prevention; never expose it in admin views.
 - [Play Store profile retention](play-store-profile-retention.md) — retain admin profiles for 14 days; generated ZIPs expire after 3 days or 2 hours after first download starts.
 - [WhatsApp message context](whatsapp-message-context.md) — homepage inquiries must not require a PIN; status and submitted-build messages should fill the actual PIN.
-- [Admin access and session expiry](admin-login-access-id.md) — preserve single-ID plus CAPTCHA login; send expired sessions to homepage while `/admin` remains branded 404.
+- [Admin authentication and session expiry](admin-login-access-id.md) — keep one access ID, require TOTP or single-use recovery codes after setup, and expire idle sessions.
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.
 - [GitHub dispatch payload limit](github-dispatch-payload-limit.md) — keep repository_dispatch client payloads under 10 top-level properties; nest app config and callbacks.
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
 - [Northflank workspace builds](northflank-workspace-builds.md) — scope production builds to web/API and resolve React peer-type splits locally; don't downgrade shared types.
 - [Database portability](database-portability.md) — use DATABASE_URL across hosts, safely prepare external schemas, and keep Replit-managed database changes on its publish flow.
+- [Integration test database safety](integration-test-db-safety.md) — run API integration tests on isolated databases because failed requests can leak into the admin queue.
+- [Build callback recovery](build-callback-recovery.md) — keep customer builds in progress through short API restarts; retry callback delivery after eight minutes without rebuilding the APK.
 - [APK object storage](apk-object-storage.md) — keep APK binaries out of the database; prefer durable object storage and migrate active files before cutover.
 - [S3 integration isolation](s3-integration-isolation.md) — S3 test fixtures must override inherited R2 settings so they cannot target the configured bucket.
 - [Visitor analytics retention](visitor-analytics-retention.md) — keep visitor analytics for 90 days, matching the returning-visitor window.
+- [Public impact metrics](public-impact-metrics.md) — keep homepage trust stats anonymous and verifiable; a Play Store ZIP download is not a publication.
 - [SPA HTML cache validators](spa-html-cache-validators.md) — serve the app shell with content-based validators; fixed build timestamps can make stale HTML return 304 across releases.

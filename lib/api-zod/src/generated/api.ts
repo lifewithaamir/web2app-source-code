@@ -60,6 +60,37 @@ export const GetPublicConfigResponse = zod.object({
 
 
 /**
+ * @summary Get aggregated public activity for the last 30 days
+ */
+export const getPublicImpactStatsResponseVisitorsMin = 0;
+export const getPublicImpactStatsResponseVisitorsMultipleOf = 1;
+
+export const getPublicImpactStatsResponseAppRequestsMin = 0;
+export const getPublicImpactStatsResponseAppRequestsMultipleOf = 1;
+
+export const getPublicImpactStatsResponseSuccessfulBuildsMin = 0;
+export const getPublicImpactStatsResponseSuccessfulBuildsMultipleOf = 1;
+
+export const getPublicImpactStatsResponseApkDownloadsMin = 0;
+export const getPublicImpactStatsResponseApkDownloadsMultipleOf = 1;
+
+export const getPublicImpactStatsResponsePlayStoreZipDownloadsMin = 0;
+export const getPublicImpactStatsResponsePlayStoreZipDownloadsMultipleOf = 1;
+
+
+
+export const GetPublicImpactStatsResponse = zod.object({
+  "visitors": zod.number().min(getPublicImpactStatsResponseVisitorsMin).multipleOf(getPublicImpactStatsResponseVisitorsMultipleOf),
+  "appRequests": zod.number().min(getPublicImpactStatsResponseAppRequestsMin).multipleOf(getPublicImpactStatsResponseAppRequestsMultipleOf),
+  "successfulBuilds": zod.number().min(getPublicImpactStatsResponseSuccessfulBuildsMin).multipleOf(getPublicImpactStatsResponseSuccessfulBuildsMultipleOf),
+  "apkDownloads": zod.number().min(getPublicImpactStatsResponseApkDownloadsMin).multipleOf(getPublicImpactStatsResponseApkDownloadsMultipleOf),
+  "playStoreZipDownloads": zod.number().min(getPublicImpactStatsResponsePlayStoreZipDownloadsMin).multipleOf(getPublicImpactStatsResponsePlayStoreZipDownloadsMultipleOf),
+  "windowDays": zod.literal(30),
+  "trackingSince": zod.coerce.date()
+})
+
+
+/**
  * @summary Create a short-lived human verification challenge
  */
 export const CreateCaptchaResponse = zod.object({
@@ -328,17 +359,93 @@ export const adminLoginBodyCaptchaIdMin = 36;
 export const adminLoginBodyCaptchaIdMax = 36;
 
 export const adminLoginBodyCaptchaAnswerRegExp = new RegExp('^[0-9]{4}$');
+export const adminLoginBodyAuthenticatorCodeMin = 6;
+export const adminLoginBodyAuthenticatorCodeMax = 32;
+
 
 
 export const AdminLoginBody = zod.object({
   "loginId": zod.string().min(1),
-  "captchaId": zod.string().min(adminLoginBodyCaptchaIdMin).max(adminLoginBodyCaptchaIdMax),
-  "captchaAnswer": zod.string().regex(adminLoginBodyCaptchaAnswerRegExp)
+  "captchaId": zod.string().min(adminLoginBodyCaptchaIdMin).max(adminLoginBodyCaptchaIdMax).optional(),
+  "captchaAnswer": zod.string().regex(adminLoginBodyCaptchaAnswerRegExp).optional(),
+  "authenticatorCode": zod.string().min(adminLoginBodyAuthenticatorCodeMin).max(adminLoginBodyAuthenticatorCodeMax).optional()
 })
 
 export const AdminLoginResponse = zod.object({
   "authenticated": zod.boolean(),
   "username": zod.string().nullable()
+})
+
+
+/**
+ * @summary Get the current admin sign-in requirements
+ */
+export const GetAdminLoginOptionsResponse = zod.object({
+  "totpEnabled": zod.boolean(),
+  "captchaRequired": zod.boolean()
+})
+
+
+/**
+ * @summary Get authenticator enrollment status
+ */
+export const GetAdminTotpSecurityResponse = zod.object({
+  "enabled": zod.boolean()
+})
+
+
+/**
+ * @summary Start authenticator enrollment or replacement
+ */
+export const startAdminTotpSetupBodyCurrentCodeMin = 6;
+export const startAdminTotpSetupBodyCurrentCodeMax = 32;
+
+
+
+export const StartAdminTotpSetupBody = zod.object({
+  "currentCode": zod.string().min(startAdminTotpSetupBodyCurrentCodeMin).max(startAdminTotpSetupBodyCurrentCodeMax).optional()
+})
+
+export const StartAdminTotpSetupResponse = zod.object({
+  "secret": zod.string(),
+  "otpauthUri": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Verify and enable authenticator sign-in
+ */
+export const enableAdminTotpBodyCodeMin = 6;
+export const enableAdminTotpBodyCodeMax = 32;
+
+
+
+export const EnableAdminTotpBody = zod.object({
+  "code": zod.string().min(enableAdminTotpBodyCodeMin).max(enableAdminTotpBodyCodeMax)
+})
+
+export const EnableAdminTotpResponse = zod.object({
+  "enabled": zod.boolean(),
+  "recoveryCodes": zod.array(zod.string())
+})
+
+
+/**
+ * @summary Confirm a replacement authenticator
+ */
+export const replaceAdminTotpBodyCodeMin = 6;
+export const replaceAdminTotpBodyCodeMax = 32;
+
+
+
+export const ReplaceAdminTotpBody = zod.object({
+  "code": zod.string().min(replaceAdminTotpBodyCodeMin).max(replaceAdminTotpBodyCodeMax)
+})
+
+export const ReplaceAdminTotpResponse = zod.object({
+  "enabled": zod.boolean(),
+  "recoveryCodes": zod.array(zod.string())
 })
 
 
@@ -635,7 +742,7 @@ export const listAdminAppsQueryPageSizeMax = 100;
 
 
 export const ListAdminAppsQueryParams = zod.object({
-  "status": zod.enum(['queued', 'building', 'ready', 'failed']).optional(),
+  "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']).optional(),
   "queueOnly": zod.coerce.boolean().optional().describe('Return active builds in first-in, first-out order.'),
   "pin": zod.coerce.string().min(listAdminAppsQueryPinMin).max(listAdminAppsQueryPinMax).regex(listAdminAppsQueryPinRegExp).optional().describe('Find the exact six-digit app request PIN across all pages.'),
   "page": zod.coerce.number().min(1).default(listAdminAppsQueryPageDefault),
@@ -651,10 +758,11 @@ export const ListAdminAppsResponse = zod.object({
   "pin": zod.string(),
   "appName": zod.string(),
   "websiteUrl": zod.string(),
-  "status": zod.enum(['queued', 'building', 'ready', 'failed']),
+  "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
   "expiresAt": zod.coerce.date(),
+  "profileExpiresAt": zod.coerce.date(),
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "queueNumber": zod.number().min(1).multipleOf(listAdminAppsResponseItemsItemQueueNumberMultipleOf).nullish()
 })),
@@ -894,10 +1002,11 @@ export const UpdateAdminAppResponse = zod.object({
   "pin": zod.string(),
   "appName": zod.string(),
   "websiteUrl": zod.string(),
-  "status": zod.enum(['queued', 'building', 'ready', 'failed']),
+  "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
   "expiresAt": zod.coerce.date(),
+  "profileExpiresAt": zod.coerce.date(),
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
   "queueNumber": zod.number().min(1).multipleOf(updateAdminAppResponseQueueNumberMultipleOf).nullish()
 })

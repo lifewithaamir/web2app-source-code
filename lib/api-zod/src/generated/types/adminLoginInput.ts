@@ -13,7 +13,12 @@ export interface AdminLoginInput {
      * @minLength 36
      * @maxLength 36
      */
-  captchaId: string;
+  captchaId?: string;
   /** @pattern ^[0-9]{4}$ */
-  captchaAnswer: string;
+  captchaAnswer?: string;
+  /**
+     * @minLength 6
+     * @maxLength 32
+     */
+  authenticatorCode?: string;
 }

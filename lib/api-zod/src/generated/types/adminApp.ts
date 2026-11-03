@@ -5,17 +5,18 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminAppStatus } from './adminAppStatus';
 import type { AdminPlayStorePackageStatus } from './adminPlayStorePackageStatus';
-import type { BuildStatus } from './buildStatus';
 
 export interface AdminApp {
   pin: string;
   appName: string;
   websiteUrl: string;
-  status: BuildStatus;
+  status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: Date;
   expiresAt: Date;
+  profileExpiresAt: Date;
   playStoreStatus: AdminPlayStorePackageStatus;
   /**
      * @minimum 1

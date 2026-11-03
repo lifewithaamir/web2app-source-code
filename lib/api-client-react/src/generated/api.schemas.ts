@@ -117,6 +117,28 @@ export interface PublicConfig {
   contacts: PublicContact[];
 }
 
+export type PublicImpactStatsWindowDays = typeof PublicImpactStatsWindowDays[keyof typeof PublicImpactStatsWindowDays];
+
+
+export const PublicImpactStatsWindowDays = {
+  NUMBER_30: 30,
+} as const;
+
+export interface PublicImpactStats {
+  /** @minimum 0 */
+  visitors: number;
+  /** @minimum 0 */
+  appRequests: number;
+  /** @minimum 0 */
+  successfulBuilds: number;
+  /** @minimum 0 */
+  apkDownloads: number;
+  /** @minimum 0 */
+  playStoreZipDownloads: number;
+  windowDays: PublicImpactStatsWindowDays;
+  trackingSince: string;
+}
+
 export interface AdminSiteSettings {
   demoVideoTitle: string;
   /** @nullable */
@@ -348,9 +370,50 @@ export interface AdminLoginInput {
      * @minLength 36
      * @maxLength 36
      */
-  captchaId: string;
+  captchaId?: string;
   /** @pattern ^[0-9]{4}$ */
-  captchaAnswer: string;
+  captchaAnswer?: string;
+  /**
+     * @minLength 6
+     * @maxLength 32
+     */
+  authenticatorCode?: string;
+}
+
+export interface AdminLoginOptions {
+  totpEnabled: boolean;
+  captchaRequired: boolean;
+}
+
+export interface AdminTotpSecurity {
+  enabled: boolean;
+}
+
+export interface AdminTotpSetupInput {
+  /**
+     * @minLength 6
+     * @maxLength 32
+     */
+  currentCode?: string;
+}
+
+export interface AdminTotpSetup {
+  secret: string;
+  otpauthUri: string;
+  expiresAt: string;
+}
+
+export interface AdminTotpCodeInput {
+  /**
+     * @minLength 6
+     * @maxLength 32
+     */
+  code: string;
+}
+
+export interface AdminTotpEnabled {
+  enabled: boolean;
+  recoveryCodes: string[];
 }
 
 export interface AdminSession {
@@ -394,6 +457,17 @@ export interface UpdateAdminStorageLimit {
   limitGb: number;
 }
 
+export type AdminAppStatus = typeof AdminAppStatus[keyof typeof AdminAppStatus];
+
+
+export const AdminAppStatus = {
+  queued: 'queued',
+  building: 'building',
+  ready: 'ready',
+  failed: 'failed',
+  expired: 'expired',
+} as const;
+
 export type AdminPlayStorePackageStatus = typeof AdminPlayStorePackageStatus[keyof typeof AdminPlayStorePackageStatus];
 
 
@@ -410,10 +484,11 @@ export interface AdminApp {
   pin: string;
   appName: string;
   websiteUrl: string;
-  status: BuildStatus;
+  status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: string;
   expiresAt: string;
+  profileExpiresAt: string;
   playStoreStatus: AdminPlayStorePackageStatus;
   /**
      * @minimum 1
@@ -590,7 +665,7 @@ export type FailBuildBody = {
 };
 
 export type ListAdminAppsParams = {
-status?: BuildStatus;
+status?: AdminAppStatus;
 /**
  * Return active builds in first-in, first-out order.
  */

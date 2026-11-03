@@ -39,6 +39,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicConfig"
+  /public/impact-stats:
+    get:
+      operationId: getPublicImpactStats
+      tags: [public]
+      summary: Get aggregated public activity for the last 30 days
+      responses:
+        "200":
+          description: Anonymous service activity totals; no customer records are exposed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicImpactStats"
   /security/captcha:
     post:
       operationId: createCaptcha
@@ -383,6 +395,98 @@ paths:
                 $ref: "#/components/schemas/AdminSession"
         "401":
           description: Invalid credentials
+  /admin/login-options:
+    get:
+      operationId: getAdminLoginOptions
+      tags: [admin]
+      summary: Get the current admin sign-in requirements
+      responses:
+        "200":
+          description: Available sign-in factors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLoginOptions"
+  /admin/totp/security:
+    get:
+      operationId: getAdminTotpSecurity
+      tags: [admin]
+      summary: Get authenticator enrollment status
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Authenticator status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTotpSecurity"
+  /admin/totp/setup:
+    post:
+      operationId: startAdminTotpSetup
+      tags: [admin]
+      summary: Start authenticator enrollment or replacement
+      security:
+        - adminSession: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminTotpSetupInput"
+      responses:
+        "200":
+          description: Authenticator enrollment instructions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTotpSetup"
+        "401":
+          description: Current authenticator code is invalid
+  /admin/totp/enable:
+    post:
+      operationId: enableAdminTotp
+      tags: [admin]
+      summary: Verify and enable authenticator sign-in
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminTotpCodeInput"
+      responses:
+        "200":
+          description: Authenticator enabled with one-time recovery codes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTotpEnabled"
+        "400":
+          description: Enrollment expired or code invalid
+  /admin/totp/replace:
+    post:
+      operationId: replaceAdminTotp
+      tags: [admin]
+      summary: Confirm a replacement authenticator
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminTotpCodeInput"
+      responses:
+        "200":
+          description: Authenticator replaced with new one-time recovery codes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTotpEnabled"
+        "400":
+          description: Enrollment expired or code invalid
   /admin/session:
     get:
       operationId: getAdminSession
@@ -590,7 +694,7 @@ paths:
         - in: query
           name: status
           schema:
-            $ref: "#/components/schemas/BuildStatus"
+            $ref: "#/components/schemas/AdminAppStatus"
         - in: query
           name: queueOnly
           description: Return active builds in first-in, first-out order.
@@ -1164,6 +1268,37 @@ components:
           items:
             $ref: "#/components/schemas/PublicContact"
       required: [brandName, slogan, downloadFeeUsd, downloadFeeRequired, playStoreOfferUsd, buildEstimateMinutes, siteUrl, demoVideoTitle, demoVideoEmbedUrl, googleTagId, activeAds, paymentMethods, contacts]
+    PublicImpactStats:
+      type: object
+      properties:
+        visitors:
+          type: number
+          multipleOf: 1
+          minimum: 0
+        appRequests:
+          type: number
+          multipleOf: 1
+          minimum: 0
+        successfulBuilds:
+          type: number
+          multipleOf: 1
+          minimum: 0
+        apkDownloads:
+          type: number
+          multipleOf: 1
+          minimum: 0
+        playStoreZipDownloads:
+          type: number
+          multipleOf: 1
+          minimum: 0
+        windowDays:
+          type: number
+          multipleOf: 1
+          enum: [30]
+        trackingSince:
+          type: string
+          format: date-time
+      required: [visitors, appRequests, successfulBuilds, apkDownloads, playStoreZipDownloads, windowDays, trackingSince]
     AdPlacement:
       type: string
       enum: [header, sidebar, content, footer]
@@ -1464,7 +1599,61 @@ components:
         captchaAnswer:
           type: string
           pattern: "^[0-9]{4}$"
-      required: [loginId, captchaId, captchaAnswer]
+        authenticatorCode:
+          type: string
+          minLength: 6
+          maxLength: 32
+      required: [loginId]
+    AdminLoginOptions:
+      type: object
+      properties:
+        totpEnabled:
+          type: boolean
+        captchaRequired:
+          type: boolean
+      required: [totpEnabled, captchaRequired]
+    AdminTotpSecurity:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required: [enabled]
+    AdminTotpSetupInput:
+      type: object
+      properties:
+        currentCode:
+          type: string
+          minLength: 6
+          maxLength: 32
+    AdminTotpSetup:
+      type: object
+      properties:
+        secret:
+          type: string
+        otpauthUri:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+      required: [secret, otpauthUri, expiresAt]
+    AdminTotpCodeInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 32
+      required: [code]
+    AdminTotpEnabled:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+      required: [enabled, recoveryCodes]
     AdminSession:
       type: object
       properties:
@@ -1541,7 +1730,7 @@ components:
         websiteUrl:
           type: string
         status:
-          $ref: "#/components/schemas/BuildStatus"
+          $ref: "#/components/schemas/AdminAppStatus"
         isUnlocked:
           type: boolean
         createdAt:
@@ -1550,13 +1739,19 @@ components:
         expiresAt:
           type: string
           format: date-time
+        profileExpiresAt:
+          type: string
+          format: date-time
         playStoreStatus:
           $ref: "#/components/schemas/AdminPlayStorePackageStatus"
         queueNumber:
           type: ["number", "null"]
           minimum: 1
           multipleOf: 1
-      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, expiresAt, playStoreStatus]
+      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, expiresAt, profileExpiresAt, playStoreStatus]
+    AdminAppStatus:
+      type: string
+      enum: [queued, building, ready, failed, expired]
     AdminAppPage:
       type: object
       properties:

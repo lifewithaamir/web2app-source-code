@@ -101,25 +101,21 @@ jobs:
           BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
           BUILD_RUN_ID: ${{ github.run_id }}
         run: |
-          BODY="$(jq -cn \
+          CALLBACK_BODY="$(jq -cn \
             --arg runId "$BUILD_RUN_ID" \
             '{runId: $runId}')"
-          curl --fail-with-body --show-error --retry 3 \
-            --request POST \
-            --header 'Content-Type: application/json' \
-            --data "$BODY" \
-            "$BUILD_COMPLETE_URL"
+          CALLBACK_URL="$BUILD_COMPLETE_URL" \
+          CALLBACK_BODY="$CALLBACK_BODY" \
+            bash .github/scripts/retry-api-callback.sh
 
       - name: Mark app request failed
         if: failure() && github.event_name == 'repository_dispatch'
         env:
           BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
         run: |
-          curl --fail-with-body --show-error --retry 2 \
-            --request POST \
-            --header 'Content-Type: application/json' \
-            --data '{"errorMessage":"The Android build failed. Review the GitHub Actions run for details."}' \
-            "$BUILD_FAILED_URL"
+          CALLBACK_URL="$BUILD_FAILED_URL" \
+          CALLBACK_BODY='{"errorMessage":"The Android build failed. Review the GitHub Actions run for details."}' \
+            bash .github/scripts/retry-api-callback.sh
 
       - name: Record customer build timing
         if: success() && github.event_name == 'repository_dispatch'

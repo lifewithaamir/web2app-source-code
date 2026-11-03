@@ -9,6 +9,7 @@ import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 loadEnv({ path: path.resolve(import.meta.dirname, '../../.env') });
 
 const rawPort = process.env.PORT ?? '5173';
+const appSurface = process.env.APP_SURFACE;
 
 const port = Number(rawPort);
 
@@ -17,6 +18,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 const basePath = process.env.BASE_PATH || '/';
+const basePathPrefix = basePath === '/' ? '' : new URL(basePath, 'http://vite.local').pathname.replace(/\/$/, '');
 
 const configuredSiteUrl = (() => {
   const value = process.env.SITE_URL?.trim() || "https://webtoappcloud.com";
@@ -135,6 +137,19 @@ const siteMetadataPlugin: Plugin = {
         res.end(isRobots ? robotsTxt : sitemapXml);
         return;
       }
+      const requestPath = new URL(req.url ?? "/", "http://vite.local").pathname;
+      const appPath = basePathPrefix && requestPath.startsWith(basePathPrefix)
+        ? requestPath.slice(basePathPrefix.length) || "/"
+        : requestPath;
+      if (
+        (req.method === "GET" || req.method === "HEAD") &&
+        req.headers.accept?.includes("text/html") &&
+        (appPath === "/admin" || appPath.startsWith("/admin/")) &&
+        !path.extname(appPath)
+      ) {
+        const search = new URL(req.url ?? "/", "http://vite.local").search;
+        req.url = `${basePathPrefix}/admin/index.html${search}`;
+      }
       next();
     });
   },
@@ -185,7 +200,17 @@ export default defineConfig({
   root: path.resolve(import.meta.dirname),
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
-    emptyOutDir: true,
+    emptyOutDir: appSurface !== 'admin',
+    rollupOptions: {
+      input: appSurface === 'public'
+        ? { public: path.resolve(import.meta.dirname, 'index.html') }
+        : appSurface === 'admin'
+          ? { admin: path.resolve(import.meta.dirname, 'admin/index.html') }
+          : {
+              public: path.resolve(import.meta.dirname, 'index.html'),
+              admin: path.resolve(import.meta.dirname, 'admin/index.html'),
+            },
+    },
   },
   server: {
     port,

@@ -4,6 +4,7 @@ import { Router, type IRouter, type Request } from "express";
 import {
   CreateCaptchaResponse,
   GetPublicConfigResponse,
+  GetPublicImpactStatsResponse,
   RecordContactClickBody,
   RequestUploadUrlBody,
   RequestUploadUrlResponse,
@@ -24,6 +25,7 @@ import { buildEstimateMinutesFromEnv } from "../lib/build-estimate";
 import { publicUrlOrRelative } from "../lib/builds";
 import { logger } from "../lib/logger";
 import { siteUrl } from "../lib/marketing";
+import { getPublicImpactStats } from "../lib/public-metrics";
 import {
   allowRequest,
   clientAddress,
@@ -141,6 +143,17 @@ router.get("/public/config", async (req, res) => {
     contacts,
   });
   res.json(data);
+});
+
+router.get("/public/impact-stats", async (_req, res) => {
+  try {
+    const stats = await getPublicImpactStats();
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.json(GetPublicImpactStatsResponse.parse(stats));
+  } catch (error) {
+    logger.error({ err: error }, "Public impact statistics could not be loaded");
+    res.status(503).json({ message: "Public activity statistics are temporarily unavailable." });
+  }
 });
 
 router.post("/security/captcha", async (req, res) => {

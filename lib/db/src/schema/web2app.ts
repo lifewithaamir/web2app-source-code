@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -11,6 +12,7 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const appRequestsTable = pgTable(
   "web2app_app_requests",
@@ -93,6 +95,17 @@ export const adminUsersTable = pgTable(
     id: serial("id").primaryKey(),
     username: varchar("username", { length: 100 }).notNull(),
     passwordHash: text("password_hash").notNull(),
+    totpEnabled: boolean("totp_enabled").notNull().default(false),
+    totpSecretEncrypted: text("totp_secret_encrypted"),
+    totpPendingSecretEncrypted: text("totp_pending_secret_encrypted"),
+    totpPendingExpiresAt: timestamp("totp_pending_expires_at", {
+      withTimezone: true,
+    }),
+    totpLastCounter: integer("totp_last_counter"),
+    totpRecoveryCodeHashes: text("totp_recovery_code_hashes")
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex("web2app_admin_users_username_uidx").on(table.username)],
@@ -215,6 +228,16 @@ export const visitorAnalyticsTable = pgTable(
     index("web2app_visitors_hash_visited_idx").on(table.ipHash, table.visitedAt),
   ],
 );
+
+// Small, anonymous daily totals used for public trust metrics. No customer
+// identifiers or request details are stored in this table.
+export const publicDailyMetricsTable = pgTable("web2app_public_daily_metrics", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  appRequests: integer("app_requests").notNull().default(0),
+  successfulBuilds: integer("successful_builds").notNull().default(0),
+  apkDownloads: integer("apk_downloads").notNull().default(0),
+  playStoreZipDownloads: integer("play_store_zip_downloads").notNull().default(0),
+});
 
 export const contactClicksTable = pgTable(
   "web2app_contact_clicks",

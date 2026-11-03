@@ -10,6 +10,7 @@ await build({
   entryPoints: [
     path.join(sourceDirectory, "github-artifacts.ts"),
     path.join(sourceDirectory, "storage.ts"),
+    path.join(sourceDirectory, "admin-totp.ts"),
   ],
   outdir: outputDirectory,
   entryNames: "[name]",

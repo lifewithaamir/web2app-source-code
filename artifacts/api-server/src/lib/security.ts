@@ -151,7 +151,7 @@ export async function allowRequest(
   maxAttempts: number,
   windowMs: number,
   blockMs: number,
-): Promise<{ allowed: boolean; retryAfterSeconds?: number }> {
+): Promise<{ allowed: boolean; retryAfterSeconds?: number; attempts?: number }> {
   const now = new Date();
   const cutoff = new Date(now.getTime() - windowMs);
   const blockedUntil = new Date(now.getTime() + blockMs);
@@ -187,10 +187,10 @@ export async function allowRequest(
         1,
         Math.ceil((new Date(row.blockedUntil).getTime() - now.getTime()) / 1000),
       ),
+      attempts: row.attempts,
     };
   }
-  void row.attempts;
-  return { allowed: true };
+  return { allowed: true, attempts: row.attempts };
 }
 
 export async function allowOncePerWindow(

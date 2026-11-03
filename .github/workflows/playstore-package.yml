@@ -209,17 +209,13 @@ jobs:
 
       - name: Mark Play Store package ready
         run: |
-          curl --fail-with-body --show-error --retry 3 \
-            --request POST \
-            --header 'Content-Type: application/json' \
-            --data '{}' \
-            "$BUILD_COMPLETE_URL"
+          CALLBACK_URL="$BUILD_COMPLETE_URL" \
+          CALLBACK_BODY='{}' \
+            bash .github/scripts/retry-api-callback.sh
 
       - name: Mark Play Store package failed
         if: failure()
         run: |
-          curl --fail-with-body --show-error --retry 2 \
-            --request POST \
-            --header 'Content-Type: application/json' \
-            --data '{"errorMessage":"The Play Store package could not be completed. Review the private Actions run."}' \
-            "$BUILD_FAILED_URL"
+          CALLBACK_URL="$BUILD_FAILED_URL" \
+          CALLBACK_BODY='{"errorMessage":"The Play Store package could not be completed. Review the private Actions run."}' \
+            bash .github/scripts/retry-api-callback.sh

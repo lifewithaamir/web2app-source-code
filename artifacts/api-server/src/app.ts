@@ -74,10 +74,12 @@ app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 app.use("/api", router);
 const webPublicDirectory = path.resolve(
   process.env.WEB_PUBLIC_DIR ??
-    path.join(process.cwd(), "artifacts/web2app/dist/public"),
+    path.resolve(import.meta.dirname, "../../../artifacts/web2app/dist/public"),
 );
 const webIndexFile = path.join(webPublicDirectory, "index.html");
 const webIndexContent = existsSync(webIndexFile) ? readFileSync(webIndexFile) : null;
+const adminIndexFile = path.join(webPublicDirectory, "admin", "index.html");
+const adminIndexContent = existsSync(adminIndexFile) ? readFileSync(adminIndexFile) : null;
 
 app.use(
   express.static(webPublicDirectory, {
@@ -99,7 +101,9 @@ app.use((req, res, next) => {
     return;
   }
 
-  if (!webIndexContent) {
+  const isAdminPage = req.path === "/admin" || req.path.startsWith("/admin/");
+  const indexContent = isAdminPage ? adminIndexContent : webIndexContent;
+  if (!indexContent) {
     next();
     return;
   }
@@ -112,7 +116,7 @@ app.use((req, res, next) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
-  res.type("html").send(webIndexContent);
+  res.type("html").send(indexContent);
 });
 
 app.use((_req, res) => {

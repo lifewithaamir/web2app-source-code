@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";
 import { createRequire } from "node:module";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -39,6 +39,7 @@ const pins = [];
 const captchaIds = [];
 const objectKeys = new Set();
 const rateLimitKeys = new Set();
+const adminSessionHashes = new Set();
 const clientIps = [];
 let adminUsername;
 let server;
@@ -48,6 +49,7 @@ let pool;
 let apiOrigin;
 let s3Origin;
 let adminCookie;
+let originalAdminTotpState;
 let nextIp = 10;
 let originalFetch;
 
@@ -63,6 +65,43 @@ process.env.FILE_STORAGE_LOCAL_DIR = tempDirectory;
 
 function keyedDigest(value) {
   return createHmac("sha256", TEST_SECRET).update(value).digest("hex");
+}
+
+function rememberAdminSession(response) {
+  const cookie = response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("web2app_admin_session="));
+  const token = cookie?.match(/^web2app_admin_session=([^;]+)/)?.[1];
+  if (!token) return null;
+  adminSessionHashes.add(createHash("sha256").update(decodeURIComponent(token)).digest("hex"));
+  return cookie.split(";")[0];
+}
+
+function totpForCounter(secret, counter) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const key = [];
+  for (const character of secret) {
+    value = (value << 5) | alphabet.indexOf(character);
+    bits += 5;
+    if (bits >= 8) {
+      key.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  const counterBytes = Buffer.alloc(8);
+  counterBytes.writeBigUInt64BE(BigInt(counter));
+  const digest = createHmac("sha1", Buffer.from(key))
+    .update(counterBytes)
+    .digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const binary =
+    ((digest[offset] & 0x7f) << 24) |
+    ((digest[offset + 1] & 0xff) << 16) |
+    ((digest[offset + 2] & 0xff) << 8) |
+    (digest[offset + 3] & 0xff);
+  return String(binary % 1_000_000).padStart(6, "0");
 }
 
 function trackRateLimitKeys(ip, deviceFingerprint = null) {
@@ -298,11 +337,13 @@ async function runDailyRequestLimitPath() {
   await createAppRequest(ip, "Daily limit first request", null, null, deviceFingerprint);
 
   const challenge = await captcha(ip);
+  const secondRequestName = `Daily limit second request ${randomUUID()}`;
+  const secondRequestStartedAt = new Date();
   const secondRequest = await requestJson("/api/apps", {
     method: "POST",
     ip,
     body: {
-      appName: "Daily limit second request",
+      appName: secondRequestName,
       websiteUrl: "https://example.org",
       themeColor: "#123456",
       logoObjectKey: null,
@@ -312,7 +353,26 @@ async function runDailyRequestLimitPath() {
       captchaAnswer: challenge.answer,
     },
   });
+  const unexpectedRequests = await pool.query(
+    `SELECT pin, build_upload_object_key
+       FROM web2app_app_requests
+      WHERE app_name = $1
+        AND website_url = $2
+        AND created_at >= $3`,
+    [secondRequestName, "https://example.org", secondRequestStartedAt],
+  );
+  for (const request of unexpectedRequests.rows) {
+    pins.push(request.pin);
+    if (request.build_upload_object_key) {
+      objectKeys.add(request.build_upload_object_key);
+    }
+  }
   assert.equal(secondRequest.response.status, 429);
+  assert.equal(
+    unexpectedRequests.rowCount,
+    0,
+    "a cooldown-rejected request must not be persisted",
+  );
   assert.match(secondRequest.data.message, /start another app build.*about/i);
   const retryAfterSeconds = Number(secondRequest.response.headers.get("retry-after"));
   assert.ok(retryAfterSeconds > 43_000 && retryAfterSeconds <= 43_200);
@@ -532,12 +592,124 @@ async function runStorageHappyPath(driver) {
     if (login.data.username === ADMIN_DISPLAY_NAME) {
       adminUsername = ADMIN_DISPLAY_NAME;
     }
-    adminCookie = login.response.headers
-      .getSetCookie()
-      .find((value) => value.startsWith("web2app_admin_session="))
-      ?.split(";")[0];
+    adminCookie = rememberAdminSession(login.response);
     assert.ok(adminCookie, "admin login should create an admin session");
   }
+
+  const initialLoginOptions = await requestJson("/api/admin/login-options", {
+    ip,
+  });
+  assert.deepEqual(initialLoginOptions.data, {
+    totpEnabled: false,
+    captchaRequired: true,
+  });
+  const totpSetup = await requestJson("/api/admin/totp/setup", {
+    method: "POST",
+    ip,
+    cookie: adminCookie,
+    body: {},
+  });
+  assert.equal(totpSetup.response.status, 200);
+  assert.match(totpSetup.data.secret, /^[A-Z2-7]{32}$/);
+  assert.match(totpSetup.data.otpauthUri, /^otpauth:\/\/totp\//);
+  const confirmationCounter = Math.floor(Date.now() / 30_000);
+  const enabledTotp = await requestJson("/api/admin/totp/enable", {
+    method: "POST",
+    ip,
+    cookie: adminCookie,
+    body: { code: totpForCounter(totpSetup.data.secret, confirmationCounter) },
+  });
+  assert.equal(enabledTotp.response.status, 200);
+  assert.equal(enabledTotp.data.enabled, true);
+  assert.equal(enabledTotp.data.recoveryCodes.length, 10);
+  const storedTotp = await pool.query(
+    `SELECT totp_enabled, totp_secret_encrypted
+       FROM web2app_admin_users
+      WHERE totp_enabled = true
+        AND totp_secret_encrypted IS NOT NULL
+      ORDER BY id
+      LIMIT 1`,
+  );
+  assert.equal(storedTotp.rows[0].totp_enabled, true);
+  assert.ok(storedTotp.rows[0].totp_secret_encrypted);
+  assert.notEqual(storedTotp.rows[0].totp_secret_encrypted, totpSetup.data.secret);
+
+  const enabledLoginOptions = await requestJson("/api/admin/login-options", { ip });
+  assert.deepEqual(enabledLoginOptions.data, {
+    totpEnabled: true,
+    captchaRequired: false,
+  });
+  const authenticatorCode = totpForCounter(
+    totpSetup.data.secret,
+    Math.floor(Date.now() / 30_000) + 1,
+  );
+  const authenticatorLoginIp = `198.51.100.${nextIp++}`;
+  trackRateLimitKeys(authenticatorLoginIp);
+  const authenticatorLogin = await requestJson("/api/admin/login", {
+    method: "POST",
+    ip: authenticatorLoginIp,
+    body: {
+      loginId: ADMIN_LOGIN_ID,
+      authenticatorCode,
+    },
+  });
+  assert.equal(authenticatorLogin.response.status, 200, "TOTP login should not require CAPTCHA");
+  rememberAdminSession(authenticatorLogin.response);
+  const replayIp = `198.51.100.${nextIp++}`;
+  trackRateLimitKeys(replayIp);
+  const replayedTotpLogin = await requestJson("/api/admin/login", {
+    method: "POST",
+    ip: replayIp,
+    body: { loginId: ADMIN_LOGIN_ID, authenticatorCode },
+  });
+  assert.equal(replayedTotpLogin.response.status, 401, "a TOTP code must not be reused");
+
+  const failedAuthenticatorIp = `198.51.100.${nextIp++}`;
+  trackRateLimitKeys(failedAuthenticatorIp);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const failedLogin = await requestJson("/api/admin/login", {
+      method: "POST",
+      ip: failedAuthenticatorIp,
+      body: { loginId: ADMIN_LOGIN_ID, authenticatorCode: "NOPE00" },
+    });
+    assert.equal(failedLogin.response.status, 401);
+  }
+  const captchaGateOptions = await requestJson("/api/admin/login-options", {
+    ip: failedAuthenticatorIp,
+  });
+  assert.equal(captchaGateOptions.data.captchaRequired, true);
+  const captchaGate = await captcha(failedAuthenticatorIp);
+  const captchaProtectedRecoveryLogin = await requestJson("/api/admin/login", {
+    method: "POST",
+    ip: failedAuthenticatorIp,
+    body: {
+      loginId: ADMIN_LOGIN_ID,
+      authenticatorCode: enabledTotp.data.recoveryCodes[1],
+      captchaId: captchaGate.id,
+      captchaAnswer: captchaGate.answer,
+    },
+  });
+  assert.equal(captchaProtectedRecoveryLogin.response.status, 200);
+  rememberAdminSession(captchaProtectedRecoveryLogin.response);
+
+  const recoveryLoginIp = `198.51.100.${nextIp++}`;
+  trackRateLimitKeys(recoveryLoginIp);
+  const recoveryCode = enabledTotp.data.recoveryCodes[0];
+  const recoveryLogin = await requestJson("/api/admin/login", {
+    method: "POST",
+    ip: recoveryLoginIp,
+    body: { loginId: ADMIN_LOGIN_ID, authenticatorCode: recoveryCode },
+  });
+  assert.equal(recoveryLogin.response.status, 200, "a recovery code should sign in once");
+  rememberAdminSession(recoveryLogin.response);
+  const reusedRecoveryIp = `198.51.100.${nextIp++}`;
+  trackRateLimitKeys(reusedRecoveryIp);
+  const reusedRecoveryLogin = await requestJson("/api/admin/login", {
+    method: "POST",
+    ip: reusedRecoveryIp,
+    body: { loginId: ADMIN_LOGIN_ID, authenticatorCode: recoveryCode },
+  });
+  assert.equal(reusedRecoveryLogin.response.status, 401, "a recovery code must not work twice");
 
   const storedLock = await pool.query(
     "SELECT is_unlocked FROM web2app_app_requests WHERE pin = $1",
@@ -838,6 +1010,17 @@ async function runPlayStoreProfileRetentionPath() {
   assert.equal(s3Objects.has(created.apkObjectKey), false);
   assert.equal(s3Objects.has(logoObjectKey), true);
   assert.equal(s3Objects.has(packageObjectKey), true);
+  const expiredAppList = await requestJson(
+    `/api/admin/apps?page=1&pageSize=100&status=expired&pin=${created.pin}`,
+    { ip, cookie: adminCookie },
+  );
+  assert.equal(expiredAppList.response.status, 200);
+  const expiredApp = expiredAppList.data.items.find((item) => item.pin === created.pin);
+  assert.equal(expiredApp.status, "expired", "admin status reflects expired customer access");
+  assert.equal(
+    new Date(expiredApp.profileExpiresAt).getTime(),
+    new Date(retained.rows[0].play_store_profile_expires_at).getTime(),
+  );
   const packageList = await requestJson(
     "/api/admin/playstore-requests?page=1&pageSize=100",
     { ip, cookie: adminCookie },
@@ -1357,8 +1540,33 @@ async function cleanup() {
         [clientIps.map((ip) => keyedDigest(`visitor:${ip}`))],
       );
       await pool.query("DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])", [pins]);
+      await pool.query(
+        "DELETE FROM web2app_admin_sessions WHERE token_hash = ANY($1::text[])",
+        [[...adminSessionHashes]],
+      );
       if (adminUsername) {
         await pool.query("DELETE FROM web2app_admin_users WHERE username = $1", [adminUsername]);
+      }
+      if (originalAdminTotpState) {
+        await pool.query(
+          `UPDATE web2app_admin_users
+              SET totp_enabled = $1,
+                  totp_secret_encrypted = $2,
+                  totp_pending_secret_encrypted = $3,
+                  totp_pending_expires_at = $4,
+                  totp_last_counter = $5,
+                  totp_recovery_code_hashes = $6
+            WHERE id = $7`,
+          [
+            originalAdminTotpState.totp_enabled,
+            originalAdminTotpState.totp_secret_encrypted,
+            originalAdminTotpState.totp_pending_secret_encrypted,
+            originalAdminTotpState.totp_pending_expires_at,
+            originalAdminTotpState.totp_last_counter,
+            originalAdminTotpState.totp_recovery_code_hashes,
+            originalAdminTotpState.id,
+          ],
+        );
       }
     } finally {
       await pool.end();
@@ -1389,6 +1597,15 @@ test("PIN request, CAPTCHA, build callback, uploads, global fee lock, and APK do
     ssl: { rejectUnauthorized: false },
   });
   await pool.query("SELECT 1");
+  const existingAdminTotp = await pool.query(
+    `SELECT id, totp_enabled, totp_secret_encrypted,
+            totp_pending_secret_encrypted, totp_pending_expires_at,
+            totp_last_counter, totp_recovery_code_hashes
+       FROM web2app_admin_users
+      ORDER BY id
+      LIMIT 1`,
+  );
+  originalAdminTotpState = existingAdminTotp.rows[0] ?? null;
   const workflow = await readFile(
     new URL("../../../.github/workflows/build.yml", import.meta.url),
     "utf8",
@@ -1486,8 +1703,8 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
   try {
     await runLogoUploadPath("local");
     const s3LogoObjectKey = await runLogoUploadPath("s3");
-    await runDailyRequestLimitPath();
     const localBuild = await runStorageHappyPath("local");
+    await runDailyRequestLimitPath();
     await runAdminAppsSearchPath(localBuild.ip);
     await runAdminPaymentQrUploadPath();
     const s3Build = await runStorageHappyPath("s3");

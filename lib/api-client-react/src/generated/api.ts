@@ -28,6 +28,7 @@ import type {
   AdminAppUpdate,
   AdminDashboard,
   AdminLoginInput,
+  AdminLoginOptions,
   AdminPlayStorePackageInput,
   AdminPlayStoreRequest,
   AdminPlayStoreRequestPage,
@@ -36,6 +37,11 @@ import type {
   AdminSiteSettingsInput,
   AdminStorageUsage,
   AdminSystemLogPage,
+  AdminTotpCodeInput,
+  AdminTotpEnabled,
+  AdminTotpSecurity,
+  AdminTotpSetup,
+  AdminTotpSetupInput,
   AppAccessInput,
   AppRequestCreated,
   AppRequestEligibility,
@@ -62,6 +68,7 @@ import type {
   PaymentMethod,
   PaymentMethodInput,
   PublicConfig,
+  PublicImpactStats,
   SuccessResponse,
   UpdateAdminStorageLimit,
   UploadLocalObjectParams,
@@ -239,6 +246,83 @@ export function useGetPublicConfig<TData = Awaited<ReturnType<typeof getPublicCo
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetPublicConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPublicImpactStatsUrl = () => {
+
+
+
+
+  return `/api/public/impact-stats`
+}
+
+/**
+ * @summary Get aggregated public activity for the last 30 days
+ */
+export const getPublicImpactStats = async ( options?: Parameters<typeof customFetch>[1]): Promise<PublicImpactStats> => {
+
+  return customFetch<PublicImpactStats>(getGetPublicImpactStatsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicImpactStatsQueryKey = () => {
+    return [
+    `/api/public/impact-stats`
+    ] as const;
+    }
+
+
+export const getGetPublicImpactStatsQueryOptions = <TData = Awaited<ReturnType<typeof getPublicImpactStats>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicImpactStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicImpactStatsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicImpactStats>>> = ({ signal }) => getPublicImpactStats({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicImpactStats>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPublicImpactStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicImpactStats>>>
+export type GetPublicImpactStatsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get aggregated public activity for the last 30 days
+ */
+
+export function useGetPublicImpactStats<TData = Awaited<ReturnType<typeof getPublicImpactStats>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicImpactStats>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPublicImpactStatsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -1367,6 +1451,373 @@ export const useAdminLogin = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getAdminLoginMutationOptions(options));
+    }
+
+export const getGetAdminLoginOptionsUrl = () => {
+
+
+
+
+  return `/api/admin/login-options`
+}
+
+/**
+ * @summary Get the current admin sign-in requirements
+ */
+export const getAdminLoginOptions = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminLoginOptions> => {
+
+  return customFetch<AdminLoginOptions>(getGetAdminLoginOptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminLoginOptionsQueryKey = () => {
+    return [
+    `/api/admin/login-options`
+    ] as const;
+    }
+
+
+export const getGetAdminLoginOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminLoginOptions>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminLoginOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminLoginOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminLoginOptions>>> = ({ signal }) => getAdminLoginOptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminLoginOptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminLoginOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminLoginOptions>>>
+export type GetAdminLoginOptionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the current admin sign-in requirements
+ */
+
+export function useGetAdminLoginOptions<TData = Awaited<ReturnType<typeof getAdminLoginOptions>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminLoginOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminLoginOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminTotpSecurityUrl = () => {
+
+
+
+
+  return `/api/admin/totp/security`
+}
+
+/**
+ * @summary Get authenticator enrollment status
+ */
+export const getAdminTotpSecurity = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminTotpSecurity> => {
+
+  return customFetch<AdminTotpSecurity>(getGetAdminTotpSecurityUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminTotpSecurityQueryKey = () => {
+    return [
+    `/api/admin/totp/security`
+    ] as const;
+    }
+
+
+export const getGetAdminTotpSecurityQueryOptions = <TData = Awaited<ReturnType<typeof getAdminTotpSecurity>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminTotpSecurity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminTotpSecurityQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminTotpSecurity>>> = ({ signal }) => getAdminTotpSecurity({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminTotpSecurity>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminTotpSecurityQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminTotpSecurity>>>
+export type GetAdminTotpSecurityQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get authenticator enrollment status
+ */
+
+export function useGetAdminTotpSecurity<TData = Awaited<ReturnType<typeof getAdminTotpSecurity>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminTotpSecurity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminTotpSecurityQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartAdminTotpSetupUrl = () => {
+
+
+
+
+  return `/api/admin/totp/setup`
+}
+
+/**
+ * @summary Start authenticator enrollment or replacement
+ */
+export const startAdminTotpSetup = async (adminTotpSetupInput?: AdminTotpSetupInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminTotpSetup> => {
+
+  return customFetch<AdminTotpSetup>(getStartAdminTotpSetupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminTotpSetupInput)
+  }
+);}
+
+
+
+
+
+export const getStartAdminTotpSetupMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAdminTotpSetup>>, TError,{data?: BodyType<AdminTotpSetupInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startAdminTotpSetup>>, TError,{data?: BodyType<AdminTotpSetupInput>}, TContext> => {
+
+const mutationKey = ['startAdminTotpSetup'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startAdminTotpSetup>>, {data?: BodyType<AdminTotpSetupInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  startAdminTotpSetup(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartAdminTotpSetupMutationResult = NonNullable<Awaited<ReturnType<typeof startAdminTotpSetup>>>
+    export type StartAdminTotpSetupMutationBody = BodyType<AdminTotpSetupInput> | undefined
+    export type StartAdminTotpSetupMutationError = ErrorType<void>
+
+    /**
+ * @summary Start authenticator enrollment or replacement
+ */
+export const useStartAdminTotpSetup = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAdminTotpSetup>>, TError,{data?: BodyType<AdminTotpSetupInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startAdminTotpSetup>>,
+        TError,
+        {data?: BodyType<AdminTotpSetupInput>},
+        TContext
+      > => {
+      return useMutation(getStartAdminTotpSetupMutationOptions(options));
+    }
+
+export const getEnableAdminTotpUrl = () => {
+
+
+
+
+  return `/api/admin/totp/enable`
+}
+
+/**
+ * @summary Verify and enable authenticator sign-in
+ */
+export const enableAdminTotp = async (adminTotpCodeInput: AdminTotpCodeInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminTotpEnabled> => {
+
+  return customFetch<AdminTotpEnabled>(getEnableAdminTotpUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminTotpCodeInput)
+  }
+);}
+
+
+
+
+
+export const getEnableAdminTotpMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enableAdminTotp>>, TError,{data: BodyType<AdminTotpCodeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof enableAdminTotp>>, TError,{data: BodyType<AdminTotpCodeInput>}, TContext> => {
+
+const mutationKey = ['enableAdminTotp'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enableAdminTotp>>, {data: BodyType<AdminTotpCodeInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  enableAdminTotp(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnableAdminTotpMutationResult = NonNullable<Awaited<ReturnType<typeof enableAdminTotp>>>
+    export type EnableAdminTotpMutationBody = BodyType<AdminTotpCodeInput>
+    export type EnableAdminTotpMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify and enable authenticator sign-in
+ */
+export const useEnableAdminTotp = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enableAdminTotp>>, TError,{data: BodyType<AdminTotpCodeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof enableAdminTotp>>,
+        TError,
+        {data: BodyType<AdminTotpCodeInput>},
+        TContext
+      > => {
+      return useMutation(getEnableAdminTotpMutationOptions(options));
+    }
+
+export const getReplaceAdminTotpUrl = () => {
+
+
+
+
+  return `/api/admin/totp/replace`
+}
+
+/**
+ * @summary Confirm a replacement authenticator
+ */
+export const replaceAdminTotp = async (adminTotpCodeInput: AdminTotpCodeInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminTotpEnabled> => {
+
+  return customFetch<AdminTotpEnabled>(getReplaceAdminTotpUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminTotpCodeInput)
+  }
+);}
+
+
+
+
+
+export const getReplaceAdminTotpMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceAdminTotp>>, TError,{data: BodyType<AdminTotpCodeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceAdminTotp>>, TError,{data: BodyType<AdminTotpCodeInput>}, TContext> => {
+
+const mutationKey = ['replaceAdminTotp'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceAdminTotp>>, {data: BodyType<AdminTotpCodeInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  replaceAdminTotp(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceAdminTotpMutationResult = NonNullable<Awaited<ReturnType<typeof replaceAdminTotp>>>
+    export type ReplaceAdminTotpMutationBody = BodyType<AdminTotpCodeInput>
+    export type ReplaceAdminTotpMutationError = ErrorType<void>
+
+    /**
+ * @summary Confirm a replacement authenticator
+ */
+export const useReplaceAdminTotp = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceAdminTotp>>, TError,{data: BodyType<AdminTotpCodeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof replaceAdminTotp>>,
+        TError,
+        {data: BodyType<AdminTotpCodeInput>},
+        TContext
+      > => {
+      return useMutation(getReplaceAdminTotpMutationOptions(options));
     }
 
 export const getGetAdminSessionUrl = () => {

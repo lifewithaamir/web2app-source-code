@@ -5,10 +5,10 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { BuildStatus } from './buildStatus';
+import type { AdminAppStatus } from './adminAppStatus';
 
 export type ListAdminAppsParams = {
-status?: BuildStatus;
+status?: AdminAppStatus;
 /**
  * Return active builds in first-in, first-out order.
  */

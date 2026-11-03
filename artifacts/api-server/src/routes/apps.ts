@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { and, count, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter, type Response } from "express";
 import {
   AccessAppStatusBody,
@@ -38,6 +38,7 @@ import {
   verifyCaptcha,
   sessionCookieOptions,
 } from "../lib/security";
+import { incrementPublicMetric } from "../lib/public-metrics";
 import {
   getAppRequestEligibility,
   getAppRequestLimitSettings,
@@ -76,6 +77,7 @@ const allowedLanguages = new Set([
 async function refreshAppRetentionAfterDownload(appRequestId: number): Promise<void> {
   const expiresAt = new Date(Date.now() + APP_DOWNLOAD_RETENTION_MS);
   const downloadedAt = new Date();
+  let updated = false;
   await db.transaction(async (tx) => {
     const [app] = await tx
       .select({ id: appRequestsTable.id })
@@ -89,6 +91,7 @@ async function refreshAppRetentionAfterDownload(appRequestId: number): Promise<v
       .for("update")
       .limit(1);
     if (!app) return;
+    updated = true;
 
     await tx
       .update(appRequestsTable)
@@ -103,6 +106,8 @@ async function refreshAppRetentionAfterDownload(appRequestId: number): Promise<v
       .set({ expiresAt })
       .where(eq(appSessionsTable.appRequestId, appRequestId));
   });
+  if (!updated) return;
+  await incrementPublicMetric("apkDownloads");
   logger.info(
     { appRequestId, expiresAt: expiresAt.toISOString() },
     "Successful APK download refreshed app retention",
@@ -445,6 +450,12 @@ router.post("/apps", async (req, res) => {
   const estimatedWaitMinutes =
     queueNumber === null ? null : estimateQueueWaitMinutes(queueNumber);
 
+  try {
+    await incrementPublicMetric("appRequests");
+  } catch (error) {
+    logger.warn({ err: error, appRequestId: created.id }, "Could not update public request metrics");
+  }
+
   res.status(201).json(
     CreateAppRequestResponse.parse({
       pin: created.pin,
@@ -664,12 +675,13 @@ router.post("/internal/builds/:pin/complete", async (req, res) => {
     res.status(409).json({ message: "The uploaded APK could not be verified." });
     return;
   }
+  let completedNow = false;
   await db.transaction(async (tx) => {
     await tx
       .update(uploadTicketsTable)
       .set({ sizeBytes: actualSize, uploadedAt: new Date() })
       .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
-    await tx
+    const [completedApp] = await tx
       .update(appRequestsTable)
       .set({
         status: "ready",
@@ -680,8 +692,22 @@ router.post("/internal/builds/:pin/complete", async (req, res) => {
         githubArtifactId:
           artifactMetadata.artifactId ?? build.app.githubArtifactId,
       })
-      .where(eq(appRequestsTable.id, build.app.id));
+      .where(
+        and(
+          eq(appRequestsTable.id, build.app.id),
+          ne(appRequestsTable.status, "ready"),
+        ),
+      )
+      .returning({ id: appRequestsTable.id });
+    completedNow = Boolean(completedApp);
   });
+  if (completedNow) {
+    try {
+      await incrementPublicMetric("successfulBuilds");
+    } catch (error) {
+      logger.warn({ err: error, pin }, "Could not update public successful-build metrics");
+    }
+  }
   res.json({ success: true });
 });
 

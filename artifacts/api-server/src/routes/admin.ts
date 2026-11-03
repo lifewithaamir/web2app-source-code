@@ -1,9 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, asc, count, desc, eq, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
-import { Router, type IRouter } from "express";
+import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
+import { Router, type IRouter, type Request, type Response } from "express";
 import {
   AdminLoginBody,
   AdminLoginResponse,
+  EnableAdminTotpBody,
+  EnableAdminTotpResponse,
+  GetAdminLoginOptionsResponse,
   CreateContactBody,
   CreateContactResponse,
   CreatePaymentMethodBody,
@@ -13,6 +16,7 @@ import {
   DeletePaymentMethodResponse,
   GetAdminDashboardResponse,
   GetAdminSessionResponse,
+  GetAdminTotpSecurityResponse,
   ListAdminAppsQueryParams,
   ListAdminAppsResponse,
   ListAdminSystemLogsQueryParams,
@@ -35,14 +39,20 @@ import {
   UpdatePaymentMethodBody,
   UpdatePaymentMethodParams,
   UpdatePaymentMethodResponse,
+  ReplaceAdminTotpBody,
+  ReplaceAdminTotpResponse,
+  StartAdminTotpSetupBody,
+  StartAdminTotpSetupResponse,
 } from "@workspace/api-zod";
 import { db } from "@workspace/db";
 import {
+  adminUsersTable,
   adminSessionsTable,
   appRequestsTable,
   contactClicksTable,
   contactSettingsTable,
   paymentMethodsTable,
+  rateLimitsTable,
   systemLogsTable,
   uploadTicketsTable,
   visitorAnalyticsTable,
@@ -56,10 +66,22 @@ import {
 import {
   allowRequest,
   clientAddress,
+  keyedDigest,
+  releaseOncePerWindow,
   sessionCookieOptions,
   tokenDigest,
   verifyCaptcha,
 } from "../lib/security";
+import { incrementPublicMetric } from "../lib/public-metrics";
+import {
+  createTotpProvisioningUri,
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateRecoveryCodes,
+  generateTotpSecret,
+  hashRecoveryCode,
+  matchingTotpCounter,
+} from "../lib/admin-totp";
 import {
   isAppDownloadUnlocked,
   isDownloadFeeRequired,
@@ -90,37 +112,133 @@ const appsTableIdentifier = sql.identifier("web2app_app_requests");
 const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
 const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
 
+router.get("/admin/login-options", async (req, res) => {
+  const [admin] = await db
+    .select({ totpEnabled: adminUsersTable.totpEnabled })
+    .from(adminUsersTable)
+    .orderBy(asc(adminUsersTable.id))
+    .limit(1);
+  const [limits] = await db
+    .select({ attempts: rateLimitsTable.attempts })
+    .from(rateLimitsTable)
+    .where(eq(rateLimitsTable.keyHash, keyedDigest(`admin-login:${clientAddress(req)}`)))
+    .limit(1);
+  res.setHeader("Cache-Control", "no-store");
+  res.json(
+    GetAdminLoginOptionsResponse.parse({
+      totpEnabled: admin?.totpEnabled ?? false,
+      captchaRequired: !admin?.totpEnabled || (limits?.attempts ?? 0) >= 3,
+    }),
+  );
+});
+
+async function consumeAdminTotpCounter(adminId: number, counter: number): Promise<boolean> {
+  const updated = await db
+    .update(adminUsersTable)
+    .set({ totpLastCounter: counter })
+    .where(
+      and(
+        eq(adminUsersTable.id, adminId),
+        sql`(${adminUsersTable.totpLastCounter} IS NULL OR ${adminUsersTable.totpLastCounter} < ${counter})`,
+      ),
+    )
+    .returning({ id: adminUsersTable.id });
+  return updated.length === 1;
+}
+
+async function consumeAdminRecoveryCode(adminId: number, code: string): Promise<boolean> {
+  const digest = hashRecoveryCode(code);
+  if (!digest) return false;
+  const updated = await db
+    .update(adminUsersTable)
+    .set({
+      totpRecoveryCodeHashes: sql`array_remove(${adminUsersTable.totpRecoveryCodeHashes}, ${digest})`,
+    })
+    .where(
+      and(
+        eq(adminUsersTable.id, adminId),
+        sql`${digest} = ANY(${adminUsersTable.totpRecoveryCodeHashes})`,
+      ),
+    )
+    .returning({ id: adminUsersTable.id });
+  return updated.length === 1;
+}
+
+async function verifyAdminTotpOrRecovery(
+  adminId: number,
+  encryptedSecret: string,
+  code: string,
+): Promise<boolean> {
+  let counter: number | null = null;
+  try {
+    counter = matchingTotpCounter(decryptTotpSecret(encryptedSecret), code);
+  } catch {
+    return false;
+  }
+  if (counter !== null) return consumeAdminTotpCounter(adminId, counter);
+  return consumeAdminRecoveryCode(adminId, code);
+}
+
 router.post("/admin/login", async (req, res) => {
   const input = AdminLoginBody.parse(req.body);
-  const rate = await allowRequest(
-    `admin-login:${clientAddress(req)}`,
-    8,
-    15 * 60 * 1000,
-    15 * 60 * 1000,
-  );
+  const limiterKey = `admin-login:${clientAddress(req)}`;
+  const rate = await allowRequest(limiterKey, 8, 15 * 60 * 1000, 15 * 60 * 1000);
   if (!rate.allowed) {
     res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 900));
     res.status(429).json({ message: "Too many sign-in attempts. Please wait and try again." });
     return;
   }
-  if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
-    res.status(401).json({ message: "Login ID or verification code is invalid." });
-    return;
-  }
+
   const configuredLoginId = process.env.ADMIN_LOGIN_ID;
   if (!configuredLoginId) {
     res.status(503).json({
-      message: "Admin login is not configured. Set ADMIN_LOGIN_ID in Replit Secrets.",
+      message: "Admin sign-in is not configured. Please contact the site administrator.",
     });
     return;
   }
   const suppliedDigest = createHash("sha256").update(input.loginId).digest();
   const configuredDigest = createHash("sha256").update(configuredLoginId).digest();
-  if (!timingSafeEqual(suppliedDigest, configuredDigest)) {
+  const loginIdMatches = timingSafeEqual(suppliedDigest, configuredDigest);
+
+  const [storedAdmin] = await db
+    .select({
+      id: adminUsersTable.id,
+      username: adminUsersTable.username,
+      totpEnabled: adminUsersTable.totpEnabled,
+      totpSecretEncrypted: adminUsersTable.totpSecretEncrypted,
+    })
+    .from(adminUsersTable)
+    .orderBy(asc(adminUsersTable.id))
+    .limit(1);
+  const totpEnabled = storedAdmin?.totpEnabled ?? false;
+  const captchaRequired = !totpEnabled || (rate.attempts ?? 0) >= 4;
+  if (
+    captchaRequired &&
+    (!input.captchaId ||
+      !input.captchaAnswer ||
+      !(await verifyCaptcha(input.captchaId, input.captchaAnswer, true)))
+  ) {
     res.status(401).json({ message: "Login ID or verification code is invalid." });
     return;
   }
-  const user = await ensureAdminSessionUser();
+  if (!loginIdMatches) {
+    res.status(401).json({ message: "Login ID or verification code is invalid." });
+    return;
+  }
+
+  const user = storedAdmin ?? await ensureAdminSessionUser();
+  if (totpEnabled) {
+    if (
+      !input.authenticatorCode ||
+      !storedAdmin?.totpSecretEncrypted ||
+      !(await verifyAdminTotpOrRecovery(user.id, storedAdmin.totpSecretEncrypted, input.authenticatorCode))
+    ) {
+      res.status(401).json({ message: "Login ID or verification code is invalid." });
+      return;
+    }
+  }
+
+  await releaseOncePerWindow(limiterKey);
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + ADMIN_IDLE_MS);
   await db.insert(adminSessionsTable).values({
@@ -131,6 +249,150 @@ router.post("/admin/login", async (req, res) => {
   });
   res.cookie(ADMIN_COOKIE_NAME, token, sessionCookieOptions(ADMIN_IDLE_MS));
   res.json(AdminLoginResponse.parse({ authenticated: true, username: user.username }));
+});
+
+router.get("/admin/totp/security", requireAdmin, async (_req, res) => {
+  const admin = res.locals.admin as { id: number };
+  const [user] = await db
+    .select({ enabled: adminUsersTable.totpEnabled })
+    .from(adminUsersTable)
+    .where(eq(adminUsersTable.id, admin.id))
+    .limit(1);
+  res.json(GetAdminTotpSecurityResponse.parse({ enabled: user?.enabled ?? false }));
+});
+
+router.post("/admin/totp/setup", requireAdmin, async (req, res) => {
+  const input = StartAdminTotpSetupBody.parse(req.body ?? {});
+  const admin = res.locals.admin as { id: number };
+  const [user] = await db
+    .select({
+      username: adminUsersTable.username,
+      totpEnabled: adminUsersTable.totpEnabled,
+      totpSecretEncrypted: adminUsersTable.totpSecretEncrypted,
+    })
+    .from(adminUsersTable)
+    .where(eq(adminUsersTable.id, admin.id))
+    .limit(1);
+  if (!user) {
+    res.status(401).json({ message: "Admin sign-in required." });
+    return;
+  }
+  if (user.totpEnabled) {
+    if (!input.currentCode || !user.totpSecretEncrypted) {
+      res.status(401).json({ message: "Enter your current authenticator or recovery code." });
+      return;
+    }
+    if (!(await verifyAdminTotpOrRecovery(admin.id, user.totpSecretEncrypted, input.currentCode))) {
+      res.status(401).json({ message: "The current authenticator or recovery code is invalid." });
+      return;
+    }
+  }
+
+  const secret = generateTotpSecret();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  await db
+    .update(adminUsersTable)
+    .set({
+      totpPendingSecretEncrypted: encryptTotpSecret(secret),
+      totpPendingExpiresAt: expiresAt,
+    })
+    .where(eq(adminUsersTable.id, admin.id));
+  res.setHeader("Cache-Control", "no-store");
+  res.json(
+    StartAdminTotpSetupResponse.parse({
+      secret,
+      otpauthUri: createTotpProvisioningUri(secret, user.username),
+      expiresAt,
+    }),
+  );
+});
+
+async function finishAdminTotpEnrollment(
+  adminId: number,
+  code: string,
+  replacing: boolean,
+): Promise<string[] | null> {
+  const now = new Date();
+  const [user] = await db
+    .select({
+      totpEnabled: adminUsersTable.totpEnabled,
+      pendingSecretEncrypted: adminUsersTable.totpPendingSecretEncrypted,
+      pendingExpiresAt: adminUsersTable.totpPendingExpiresAt,
+    })
+    .from(adminUsersTable)
+    .where(eq(adminUsersTable.id, adminId))
+    .limit(1);
+  if (
+    !user ||
+    user.totpEnabled !== replacing ||
+    !user.pendingSecretEncrypted ||
+    !user.pendingExpiresAt ||
+    user.pendingExpiresAt <= now
+  ) {
+    return null;
+  }
+  let secret: string;
+  try {
+    secret = decryptTotpSecret(user.pendingSecretEncrypted);
+  } catch {
+    return null;
+  }
+  const counter = matchingTotpCounter(secret, code);
+  if (counter === null) return null;
+
+  const recoveryCodes = generateRecoveryCodes();
+  const recoveryHashes = recoveryCodes.map(hashRecoveryCode);
+  const saved = await db
+    .update(adminUsersTable)
+    .set({
+      totpEnabled: true,
+      totpSecretEncrypted: user.pendingSecretEncrypted,
+      totpPendingSecretEncrypted: null,
+      totpPendingExpiresAt: null,
+      totpLastCounter: counter,
+      totpRecoveryCodeHashes: recoveryHashes,
+    })
+    .where(
+      and(
+        eq(adminUsersTable.id, adminId),
+        eq(adminUsersTable.totpEnabled, replacing),
+        eq(adminUsersTable.totpPendingSecretEncrypted, user.pendingSecretEncrypted),
+        gt(adminUsersTable.totpPendingExpiresAt, now),
+      ),
+    )
+    .returning({ id: adminUsersTable.id });
+  return saved.length === 1 ? recoveryCodes : null;
+}
+
+async function respondWithTotpEnrollment(
+  req: Request,
+  res: Response,
+  replacing: boolean,
+) {
+  const bodySchema = replacing ? ReplaceAdminTotpBody : EnableAdminTotpBody;
+  const input = bodySchema.parse(req.body);
+  const admin = res.locals.admin as { id: number; tokenHash: string };
+  const recoveryCodes = await finishAdminTotpEnrollment(admin.id, input.code, replacing);
+  if (!recoveryCodes) {
+    res.status(400).json({
+      message: "That code could not be verified. Check the app time and try again.",
+    });
+    return;
+  }
+  await db
+    .delete(adminSessionsTable)
+    .where(and(eq(adminSessionsTable.adminUserId, admin.id), ne(adminSessionsTable.tokenHash, admin.tokenHash)));
+  res.setHeader("Cache-Control", "no-store");
+  const responseSchema = replacing ? ReplaceAdminTotpResponse : EnableAdminTotpResponse;
+  res.json(responseSchema.parse({ enabled: true, recoveryCodes }));
+}
+
+router.post("/admin/totp/enable", requireAdmin, async (req, res) => {
+  await respondWithTotpEnrollment(req, res, false);
+});
+
+router.post("/admin/totp/replace", requireAdmin, async (req, res) => {
+  await respondWithTotpEnrollment(req, res, true);
 });
 
 router.get("/admin/session", requireAdmin, (_req, res) => {
@@ -254,11 +516,22 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
   const downloadFeeRequired = await isDownloadFeeRequired();
   const page = Math.max(1, Math.floor(params.page ?? 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize ?? 20)));
+  const now = new Date();
   const filters = and(
     params.queueOnly
-      ? inArray(appRequestsTable.status, ["queued", "building"])
+      ? and(
+          inArray(appRequestsTable.status, ["queued", "building"]),
+          gt(appRequestsTable.expiresAt, now),
+        )
       : undefined,
-    params.status ? eq(appRequestsTable.status, params.status) : undefined,
+    params.status === "expired"
+      ? lte(appRequestsTable.expiresAt, now)
+      : params.status
+        ? and(
+            eq(appRequestsTable.status, params.status),
+            gt(appRequestsTable.expiresAt, now),
+          )
+        : undefined,
     params.pin ? eq(appRequestsTable.pin, params.pin) : undefined,
   );
   const queueNumber = sql<number | null>`
@@ -267,6 +540,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         SELECT COUNT(*)::int
         FROM ${appRequestsTable} AS ${queueAlias}
         WHERE ${queueAlias}.${sql.identifier("status")} IN ('queued', 'building')
+          AND ${queueAlias}.${sql.identifier("expires_at")} > ${now}
           AND (
             ${queueAlias}.${sql.identifier("created_at")} <
               ${appsTableIdentifier}.${sql.identifier("created_at")}
@@ -294,6 +568,10 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         isUnlocked: appRequestsTable.isUnlocked,
         createdAt: appRequestsTable.createdAt,
         expiresAt: appRequestsTable.expiresAt,
+        profileExpiresAt: sql<Date>`COALESCE(
+          ${appRequestsTable.playStoreProfileExpiresAt},
+          ${appRequestsTable.createdAt} + INTERVAL '14 days'
+        )`,
         playStoreStatus: appRequestsTable.playStoreStatus,
         queueNumber,
       })
@@ -309,9 +587,10 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
       items: rows.map((app) => ({
         ...app,
         isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
-        status: app.status,
+        status: app.expiresAt <= now ? "expired" : app.status,
         createdAt: app.createdAt.toISOString(),
         expiresAt: app.expiresAt.toISOString(),
+        profileExpiresAt: app.profileExpiresAt.toISOString(),
       })),
       page,
       pageSize,
@@ -657,6 +936,12 @@ router.get(
       res.setHeader("Content-Disposition", `attachment; filename="${safeName}-play-store.zip"`);
       res.setHeader("Cache-Control", "private, no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
+      res.once("finish", () => {
+        if (res.statusCode !== 200) return;
+        void incrementPublicMetric("playStoreZipDownloads").catch((error) => {
+          logger.warn({ err: error, pin }, "Could not update public Play Store ZIP download metrics");
+        });
+      });
       object.body.on("error", (error) => {
         logger.error({ err: error, pin }, "Play Store package download stream failed");
         if (!res.headersSent) res.status(500).end();

@@ -8,14 +8,14 @@ import {
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
-  setBaseUrl, useHealthCheck, useGetPublicConfig, useCreateCaptcha, useRequestUploadUrl, useRecordContactClick,
+  setBaseUrl, useHealthCheck, useGetPublicConfig, useGetPublicImpactStats, useCreateCaptcha, useRequestUploadUrl, useRecordContactClick,
   useCheckAppRequestEligibility,
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
-  useAdminLogin, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useListAdminApps,
+  useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useListAdminApps,
   useUpdateAdminApp, useDeleteAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
-  getGetCurrentAppStatusQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
+  getGetCurrentAppStatusQueryKey, getGetPublicImpactStatsQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
     useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
@@ -33,6 +33,7 @@ import { getContainedImageBounds } from '@/lib/logo-fit';
 import { createDeviceFingerprint } from '@/lib/device-fingerprint';
 import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from '@/lib/i18n';
 import { ENGLISH_MESSAGES } from '@/lib/i18n/messages';
+import { AdminAuthenticatorSettings } from '@/components/admin-authenticator-settings';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
 import buildContract from '../../mobile/constants/app-build-contract.json';
@@ -85,8 +86,8 @@ async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> 
   }
 }
 
-function Brand({ small = false }: { small?: boolean }) {
-  return <Link href="/" data-testid="link-brand" className="brand-lockup">
+function Brand({ small = false, external = false }: { small?: boolean; external?: boolean }) {
+  const content = <>
     <span className={`brand-mark ${small ? 'brand-mark-small' : ''}`} data-testid="brand-motion-mark">
       <img src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="" decoding="async"/>
       <svg className="brand-motion-overlay" viewBox="0 0 64 64" aria-hidden="true">
@@ -95,7 +96,10 @@ function Brand({ small = false }: { small?: boolean }) {
       </svg>
     </span>
     <span className="brand-name">WebToApp <i>Cloud</i></span>
-  </Link>;
+  </>;
+  return external
+    ? <a href={import.meta.env.BASE_URL} data-testid="link-brand" className="brand-lockup">{content}</a>
+    : <Link href="/" data-testid="link-brand" className="brand-lockup">{content}</Link>;
 }
 const DEFAULT_GENERAL_CONTACT_MESSAGE =
   'Hello! I have a question about WebToApp Cloud. Please share more information.';
@@ -475,6 +479,12 @@ function WhatsAppMark() {
 
 function Home() {
   const cfg = useGetPublicConfig();
+  const impact = useGetPublicImpactStats({
+    query: {
+      queryKey: getGetPublicImpactStatsQueryKey(),
+      staleTime: 60_000,
+    },
+  });
   const trackContact = useRecordContactClick();
   useHealthCheck();
   usePageMeta(
@@ -539,6 +549,68 @@ function Home() {
           <div className="art-caption">From browser<br/>to pocket.</div>
         </div>
         <aside className="hero-ad-slot"><AdPlacementBlock placement="sidebar"/></aside>
+      </section>
+      <section className="public-activity shell" aria-labelledby="public-activity-heading" data-testid="public-activity">
+        <div className="public-activity-heading">
+          <div>
+            <div className="eyebrow"><span className="eyebrow-dot"/> OPEN SERVICE ACTIVITY</div>
+            <h2 id="public-activity-heading">Real work, <em>made visible.</em></h2>
+            <p>A clear look at how businesses are using WebToApp Cloud.</p>
+          </div>
+          <span className="activity-period"><Clock size={14}/>{impact.data ? `Last ${impact.data.windowDays} days` : 'Recent activity'}</span>
+        </div>
+        {impact.isLoading ? (
+          <div className="activity-skeleton" role="status" aria-label="Loading public activity">
+            <span className="activity-skeleton-lead"/>
+            <div>{[0, 1, 2, 3].map((item) => <span key={item}/>)}</div>
+          </div>
+        ) : impact.isError || !impact.data ? (
+          <div className="activity-error" role="alert" data-testid="state-public-activity-error">
+            <div>
+              <strong>Activity is temporarily unavailable.</strong>
+              <p>The rest of the site is ready to use. Please try again in a moment.</p>
+            </div>
+            <button type="button" className="activity-retry" onClick={() => { void impact.refetch(); }} data-testid="button-retry-public-activity">
+              <RefreshCw size={14}/> Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="activity-metrics" data-testid="public-activity-metrics">
+              <article className="activity-primary-metric">
+                <span className="activity-metric-label"><Globe2 size={15}/> Unique visitors</span>
+                <strong data-testid="text-activity-visitors">{impact.data.visitors.toLocaleString('en-US')}</strong>
+                <small>Privacy-safe estimate</small>
+              </article>
+              <div className="activity-secondary-metrics">
+                <article>
+                  <span className="activity-metric-label"><ArrowRight size={14}/> App requests</span>
+                  <strong data-testid="text-activity-requests">{impact.data.appRequests.toLocaleString('en-US')}</strong>
+                  <small>Builds requested</small>
+                </article>
+                <article>
+                  <span className="activity-metric-label"><Check size={14}/> Successful builds</span>
+                  <strong data-testid="text-activity-builds">{impact.data.successfulBuilds.toLocaleString('en-US')}</strong>
+                  <small>Android apps built</small>
+                </article>
+                <article>
+                  <span className="activity-metric-label"><ArrowDownToLine size={14}/> APK downloads</span>
+                  <strong data-testid="text-activity-apk-downloads">{impact.data.apkDownloads.toLocaleString('en-US')}</strong>
+                  <small>Install-ready app files</small>
+                </article>
+                <article>
+                  <span className="activity-metric-label"><UploadCloud size={14}/> Play Store packages</span>
+                  <strong data-testid="text-activity-playstore-zips">{impact.data.playStoreZipDownloads.toLocaleString('en-US')}</strong>
+                  <small>ZIP packages downloaded</small>
+                </article>
+              </div>
+            </div>
+            <div className="activity-footnote">
+              <span>Figures cover the last {impact.data.windowDays} days. Tracking began {new Date(impact.data.trackingSince).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}.</span>
+              <span>A downloaded Play Store package is not proof of submission, approval, or publication on Google Play.</span>
+            </div>
+          </>
+        )}
       </section>
       <AdPlacementBlock placement="content"/>
       <section className="proof-strip shell"><div><strong>01</strong><span>No account needed</span></div><div><strong>02</strong><span>Six-digit build PIN</span></div><div><strong>03</strong><span>Your website stays yours</span></div></section>
@@ -754,16 +826,20 @@ function CreatePage() {
       ? `https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(publishingMessage)}`
       : null;
     return <PublicFrame><main className="form-wrap shell page-enter"><div className="success-card card-surface">
-      <div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>Your build has a PIN.</h1>
-      <p>Thank you for visiting WebToApp Cloud. Save this six-digit PIN. Use it with the security check to return to your build; you do not need an account.</p>
+      <div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>{isQueued?'Your app is in the queue.':'Your build has a PIN.'}</h1>
+      <p>Save this six-digit PIN. You’ll need it to check your build; no account is required.</p>
       <div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div>
       <button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button>
       <div className="success-expiry">Customer build access until {new Date(complete.expiresAt).toLocaleDateString()}</div>
-      <div className="build-guidance" data-testid="notice-build-estimate"><Clock size={17}/><div>{isQueued?<><b>Your app is in the build queue.</b><p>You’re number {complete.queueNumber} in line. We estimate your app will be ready in about {complete.estimatedWaitMinutes} minutes. Save your PIN and return after that time. Choose “I have a PIN” to check progress and download your APK when it is ready.</p><small>Queue and build times can vary, so this is an estimate—not a guaranteed finish time.</small></>:<><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status or contact support if it remains failed.</p></>}</div></div>
+      <div className={`build-guidance ${isQueued?'queue-confirmation':''}`} data-testid="notice-build-estimate">
+        {isQueued
+          ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{complete.queueNumber}</strong></div><div className="queue-estimate-copy"><b>Estimated wait: about {complete.estimatedWaitMinutes} minutes</b><p>Actual times can vary. Tap “I have a PIN” below to check progress and download your APK when it’s ready.</p></div></>
+          : <><Clock size={17}/><div><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status or contact support if it remains failed.</p></div></>}
+      </div>
       <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days so we can prepare a Google Play package if you ask. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
       <div className="success-actions">
         {publishingHref&&<a className="btn-quiet playstore-publishing-cta" href={publishingHref} target="_blank" rel="noreferrer noopener" data-testid="link-created-playstore-contact"><GooglePlayMark/><WhatsAppMark/> Ask about Google Play publishing <ExternalLink size={14}/></a>}
-        <Link className="btn-primary" href="/status" data-testid="link-view-status">Check build status <ArrowRight size={16}/></Link>
+        <Link className="btn-primary" href="/status" data-testid="link-view-status">I have a PIN <ArrowRight size={16}/></Link>
       </div>
       <Link href="/" className="back-link" data-testid="link-home">Back to home</Link>
     </div></main></PublicFrame>;
@@ -1034,16 +1110,19 @@ function StatusPage() {
 
 function AdminLogin() {
   usePageMeta('Admin Sign In — WebToApp Cloud','Sign in to the WebToApp Cloud operations console.',true);
-  const session=useGetAdminSession(); const login=useAdminLogin(); const cap=useCreateCaptcha(); const [,go]=useLocation();
-  const [loginId,setLoginId]=useState('');const [captchaAnswer,setCaptchaAnswer]=useState('');const [showLoginId,setShowLoginId]=useState(false);
+  const session=useGetAdminSession(); const login=useAdminLogin(); const options=useGetAdminLoginOptions(); const cap=useCreateCaptcha(); const [,go]=useLocation();
+  const [loginId,setLoginId]=useState('');const [captchaAnswer,setCaptchaAnswer]=useState('');const [authenticatorCode,setAuthenticatorCode]=useState('');const [useRecoveryCode,setUseRecoveryCode]=useState(false);const [showLoginId,setShowLoginId]=useState(false);
   useEffect(()=>{if(session.data?.authenticated)go('/admin/dashboard');},[session.data]);
-  useEffect(()=>{cap.mutate();},[]);
-  const submit=(e:FormEvent)=>{e.preventDefault();if(!cap.data)return;login.mutate({data:{loginId,captchaId:cap.data.id,captchaAnswer}},{onSuccess:()=>{session.refetch();go('/admin/dashboard');},onError:()=>{setCaptchaAnswer('');cap.mutate();}});};
-  return <LocalizedTree><div className="admin-login-page"><div className="admin-login-brand"><Brand/><span>OPERATIONS CONSOLE</span><SiteLanguageSelect/></div><div className="admin-login-card card-surface page-enter"><div className="admin-lock"><LockKeyhole/></div><div className="eyebrow">AUTHORIZED ACCESS ONLY</div><h1>Welcome back.</h1><p>Sign in to manage app requests and service settings.</p>
-     <form onSubmit={submit} className="login-form"><label><span className="label">Login ID</span><span className="admin-access-id-field"><input className="field" type={showLoginId?'text':'password'} autoComplete="off" required value={loginId} onChange={e=>setLoginId(e.target.value)} placeholder="Your private access ID" data-testid="input-admin-login-id"/><button type="button" aria-label={showLoginId?'Hide login ID':'Show login ID'} onClick={()=>setShowLoginId(!showLoginId)} data-testid="button-toggle-login-id">{showLoginId?<EyeOff size={16}/>:<Eye size={16}/>}</button></span><small className="field-help">Enter the same ID configured in Replit Secrets. Short IDs are accepted but less secure.</small></label>
-      <div className="admin-captcha-row"><Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setCaptchaAnswer('');cap.mutate();}} disabled={cap.isPending}/><label><span className="label">Four-digit security check</span><input className="field font-mono" inputMode="numeric" autoComplete="off" required maxLength={4} value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="0000" data-testid="input-admin-captcha"/></label></div>
-      {login.isError&&<LoadError retry={()=>login.reset()} message={errorMessage(login.error)}/>}<button className="btn-primary submit-wide" disabled={login.isPending||!cap.data} data-testid="button-admin-login">{login.isPending?'Signing in…':'Sign in'} <ArrowRight size={16}/></button></form>
-     <Link href="/" className="back-link" data-testid="link-admin-home"><ArrowLeft size={15}/> Return to WebToApp Cloud</Link></div></div></LocalizedTree>;
+  useEffect(()=>{if(options.data?.captchaRequired&&!cap.data&&!cap.isPending)cap.mutate();},[options.data?.captchaRequired]);
+  const submit=(e:FormEvent)=>{e.preventDefault();if(!options.data||(options.data.captchaRequired&&!cap.data))return;const data={loginId,...(options.data.totpEnabled?{authenticatorCode}:{}),...(options.data.captchaRequired&&cap.data?{captchaId:cap.data.id,captchaAnswer}:{})};login.mutate({data},{onSuccess:()=>{session.refetch();go('/admin/dashboard');},onError:()=>{setCaptchaAnswer('');setAuthenticatorCode('');void options.refetch().then((result)=>{if(result.data?.captchaRequired)cap.mutate();});}});};
+  const loginReady=Boolean(options.data)&&(!options.data?.captchaRequired||Boolean(cap.data));
+   return <LocalizedTree><div className="admin-login-page"><div className="admin-login-brand"><Brand external/><span>OPERATIONS CONSOLE</span><SiteLanguageSelect/></div><div className="admin-login-card card-surface page-enter"><div className="admin-lock"><LockKeyhole/></div><div className="eyebrow">AUTHORIZED ACCESS ONLY</div><h1>Welcome back.</h1><p>Sign in to manage app requests and service settings.</p>
+      <form onSubmit={submit} className="login-form"><label><span className="label">Login ID</span><span className="admin-access-id-field"><input className="field" type={showLoginId?'text':'password'} autoComplete="off" required value={loginId} onChange={e=>setLoginId(e.target.value)} placeholder="Your private access ID" data-testid="input-admin-login-id"/><button type="button" aria-label={showLoginId?'Hide login ID':'Show login ID'} onClick={()=>setShowLoginId(!showLoginId)} data-testid="button-toggle-login-id">{showLoginId?<EyeOff size={16}/>:<Eye size={16}/>}</button></span><small className="field-help">Enter your private admin access ID.</small></label>
+       {options.data?.totpEnabled&&<label><span className="label">{useRecoveryCode?'Recovery code':'Six-digit authenticator code'}</span><input className="field font-mono" inputMode={useRecoveryCode?'text':'numeric'} autoComplete="one-time-code" required maxLength={useRecoveryCode?19:6} value={authenticatorCode} onChange={e=>setAuthenticatorCode(useRecoveryCode?e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,19):e.target.value.replace(/\D/g,'').slice(0,6))} placeholder={useRecoveryCode?'ABCD-1234-5678-90EF':'000000'} data-testid="input-admin-authenticator-code"/><button type="button" className="text-button login-factor-toggle" onClick={()=>{setUseRecoveryCode(!useRecoveryCode);setAuthenticatorCode('');}} data-testid="button-toggle-recovery-code">{useRecoveryCode?'Use authenticator code':'Use a recovery code'}</button></label>}
+       {options.data?.captchaRequired&&<div className="admin-captcha-row"><Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setCaptchaAnswer('');cap.mutate();}} disabled={cap.isPending}/><label><span className="label">{options.data.totpEnabled?'Additional security check':'Four-digit security check'}</span><input className="field font-mono" inputMode="numeric" autoComplete="off" required maxLength={4} value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="0000" data-testid="input-admin-captcha"/></label></div>}
+       {options.isError&&<LoadError retry={()=>options.refetch()} message="Could not load sign-in security settings."/>}
+       {login.isError&&<LoadError retry={()=>login.reset()} message={errorMessage(login.error)}/>}<button className="btn-primary submit-wide" disabled={login.isPending||!loginReady} data-testid="button-admin-login">{login.isPending?'Signing in…':'Sign in'} <ArrowRight size={16}/></button></form>
+      <a href={import.meta.env.BASE_URL} className="back-link" data-testid="link-admin-home"><ArrowLeft size={15}/> Return to WebToApp Cloud</a></div></div></LocalizedTree>;
 }
 
 function AdminGate({children}: {children:ReactNode}) {
@@ -1052,7 +1131,7 @@ function AdminGate({children}: {children:ReactNode}) {
   useEffect(()=>{
     if(session.isLoading||session.data?.authenticated)return;
     if(session.isError&&!isUnauthorizedApiError(session.error))return;
-    go('/');
+    go('/admin/login');
   },[session.isLoading,session.data?.authenticated,session.isError,session.error,go]);
   if(session.isLoading)return <div className="admin-loading"><div className="admin-loading-brand"><Brand/></div><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
   if(session.isError&&!isUnauthorizedApiError(session.error))return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
@@ -1068,7 +1147,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     if(!session.data?.authenticated)return;
     let timer:ReturnType<typeof setTimeout>;
     const expire=()=>{
-      goRef.current('/');
+      goRef.current('/admin/login');
       logoutRef.current(undefined,{onSettled:()=>{sessionRefreshRef.current();}});
     };
     const reset=()=>{clearTimeout(timer);timer=setTimeout(expire,15*60*1000);};
@@ -1079,7 +1158,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
   },[session.data?.authenticated]);
    const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='playstore'?'Play Store packages':active==='logs'?'System Logs':active==='storage'?'Storage usage':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
-  return <LocalizedTree><div className="admin-layout"><aside className="admin-sidebar"><Brand/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
+  return <LocalizedTree><div className="admin-layout"><aside className="admin-sidebar"><Brand external/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
     <Link href="/admin/dashboard" className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
     <Link href="/admin/apps" className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
     <Link href="/admin/playstore" className={active==='playstore'?'active':''} data-testid="link-admin-playstore"><GooglePlayMark/> Play Store packages</Link>
@@ -1157,9 +1236,11 @@ function AdminApps() {
   const [page,setPage]=useState(1);const [status,setStatus]=useState('');const [pinInput,setPinInput]=useState('');const [pinFilter,setPinFilter]=useState('');
   const [deleteTarget,setDeleteTarget]=useState<AdminApp|null>(null);
   const queueOnly=status==='queue';
-  const appStatus=status&& !queueOnly?status as 'queued'|'building'|'ready'|'failed':undefined;
+  const appStatus=status&& !queueOnly?status as 'queued'|'building'|'ready'|'failed'|'expired':undefined;
   const listParams={page,pageSize:10,...(appStatus?{status:appStatus}:{}),...(queueOnly?{queueOnly:true}:{}),...(pinFilter?{pin:pinFilter}:{})};
-  const query=useListAdminApps(listParams);
+  const queueCountParams={page:1,pageSize:1,queueOnly:true};
+  const queueCountQuery=useListAdminApps(queueCountParams,{query:{queryKey:getListAdminAppsQueryKey(queueCountParams),refetchInterval:15_000}});
+  const query=useListAdminApps(listParams,{query:{queryKey:getListAdminAppsQueryKey(listParams),refetchInterval:15_000}});
   const downloadPolicy=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
   const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const generatePlayStore=useGenerateAdminPlayStorePackage();const qc=useQueryClient();const result=query.data;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
@@ -1206,7 +1287,7 @@ function AdminApps() {
         <span>All requests</span><small>Newest first</small>
       </button>
       <button type="button" className={`admin-request-tab ${queueOnly?'is-active':''}`} aria-pressed={queueOnly} onClick={()=>{setPage(1);setStatus('queue');}} data-testid="button-tab-build-queue">
-        <span>Build queue</span><small>Waiting and building · oldest first</small>
+        <span className="admin-request-tab-title"><span>Build queue</span>{queueCountQuery.data&&<span className="admin-request-queue-count" data-testid="badge-admin-build-queue" aria-label={`${queueCountQuery.data.total} active build requests`}>{queueCountQuery.data.total}</span>}</span><small>Waiting and building · oldest first</small>
       </button>
       <Link href="/admin/playstore" className="admin-request-tab" data-testid="link-tab-playstore-packages">
         <span>Play Store packages</span><small>Profiles retained for 14 days</small>
@@ -1250,7 +1331,7 @@ function AdminApps() {
           {pinFilter&&<button type="button" className="pin-search-clear" onClick={clearPinSearch} aria-label="Clear PIN search" data-testid="button-clear-app-pin">Clear</button>}
         </form>
         {!queueOnly&&<label className="filter-select"><select value={status} onChange={e=>{setPage(1);setStatus(e.target.value);}} aria-label="Filter by status" data-testid="select-app-status">
-          <option value="">All requests · newest first</option><option value="queued">Queued</option><option value="building">Building</option><option value="ready">Ready</option><option value="failed">Failed</option>
+           <option value="">All requests · newest first</option><option value="queued">Queued</option><option value="building">Building</option><option value="ready">Ready</option><option value="failed">Failed</option><option value="expired">Expired</option>
         </select></label>}
       </div>
     </div>
@@ -1266,7 +1347,9 @@ function AdminApps() {
             <td><span className={`status-pill status-${app.status}`}>{app.status}</span></td>
             <td>{new Date(app.createdAt).toLocaleDateString()}</td>
             <td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td>
-            <td>{!app.playStoreStatus||app.playStoreStatus==='available'
+            <td>{Date.parse(app.profileExpiresAt)<=Date.now()
+              ? <button className="small-action playstore-action" type="button" disabled aria-label={`Play Store profile expired for ${app.appName}`} title="The 14-day app profile has expired." data-testid={`button-generate-playstore-${app.pin}`}>Profile expired</button>
+              : !app.playStoreStatus||app.playStoreStatus==='available'
               ? <button className="small-action playstore-action" type="button" disabled={generatePlayStore.isPending&&generatePlayStore.variables?.pin===app.pin} onClick={()=>startPlayStorePackage(app.pin)} aria-label={`Generate Play Store ZIP for ${app.appName}`} data-testid={`button-generate-playstore-${app.pin}`}>
                   {generatePlayStore.isPending&&generatePlayStore.variables?.pin===app.pin?<><RefreshCw size={12} className="spin"/> Starting…</>:<><GooglePlayMark/> Generate ZIP</>}
                 </button>
@@ -1347,6 +1430,7 @@ function AdminPlayStoreRequests() {
       <div className="playstore-request-list">{result.items.map(app=>{
         const generating=generate.isPending&&generate.variables?.pin===app.pin;
         const retrying=app.packageStatus==='failed';
+        const profileRetained=Date.parse(app.profileExpiresAt)>Date.now();
         return <article className="playstore-request-card card-surface" key={app.pin} data-testid={`row-playstore-${app.pin}`}>
           <div className="playstore-request-main">
             {app.logoUrl?<img className="playstore-request-logo" src={app.logoUrl} alt={`${app.appName} app logo`} loading="lazy"/>:<span className="playstore-request-logo is-empty"><Smartphone size={20}/></span>}
@@ -1359,7 +1443,9 @@ function AdminPlayStoreRequests() {
             </div>
           </div>
           <div className="playstore-request-actions">
-            {app.packageStatus==='ready'
+            {!profileRetained
+              ? <button className="btn-primary" type="button" disabled data-testid={`button-profile-expired-${app.pin}`}>Profile expired</button>
+              : app.packageStatus==='ready'
               ? <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
               : app.packageStatus==='building'
                 ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
@@ -1439,6 +1525,7 @@ function AdminSettings() {
   const contactCategoryLabel=(item:Contact)=>item.category==='unlock_download'?'Download support':item.category==='playstore_publishing'?'Play Store publishing':'Homepage inquiries';
   const uploadQr=async(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024){setUploadError('Choose a PNG, JPG or WebP image under 5 MB.');return;}setUploadError('');setUploadingQr(true);try{const signed=await uploadUrl.mutateAsync({data:{fileName:file.name.slice(0,120),contentType:file.type as 'image/png'|'image/jpeg'|'image/webp',sizeBytes:file.size,purpose:'payment_qr'}});const uploadTarget=new URL(signed.uploadUrl,import.meta.env.VITE_API_BASE_URL?.trim()||window.location.origin).toString();const response=await fetch(uploadTarget,{method:'PUT',headers:{'Content-Type':file.type},body:file});if(!response.ok)throw new Error('The QR image could not be uploaded.');setQr(signed.objectKey);setQrFileName(file.name);}catch(err){setUploadError(errorMessage(err));}finally{setUploadingQr(false);}};
   return <AdminGate><AdminShell active="settings"><div className="admin-page-heading"><div><div className="eyebrow">SERVICE CONFIGURATION</div><h1>Settings</h1><p>Keep payment instructions and customer support contacts up to date.</p></div></div>
+    <AdminAuthenticatorSettings/>
     <section className="settings-section"><div className="settings-heading"><div><h2>Payment methods</h2><p>Shown to customers when a download is ready to unlock.</p></div><button className="btn-primary" onClick={()=>openPayment()} data-testid="button-add-payment"><Plus size={16}/> Add payment method</button></div>
       {payments.isLoading?<div className="settings-skeleton"><i/><i/></div>:payments.isError?<LoadError retry={()=>payments.refetch()}/>:!payments.data?.length?<div className="settings-empty card-surface" data-testid="empty-payment-methods"><span><Settings2/></span><div><b>No payment methods yet</b><p>Add a method to provide customers with payment instructions.</p></div></div>:<div className="settings-list">{payments.data.map(item=><article className="setting-row card-surface" key={item.id} data-testid={`payment-method-${item.id}`}><div className="setting-kind payment-kind"><span className={`active-dot ${item.isActive?'':'inactive'}`}/><div><b>{item.currencyName}</b><small>{item.extraDetails||'No additional instructions'} · {item.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>openPayment(item)} aria-label={`Edit ${item.currencyName}`} data-testid={`button-edit-payment-${item.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>removePayment(item)} aria-label={`Delete ${item.currencyName}`} data-testid={`button-delete-payment-${item.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
     </section>
@@ -1516,7 +1603,7 @@ function AdminGoogleAds() {
   </AdminShell></AdminGate>;
 }
 
-function Router() {
+function usePublicStatusSessionLifecycle() {
   const [location]=useLocation();
   const qc = useQueryClient();
   const previousLocation = useRef(location);
@@ -1544,6 +1631,30 @@ function Router() {
     window.addEventListener('pagehide', endSessionOnExit);
     return () => window.removeEventListener('pagehide', endSessionOnExit);
   }, [location]);
+  return location;
+}
+
+function PublicRouter() {
+  const location=usePublicStatusSessionLifecycle();
+  return <ErrorBoundary resetKey={location}><Switch>
+    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
+    <Route component={NotFound}/>
+  </Switch></ErrorBoundary>;
+}
+
+function AdminRouter() {
+  const [location]=useLocation();
+  return <ErrorBoundary resetKey={location}><Switch>
+    <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
+    <Route path="/admin/storage" component={AdminStorage}/>
+    <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/playstore" component={AdminPlayStoreRequests}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>
+    <Route path="/admin/video-settings" component={AdminVideoSettings}/><Route path="/admin/google-ads" component={AdminGoogleAds}/>
+    <Route path="/admin" component={AdminLogin}/><Route component={NotFound}/>
+  </Switch></ErrorBoundary>;
+}
+
+function Router() {
+  const location=usePublicStatusSessionLifecycle();
   return <ErrorBoundary resetKey={location}><Switch>
     <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
@@ -1553,7 +1664,7 @@ function Router() {
     <Route path="/admin" component={NotFound}/><Route component={NotFound}/>
   </Switch></ErrorBoundary>;
 }
-function AppContent() {
+function AppContent({children}:{children:ReactNode}) {
   const { ready, loadFailed, setLanguage } = useLanguage();
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
@@ -1586,9 +1697,15 @@ function AppContent() {
   }, []);
   if (!ready && loadFailed) return <div className="language-load-error" role="alert"><p>Could not load the selected language.</p><button className="btn-quiet" onClick={()=>setLanguage('en')}>Use English</button></div>;
   if (!ready) return <div className="language-loading" aria-busy="true"/>;
-  return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/,'')}><Router/></WouterRouter><Toaster/></TooltipProvider></QueryClientProvider>;
+  return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/,'')}>{children}<Toaster/></WouterRouter></TooltipProvider></QueryClientProvider>;
 }
 function App() {
-  return <LanguageProvider><AppContent/></LanguageProvider>;
+  return <LanguageProvider><AppContent><Router/></AppContent></LanguageProvider>;
+}
+export function PublicApp() {
+  return <LanguageProvider><AppContent><PublicRouter/></AppContent></LanguageProvider>;
+}
+export function AdminApp() {
+  return <LanguageProvider><AppContent><AdminRouter/></AppContent></LanguageProvider>;
 }
 export default App;

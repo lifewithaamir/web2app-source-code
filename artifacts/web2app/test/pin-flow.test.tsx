@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../src/App';
+import App, { AdminApp, PublicApp } from '../src/App';
 
 const mocks = vi.hoisted(() => ({
   config: {
@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   nextStatus: null as unknown,
   adminAuthenticated: false,
   adminSessionError: null as unknown,
+  adminLoginOptions: { totpEnabled: false, captchaRequired: true },
+  adminTotpEnabled: false,
   adminSiteSettings: {
     demoVideoTitle: 'A quick look at the build process',
     demoVideoUrl: null,
@@ -139,6 +141,36 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isError: false,
       mutate: (input: unknown) => mocks.adminLogin(input),
       reset: vi.fn(),
+    })),
+    useGetAdminLoginOptions: vi.fn(() => ({
+      data: mocks.adminLoginOptions,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(async () => ({ data: mocks.adminLoginOptions })),
+    })),
+    useGetAdminTotpSecurity: vi.fn(() => ({
+      data: { enabled: mocks.adminTotpEnabled },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    })),
+    useStartAdminTotpSetup: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      error: null,
+      mutate: vi.fn(),
+    })),
+    useEnableAdminTotp: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      error: null,
+      mutate: vi.fn(),
+    })),
+    useReplaceAdminTotp: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      error: null,
+      mutate: vi.fn(),
     })),
     useCreateCaptcha: vi.fn(() => ({
       data: mocks.captcha,
@@ -304,6 +336,8 @@ beforeEach(() => {
   mocks.nextStatus = null;
   mocks.adminAuthenticated = false;
   mocks.adminSessionError = null;
+  mocks.adminLoginOptions = { totpEnabled: false, captchaRequired: true };
+  mocks.adminTotpEnabled = false;
   mocks.adminSiteSettings = {
     demoVideoTitle: 'A quick look at the build process',
     demoVideoUrl: null,
@@ -339,6 +373,18 @@ beforeEach(() => {
 });
 
 describe('app request cooldown', () => {
+  it('keeps the public and admin SPA entry points on their own route trees', async () => {
+    goTo('/');
+    const publicView = render(<PublicApp />);
+    expect(await screen.findByTestId('link-create-app')).toBeTruthy();
+    expect(screen.queryByTestId('input-admin-login-id')).toBeNull();
+    publicView.unmount();
+
+    goTo('/admin/login');
+    render(<AdminApp />);
+    expect(await screen.findByTestId('input-admin-login-id')).toBeTruthy();
+  });
+
   it('checks the build limit before the homepage button opens the form', async () => {
     goTo('/');
     mocks.checkRequestEligibility.mockResolvedValueOnce({
@@ -748,15 +794,15 @@ describe('customer PIN return flow', () => {
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect((await screen.findByTestId('text-created-pin')).textContent).toContain('482913');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your app is in the queue.');
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('QUEUE POSITION');
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('#2');
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'You’re number 2 in line.',
+      'Estimated wait: about 50 minutes',
     );
-    expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'ready in about 50 minutes',
-    );
-    expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'not a guaranteed finish time.',
-    );
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('I have a PIN');
+    expect(screen.getByTestId('notice-build-estimate').querySelector('small')).toBeNull();
+    expect(screen.getByTestId('link-view-status').textContent).toContain('I have a PIN');
 
     await user.click(screen.getByTestId('button-copy-pin'));
     expect(mocks.clipboardWrite).toHaveBeenCalledWith('482913');
@@ -992,12 +1038,31 @@ describe('customer PIN return flow', () => {
     });
   });
 
-  it('redirects an expired admin session straight to the homepage', async () => {
+  it('uses the six-digit authenticator instead of CAPTCHA after enrollment', async () => {
+    mocks.adminLoginOptions = { totpEnabled: true, captchaRequired: false };
+    goTo('/admin/login');
+    render(<App />);
+
+    fireEvent.change(await screen.findByTestId('input-admin-login-id'), {
+      target: { value: '1234' },
+    });
+    fireEvent.change(screen.getByTestId('input-admin-authenticator-code'), {
+      target: { value: '483921' },
+    });
+    expect(screen.queryByTestId('input-admin-captcha')).toBeNull();
+    fireEvent.click(screen.getByTestId('button-admin-login'));
+
+    expect(mocks.adminLogin).toHaveBeenCalledWith({
+      data: { loginId: '1234', authenticatorCode: '483921' },
+    });
+  });
+
+  it('redirects an expired admin session to the admin login route', async () => {
     mocks.adminSessionError = Object.assign(new Error('Admin sign-in required.'), { status: 401 });
     goTo('/admin/apps');
     render(<App />);
 
-    expect(await screen.findByText(/Turn your website/i)).toBeTruthy();
+    expect(await screen.findByTestId('input-admin-login-id')).toBeTruthy();
     expect(screen.queryByTestId('input-search-app-pin')).toBeNull();
   });
 
@@ -1079,7 +1144,8 @@ describe('customer PIN return flow', () => {
         status: 'ready',
         isUnlocked: true,
         createdAt: '2026-10-30T09:00:00.000Z',
-        expiresAt: '2026-11-02T09:00:00.000Z',
+        expiresAt: '2099-11-02T09:00:00.000Z',
+        profileExpiresAt: '2099-11-13T09:00:00.000Z',
         playStoreStatus: 'available',
       }],
       page: 1,
@@ -1094,6 +1160,35 @@ describe('customer PIN return flow', () => {
       pin: '609434',
       data: { applicationId: 'com.webtoappcloud.apps.app609434' },
     });
+  });
+
+  it('shows expired customer access and disables ZIP generation after profile retention', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminAppsResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Expired profile',
+        websiteUrl: 'https://example.com',
+        status: 'expired',
+        isUnlocked: false,
+        createdAt: '2026-10-01T09:00:00.000Z',
+        expiresAt: new Date(Date.now() - 60_000).toISOString(),
+        profileExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+        playStoreStatus: 'available',
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/apps');
+    render(<App />);
+
+    expect(await screen.findByText('expired')).toBeTruthy();
+    const generateButton = await screen.findByTestId('button-generate-playstore-609434');
+    expect((generateButton as HTMLButtonElement).disabled).toBe(true);
+    expect(generateButton.textContent).toContain('Profile expired');
+    fireEvent.click(generateButton);
+    expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
   });
 
   it('shows only selected Play Store packages and keeps pagination available', async () => {
@@ -1191,6 +1286,7 @@ describe('customer PIN return flow', () => {
     goTo('/admin/apps');
     render(<App />);
 
+    expect((await screen.findByTestId('badge-admin-build-queue')).textContent).toBe('12');
     fireEvent.click(await screen.findByTestId('button-tab-build-queue'));
 
     await waitFor(() => {
@@ -1201,6 +1297,7 @@ describe('customer PIN return flow', () => {
       });
     });
     expect(screen.getByTestId('button-tab-build-queue').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('badge-admin-build-queue').textContent).toBe('12');
     expect(screen.queryByTestId('select-app-status')).toBeNull();
     expect(screen.getByTestId('text-queue-number-111111').textContent).toBe('#1');
     expect(screen.getByTestId('text-queue-number-222222').textContent).toBe('#2');
