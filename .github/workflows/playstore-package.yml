@@ -189,7 +189,8 @@ jobs:
           # Google Play package
 
           This ZIP contains a signed Android App Bundle (`app-release.aab`), the customer
-          app icon, suggested listing metadata, and its confidential upload key.
+          app icon, suggested listing metadata, and its confidential upload key. It is a
+          Play Console submission package; it does not contain the Android source code.
 
           ## Before publishing
 
@@ -199,6 +200,8 @@ jobs:
             signing instructions.
           - Keep `signing/upload-key.p12` and `signing/UPLOAD-KEY-CREDENTIALS.txt` private.
             They are required to sign future updates. Store a separate secure backup.
+          - Download and securely back up this ZIP while it is available. This request
+            cannot generate another ZIP after the package has been created or expired.
           - Review the suggested app name and descriptions before using them.
           - Add at least two current phone screenshots and a 1024 × 500 feature graphic;
             the feature graphic is included, but screenshots must still be captured from

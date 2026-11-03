@@ -767,6 +767,17 @@ router.post(
       res.status(409).json({ message: "Wait for the current Play Store package build to finish." });
       return;
     }
+    if (
+      app.playStorePackageGeneratedAt ||
+      app.playStoreStatus === "ready" ||
+      app.playStoreStatus === "expired" ||
+      app.playStoreStatus === "removed_early"
+    ) {
+      res.status(409).json({
+        message: "A signing key can only be supplied before the first ZIP is generated. Regeneration is not available.",
+      });
+      return;
+    }
 
     const token = randomBytes(32).toString("hex");
     const tokenHash = tokenDigest(token);
@@ -794,11 +805,11 @@ router.post(
     } catch (error) {
       await db.delete(uploadTicketsTable).where(eq(uploadTicketsTable.tokenHash, tokenHash));
       if (error instanceof StorageCapacityError) {
-        res.status(507).json({ message: "Object storage is full. Free space before uploading the previous ZIP." });
+        res.status(507).json({ message: "Object storage is full. Free space before uploading the signing key." });
         return;
       }
-      logger.error({ err: error, pin }, "Could not create a previous Play Store ZIP upload");
-      res.status(503).json({ message: "The signing-key ZIP upload is temporarily unavailable." });
+      logger.error({ err: error, pin }, "Could not create a private signing-key bundle upload");
+      res.status(503).json({ message: "The signing-key upload is temporarily unavailable." });
     }
   },
 );
@@ -810,7 +821,7 @@ router.post(
     const pin = String(req.params.pin);
     const input = CompleteAdminPlayStoreSigningSourceUploadBody.parse(req.body);
     if (!isValidObjectKey(input.objectKey)) {
-      res.status(400).json({ message: "The uploaded ZIP is invalid." });
+      res.status(400).json({ message: "The uploaded signing-key bundle is invalid." });
       return;
     }
     const [app] = await db
@@ -824,6 +835,17 @@ router.post(
     }
     if (app.playStoreStatus === "building") {
       res.status(409).json({ message: "Wait for the current Play Store package build to finish." });
+      return;
+    }
+    if (
+      app.playStorePackageGeneratedAt ||
+      app.playStoreStatus === "ready" ||
+      app.playStoreStatus === "expired" ||
+      app.playStoreStatus === "removed_early"
+    ) {
+      res.status(409).json({
+        message: "A signing key can only be supplied before the first ZIP is generated. Regeneration is not available.",
+      });
       return;
     }
     const [ticket] = await db
@@ -843,7 +865,7 @@ router.post(
       !(await verifyStoredObject(input.objectKey, ticket.sizeBytes)) ||
       !(await verifyStoredObjectSignature(input.objectKey, PLAY_STORE_PACKAGE_MIME))
     ) {
-      res.status(400).json({ message: "The previous Play Store ZIP is missing, invalid, or expired." });
+      res.status(400).json({ message: "The uploaded signing-key bundle is missing, invalid, or expired." });
       return;
     }
 
@@ -903,19 +925,23 @@ router.post(
       res.status(409).json({ message: "This Play Store package is already being prepared." });
       return;
     }
-    const signingSourceObjectKey =
-      app.playStoreSigningSourceObjectKey ?? app.playStorePackageObjectKey;
-    if (app.playStorePackageGeneratedAt && !signingSourceObjectKey) {
+    if (
+      app.playStorePackageGeneratedAt ||
+      app.playStoreStatus === "ready" ||
+      app.playStoreStatus === "expired" ||
+      app.playStoreStatus === "removed_early"
+    ) {
       res.status(409).json({
-        message:
-          "The previous ZIP has expired. Upload your saved Play Store ZIP first so its signing key can be reused.",
+        message: "A Play Store ZIP was already generated for this request. ZIP regeneration is not available.",
       });
       return;
     }
+    const signingSourceObjectKey =
+      app.playStoreSigningSourceObjectKey ?? app.playStorePackageObjectKey;
     if (signingSourceObjectKey && !(await storedObjectExists(signingSourceObjectKey))) {
       res.status(409).json({
         message:
-          "The saved signing-key ZIP is missing. Upload your saved Play Store ZIP before regenerating.",
+          "The saved signing key is missing. Upload a .p12 or .pfx signing key before generating the ZIP.",
       });
       return;
     }

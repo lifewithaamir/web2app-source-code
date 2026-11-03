@@ -33,6 +33,7 @@ import {
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
 import { createDeviceFingerprint } from '@/lib/device-fingerprint';
+import { createPlayStoreSigningBundle, suggestPlayStorePackageName } from '@/lib/playstore-package';
 import { redirectToPublicHomepage } from '@/lib/admin-session-navigation';
 import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from '@/lib/i18n';
 import { ENGLISH_MESSAGES } from '@/lib/i18n/messages';
@@ -1264,8 +1265,8 @@ function AdminStorage() {
 type PlayStorePackageTarget = {
   pin: string;
   appName: string;
+  websiteUrl: string;
   applicationId?: string;
-  hadPreviousBuild: boolean;
   signingSourceAvailable?: boolean;
 };
 
@@ -1279,7 +1280,10 @@ function PlayStorePackageDialog({
   onComplete: () => void;
 }) {
   const [applicationId, setApplicationId] = useState('');
-  const [sourceZip, setSourceZip] = useState<File | null>(null);
+  const [signingKeyFile, setSigningKeyFile] = useState<File | null>(null);
+  const [keyAlias, setKeyAlias] = useState('');
+  const [keystorePassword, setKeystorePassword] = useState('');
+  const [keyPassword, setKeyPassword] = useState('');
   const [phase, setPhase] = useState<'idle' | 'uploading' | 'building'>('idle');
   const [error, setError] = useState('');
   const requestUpload = useRequestAdminPlayStoreSigningSourceUpload();
@@ -1287,16 +1291,16 @@ function PlayStorePackageDialog({
   const generate = useGenerateAdminPlayStorePackage();
 
   useEffect(() => {
-    setApplicationId('');
-    setSourceZip(null);
+    setApplicationId(target?.applicationId ?? '');
+    setSigningKeyFile(null);
+    setKeyAlias('');
+    setKeystorePassword('');
+    setKeyPassword('');
     setPhase('idle');
     setError('');
-  }, [target?.pin]);
+  }, [target?.pin, target?.applicationId]);
 
   if (!target) return null;
-  const needsOldZip = target.hadPreviousBuild && !target.signingSourceAvailable;
-  const isWebToAppCloudListing =
-    target.appName.replace(/[^a-z0-9]/gi, '').toLowerCase() === 'webtoappcloud';
   const busy = phase !== 'idle';
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1306,26 +1310,24 @@ function PlayStorePackageDialog({
       setError('Enter the exact package name from Google Play Console (for example, com.example.myapp).');
       return;
     }
-    if (needsOldZip && !sourceZip) {
-      setError('Upload the previous Play Store ZIP to reuse the original signing key.');
-      return;
-    }
     try {
-      if (sourceZip) {
-        if (sourceZip.size > 350 * 1024 * 1024) {
-          throw new Error('The previous ZIP must be 350 MB or smaller.');
-        }
+      if (signingKeyFile) {
         setPhase('uploading');
+        const signingBundle = await createPlayStoreSigningBundle(signingKeyFile, {
+          alias: keyAlias,
+          keystorePassword,
+          keyPassword,
+        });
         const upload = await requestUpload.mutateAsync({
           pin: target.pin,
-          data: { sizeBytes: sourceZip.size },
+          data: { sizeBytes: signingBundle.size },
         });
         const result = await fetch(upload.uploadUrl, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/zip' },
-          body: sourceZip,
+          body: signingBundle,
         });
-        if (!result.ok) throw new Error('The previous ZIP could not be uploaded. Try again.');
+        if (!result.ok) throw new Error('The signing key could not be uploaded. Try again.');
         await completeUpload.mutateAsync({
           pin: target.pin,
           data: { objectKey: upload.objectKey },
@@ -1339,7 +1341,7 @@ function PlayStorePackageDialog({
       onComplete();
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The package could not be prepared. Check the package name and previous signing ZIP.');
+      setError(caught instanceof Error ? caught.message : 'The package could not be prepared. Check the package name and signing key.');
       setPhase('idle');
     }
   };
@@ -1350,24 +1352,36 @@ function PlayStorePackageDialog({
         <div><div className="eyebrow">GOOGLE PLAY PACKAGE</div><h2 id="playstore-generate-title">Prepare ZIP for {target.appName}</h2></div>
         <button className="icon-button" type="button" onClick={onClose} disabled={busy} aria-label="Close dialog"><X/></button>
       </div>
-      <p className="field-help">First create or select the app in Google Play Console. Enter its exact package name below; Play Console does not let you change it later. For this listing, use the package name you selected there.</p>
-      {isWebToAppCloudListing&&<p className="playstore-signing-note">For this WebToApp Cloud listing, the requested package name is <span className="font-mono">com.webtoappcloud.app</span>. Confirm it matches the name shown in Play Console.</p>}
+      <p className="field-help">First create or select the app in Google Play Console. Enter that exact package name; Play Console does not let you change it later. A suggested name is not checked for availability.</p>
       <form onSubmit={submit} className="playstore-generate-form">
         <label htmlFor="playstore-application-id">Google Play package name</label>
-        <input id="playstore-application-id" value={applicationId} onChange={event=>setApplicationId(event.target.value.trim().toLowerCase())} placeholder={isWebToAppCloudListing?'com.webtoappcloud.app':'com.example.myapp'} autoComplete="off" required data-testid="input-playstore-application-id"/>
-        {target.hadPreviousBuild&&<div className="playstore-signing-upload">
-          <strong>{needsOldZip?'Previous ZIP needed to keep the same signing key':'Keep the original signing key'}</strong>
-          <p>{needsOldZip?'The saved package is no longer available. Upload your previously downloaded WebToApp Cloud Play Store ZIP. Its signing key will be reused, and the request, APK, logo, and app settings will remain unchanged.':'A retained ZIP will be used automatically. If the server reports that it is missing, you can upload your saved copy here.'}</p>
-          <label htmlFor="playstore-signing-source">Previous Play Store ZIP{needsOldZip?' (required)':' (optional)'}</label>
-          <input id="playstore-signing-source" type="file" accept=".zip,application/zip" onChange={event=>setSourceZip(event.target.files?.[0]??null)} data-testid="input-playstore-signing-source"/>
-          {sourceZip&&<small>{sourceZip.name} · {(sourceZip.size/1024/1024).toFixed(1)} MB</small>}
-        </div>}
-        {target.hadPreviousBuild&&target.signingSourceAvailable&&<p className="playstore-signing-note" role="status">A retained ZIP is available to reuse its original signing key.</p>}
+        <input id="playstore-application-id" value={applicationId} onChange={event=>setApplicationId(event.target.value.trim().toLowerCase())} placeholder="com.example.myapp" autoComplete="off" required data-testid="input-playstore-application-id"/>
+        <div className="playstore-package-name-actions">
+          <button className="btn-quiet" type="button" onClick={()=>setApplicationId(suggestPlayStorePackageName(target.appName,target.websiteUrl))} data-testid="button-suggest-playstore-id">Suggest package name</button>
+          <a className="btn-quiet" href="https://play.google.com/console/" target="_blank" rel="noreferrer" data-testid="link-google-play-console">Open Google Play Console <ExternalLink size={13}/></a>
+        </div>
+        <div className="playstore-signing-upload">
+          <strong>Existing signing key (optional)</strong>
+          <p>Upload a PKCS#12 key to keep using an existing Play Store signing key. Without a key file, a new key is created. The downloadable ZIP includes the AAB, listing assets, key, and credentials—not Android source code.</p>
+          {target.signingSourceAvailable&&<p className="playstore-signing-note" role="status">A saved signing key is available and will be reused automatically unless you upload another one.</p>}
+          <label htmlFor="playstore-signing-key">Signing key file (.p12 or .pfx)</label>
+          <input id="playstore-signing-key" type="file" accept=".p12,.pfx,application/x-pkcs12" onChange={event=>{const file=event.target.files?.[0]??null;setSigningKeyFile(file);if(!file){setKeyAlias('');setKeystorePassword('');setKeyPassword('');}}} data-testid="input-playstore-signing-key"/>
+          {signingKeyFile&&<>
+            <small>{signingKeyFile.name} · {(signingKeyFile.size/1024/1024).toFixed(1)} MB</small>
+            <label htmlFor="playstore-key-alias">Key alias</label>
+            <input id="playstore-key-alias" value={keyAlias} onChange={event=>setKeyAlias(event.target.value)} required autoComplete="off" data-testid="input-playstore-key-alias"/>
+            <label htmlFor="playstore-keystore-password">Keystore password</label>
+            <input id="playstore-keystore-password" type="password" value={keystorePassword} onChange={event=>setKeystorePassword(event.target.value)} required autoComplete="new-password" data-testid="input-playstore-keystore-password"/>
+            <label htmlFor="playstore-key-password">Key password</label>
+            <input id="playstore-key-password" type="password" value={keyPassword} onChange={event=>setKeyPassword(event.target.value)} required autoComplete="new-password" data-testid="input-playstore-key-password"/>
+            <small>Credentials are bundled with the private key for this build and included in the downloadable ZIP. Keep that ZIP private.</small>
+          </>}
+        </div>
         {error&&<p className="delete-dialog-error" role="alert" data-testid="state-playstore-generate-error">{error}</p>}
         <div className="dialog-actions">
           <button className="btn-quiet" type="button" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="btn-primary" type="submit" disabled={busy} data-testid="button-confirm-generate-playstore">
-            {phase==='uploading'?'Saving previous ZIP…':phase==='building'?'Starting build…':'Generate ZIP'} <ArrowRight size={15}/>
+            {phase==='uploading'?'Saving signing key…':phase==='building'?'Starting build…':'Generate ZIP'} <ArrowRight size={15}/>
           </button>
         </div>
       </form>
@@ -1403,7 +1417,7 @@ function AdminApps() {
   const startPlayStorePackage=(app:AdminApp)=>setPlayStoreTarget({
     pin:app.pin,
     appName:app.appName,
-    hadPreviousBuild:Boolean(app.playStorePackageGeneratedAt),
+    websiteUrl:app.websiteUrl,
     signingSourceAvailable:app.signingSourceAvailable,
   });
   const permanentlyDeleteRequest=()=>{
@@ -1582,7 +1596,8 @@ function AdminPlayStoreRequests() {
         const openGenerator=()=>setPlayStoreTarget({
           pin:app.pin,
           appName:app.appName,
-          hadPreviousBuild:Boolean(app.packageGeneratedAt),
+          websiteUrl:app.websiteUrl,
+          applicationId:app.applicationId,
           signingSourceAvailable:app.signingSourceAvailable,
         });
         return <article className="playstore-request-card card-surface" key={app.pin} data-testid={`row-playstore-${app.pin}`}>
@@ -1600,17 +1615,12 @@ function AdminPlayStoreRequests() {
             {!profileRetained
               ? <button className="btn-primary" type="button" disabled data-testid={`button-profile-expired-${app.pin}`}>Profile expired</button>
               : app.packageStatus==='ready'
-              ? <div className="playstore-package-actions">
-                  <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
-                  <button className="btn-quiet" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Regenerate</button>
-                </div>
-              : app.packageStatus==='building'
-                ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
-                : app.packageStatus==='expired'
-                  ? <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Generate again <ArrowRight size={15}/></button>
-                : app.packageStatus==='removed_early'
-                  ? <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Generate again <ArrowRight size={15}/></button>
-                : <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-generate-playstore-${app.pin}`}>{app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
+                ? <a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a>
+                : app.packageStatus==='building'
+                  ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
+                  : app.packageGeneratedAt || app.packageStatus==='expired' || app.packageStatus==='removed_early'
+                    ? <button className="btn-primary" type="button" disabled data-testid={`button-package-not-regenerable-${app.pin}`}>{app.packageStatus==='removed_early'?'ZIP removed':'ZIP expired'}</button>
+                    : <button className="btn-primary" type="button" onClick={openGenerator} data-testid={`button-generate-playstore-${app.pin}`}>{app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
           </div>
         </article>;
       })}</div>}

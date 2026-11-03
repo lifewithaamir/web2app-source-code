@@ -1257,11 +1257,77 @@ describe('customer PIN return flow', () => {
 
     fireEvent.click(await screen.findByTestId('button-generate-playstore-609434'));
     expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
-    fireEvent.change(await screen.findByTestId('input-playstore-application-id'), {
+    const packageName = await screen.findByTestId('input-playstore-application-id') as HTMLInputElement;
+    expect(screen.getByTestId('link-google-play-console').getAttribute('href')).toBe('https://play.google.com/console/');
+    fireEvent.click(screen.getByTestId('button-suggest-playstore-id'));
+    expect(packageName.value).toBe('com.example.playstoretestapp');
+    fireEvent.change(packageName, {
       target: { value: 'com.example.customerapp' },
     });
     fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
     await waitFor(() => {
+      expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
+        pin: '609434',
+        data: { applicationId: 'com.example.customerapp' },
+      });
+    });
+  });
+
+  it('uploads a PKCS#12 signing key bundle before starting the Play Store build', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminAppsResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Customer app',
+        websiteUrl: 'https://example.com',
+        status: 'ready',
+        isUnlocked: true,
+        createdAt: '2026-10-30T09:00:00.000Z',
+        expiresAt: '2099-11-02T09:00:00.000Z',
+        profileExpiresAt: '2099-11-13T09:00:00.000Z',
+        playStoreStatus: 'available',
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    const keyBytes = new Uint8Array([1, 2, 3]);
+    const keyFile = new File([keyBytes], 'upload-key.p12', { type: 'application/x-pkcs12' });
+    Object.defineProperty(keyFile, 'arrayBuffer', {
+      value: async () => keyBytes.buffer,
+    });
+    const fetchUpload = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchUpload);
+    goTo('/admin/apps');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-generate-playstore-609434'));
+    fireEvent.change(screen.getByTestId('input-playstore-application-id'), {
+      target: { value: 'com.example.customerapp' },
+    });
+    fireEvent.change(screen.getByTestId('input-playstore-signing-key'), {
+      target: { files: [keyFile] },
+    });
+    fireEvent.change(screen.getByTestId('input-playstore-key-alias'), {
+      target: { value: 'customer-upload-key' },
+    });
+    fireEvent.change(screen.getByTestId('input-playstore-keystore-password'), {
+      target: { value: 'store-secret' },
+    });
+    fireEvent.change(screen.getByTestId('input-playstore-key-password'), {
+      target: { value: 'key-secret' },
+    });
+    fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
+
+    await waitFor(() => {
+      expect(fetchUpload).toHaveBeenCalledWith('/test-signing-upload', expect.objectContaining({
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/zip' },
+      }));
+      expect(mocks.completeSigningSourceUpload).toHaveBeenCalledWith({
+        pin: '609434',
+        data: { objectKey: 'playstore/test-signing-source.zip' },
+      });
       expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
         pin: '609434',
         data: { applicationId: 'com.example.customerapp' },
@@ -1331,6 +1397,8 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('row-playstore-609434')).toBeTruthy();
     expect(screen.getByText('21 selected requests')).toBeTruthy();
     expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+    expect(screen.getByTestId('button-download-playstore-609434')).toBeTruthy();
+    expect(screen.queryByTestId('button-regenerate-playstore-609434')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => {
@@ -1339,7 +1407,10 @@ describe('customer PIN return flow', () => {
     expect(screen.getByText('Page 2 of 3')).toBeTruthy();
   });
 
-  it('blocks regeneration without the previous ZIP when its signing key is unavailable', async () => {
+  it.each([
+    { status: 'expired', label: 'ZIP expired' },
+    { status: 'removed_early', label: 'ZIP removed' },
+  ] as const)('does not offer regeneration for a $status package', async ({ status, label }) => {
     mocks.adminAuthenticated = true;
     mocks.adminPlayStoreResult = {
       items: [{
@@ -1354,7 +1425,7 @@ describe('customer PIN return flow', () => {
         status: 'ready',
         customerExpiresAt: '2026-11-02T09:00:00.000Z',
         profileExpiresAt: '2099-11-13T09:00:00.000Z',
-        packageStatus: 'expired',
+        packageStatus: status,
         applicationId: 'com.webtoappcloud.apps.app981736',
         packageError: null,
         packageGeneratedAt: '2026-10-30T09:00:00.000Z',
@@ -1369,16 +1440,14 @@ describe('customer PIN return flow', () => {
     goTo('/admin/playstore');
     render(<App />);
 
-    fireEvent.click(await screen.findByTestId('button-regenerate-playstore-981736'));
-    expect(await screen.findByTestId('input-playstore-signing-source')).toBeTruthy();
-    fireEvent.change(screen.getByTestId('input-playstore-application-id'), {
-      target: { value: 'com.webtoappcloud.app' },
-    });
-    fireEvent.click(screen.getByTestId('button-confirm-generate-playstore'));
-    expect((await screen.findByTestId('state-playstore-generate-error')).textContent).toContain(
-      'Upload the previous Play Store ZIP',
-    );
+    expect(await screen.findByTestId('button-package-not-regenerable-981736')).toBeTruthy();
+    const unavailableButton = screen.getByTestId('button-package-not-regenerable-981736') as HTMLButtonElement;
+    expect(unavailableButton.disabled).toBe(true);
+    expect(unavailableButton.textContent).toContain(label);
+    expect(screen.queryByTestId('button-regenerate-playstore-981736')).toBeNull();
+    fireEvent.click(unavailableButton);
     expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('input-playstore-application-id')).toBeNull();
   });
 
   it('searches app requests by PIN and resets pagination before querying', async () => {
