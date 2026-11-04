@@ -86,7 +86,9 @@ async function recordVisitor(req: Request): Promise<void> {
 }
 
 router.get("/public/config", async (req, res) => {
-  await recordVisitor(req);
+  void recordVisitor(req).catch((error) => {
+    logger.warn({ err: error }, "Public visitor analytics could not be recorded");
+  });
   const [contacts, paymentMethods, siteSettings, activeAds] = await Promise.all([
     db
     .select({
