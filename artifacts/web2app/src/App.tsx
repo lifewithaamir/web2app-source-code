@@ -35,7 +35,7 @@ import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
 import { createDeviceFingerprint } from '@/lib/device-fingerprint';
 import { createPlayStoreSigningBundle, suggestPlayStorePackageName } from '@/lib/playstore-package';
-import { redirectToPublicHomepage } from '@/lib/admin-session-navigation';
+import { redirectToAdminLogin } from '@/lib/admin-session-navigation';
 import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from '@/lib/i18n';
 import { ENGLISH_MESSAGES } from '@/lib/i18n/messages';
 import { AdminAuthenticatorSettings } from '@/components/admin-authenticator-settings';
@@ -1345,17 +1345,18 @@ function StatusPage() {
 function AdminLogin() {
   usePageMeta('Admin Sign In — WebToApp Cloud','Sign in to the WebToApp Cloud operations console.',true);
   const session=useGetAdminSession(); const login=useAdminLogin(); const options=useGetAdminLoginOptions(); const cap=useCreateCaptcha(); const [,go]=useLocation();
-  const [loginId,setLoginId]=useState('');const [captchaAnswer,setCaptchaAnswer]=useState('');const [authenticatorCode,setAuthenticatorCode]=useState('');const [useRecoveryCode,setUseRecoveryCode]=useState(false);const [showLoginId,setShowLoginId]=useState(false);
+  const [loginId,setLoginId]=useState('');const [captchaAnswer,setCaptchaAnswer]=useState('');const [authenticatorCode,setAuthenticatorCode]=useState('');const [useRecoveryCode,setUseRecoveryCode]=useState(false);const [showLoginId,setShowLoginId]=useState(false);const [sessionVerificationFailed,setSessionVerificationFailed]=useState(false);
   useEffect(()=>{if(session.data?.authenticated)go('/admin/dashboard');},[session.data]);
   useEffect(()=>{if(options.data?.captchaRequired&&!cap.data&&!cap.isPending)cap.mutate();},[options.data?.captchaRequired]);
-  const submit=(e:FormEvent)=>{e.preventDefault();if(!options.data||(options.data.captchaRequired&&!cap.data))return;const data={loginId,...(options.data.totpEnabled?{authenticatorCode}:{}),...(options.data.captchaRequired&&cap.data?{captchaId:cap.data.id,captchaAnswer}:{})};login.mutate({data},{onSuccess:()=>{session.refetch();go('/admin/dashboard');},onError:()=>{setCaptchaAnswer('');setAuthenticatorCode('');void options.refetch().then((result)=>{if(result.data?.captchaRequired)cap.mutate();});}});};
+  const submit=(e:FormEvent)=>{e.preventDefault();if(!options.data||(options.data.captchaRequired&&!cap.data))return;setSessionVerificationFailed(false);const data={loginId,...(options.data.totpEnabled?{authenticatorCode}:{}),...(options.data.captchaRequired&&cap.data?{captchaId:cap.data.id,captchaAnswer}:{})};login.mutate({data},{onSuccess:async()=>{const result=await session.refetch();if(result.data?.authenticated)go('/admin/dashboard');else setSessionVerificationFailed(true);},onError:()=>{setCaptchaAnswer('');setAuthenticatorCode('');void options.refetch().then((result)=>{if(result.data?.captchaRequired)cap.mutate();});}});};
   const loginReady=Boolean(options.data)&&(!options.data?.captchaRequired||Boolean(cap.data));
    return <LocalizedTree><div className="admin-login-page"><div className="admin-login-brand"><Brand external/><span>OPERATIONS CONSOLE</span><SiteLanguageSelect/></div><div className="admin-login-card card-surface page-enter"><div className="admin-lock"><LockKeyhole/></div><div className="eyebrow">AUTHORIZED ACCESS ONLY</div><h1>Welcome back.</h1><p>Sign in to manage app requests and service settings.</p>
       <form onSubmit={submit} className="login-form"><label><span className="label">Login ID</span><span className="admin-access-id-field"><input className="field" type={showLoginId?'text':'password'} autoComplete="off" required value={loginId} onChange={e=>setLoginId(e.target.value)} placeholder="Your private access ID" data-testid="input-admin-login-id"/><button type="button" aria-label={showLoginId?'Hide login ID':'Show login ID'} onClick={()=>setShowLoginId(!showLoginId)} data-testid="button-toggle-login-id">{showLoginId?<EyeOff size={16}/>:<Eye size={16}/>}</button></span><small className="field-help">Enter your private admin access ID.</small></label>
        {options.data?.totpEnabled&&<label><span className="label">{useRecoveryCode?'Recovery code':'Six-digit authenticator code'}</span><input className="field font-mono" inputMode={useRecoveryCode?'text':'numeric'} autoComplete="one-time-code" required maxLength={useRecoveryCode?19:6} value={authenticatorCode} onChange={e=>setAuthenticatorCode(useRecoveryCode?e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,19):e.target.value.replace(/\D/g,'').slice(0,6))} placeholder={useRecoveryCode?'ABCD-1234-5678-90EF':'000000'} data-testid="input-admin-authenticator-code"/><button type="button" className="text-button login-factor-toggle" onClick={()=>{setUseRecoveryCode(!useRecoveryCode);setAuthenticatorCode('');}} data-testid="button-toggle-recovery-code">{useRecoveryCode?'Use authenticator code':'Use a recovery code'}</button></label>}
        {options.data?.captchaRequired&&<div className="admin-captcha-row"><Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setCaptchaAnswer('');cap.mutate();}} disabled={cap.isPending}/><label><span className="label">{options.data.totpEnabled?'Additional security check':'Four-digit security check'}</span><input className="field font-mono" inputMode="numeric" autoComplete="off" required maxLength={4} value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="0000" data-testid="input-admin-captcha"/></label></div>}
+        {sessionVerificationFailed&&<LoadError retry={()=>{setSessionVerificationFailed(false);void session.refetch().then((result)=>{if(result.data?.authenticated)go('/admin/dashboard');else setSessionVerificationFailed(true);});}} message="Sign-in succeeded, but the admin session could not be confirmed. Please try again."/>}
        {options.isError&&<LoadError retry={()=>options.refetch()} message="Could not load sign-in security settings."/>}
-       {login.isError&&<LoadError retry={()=>login.reset()} message={errorMessage(login.error)}/>}<button className="btn-primary submit-wide" disabled={login.isPending||!loginReady} data-testid="button-admin-login">{login.isPending?'Signing in…':'Sign in'} <ArrowRight size={16}/></button></form>
+        {login.isError&&<LoadError retry={()=>login.reset()} message={errorMessage(login.error)}/>}<button className="btn-primary submit-wide" disabled={login.isPending||!loginReady} data-testid="button-admin-login">{login.isPending?'Signing in…':'Sign in'} <ArrowRight size={16}/></button></form>
       <a href={import.meta.env.BASE_URL} className="back-link" data-testid="link-admin-home"><ArrowLeft size={15}/> Return to WebToApp Cloud</a></div></div></LocalizedTree>;
 }
 
@@ -1365,7 +1366,7 @@ function AdminGate({children}: {children:ReactNode}) {
   useEffect(()=>{
     if(session.isLoading||session.data?.authenticated)return;
     if(session.isError&&!isUnauthorizedApiError(session.error))return;
-    redirectToPublicHomepage();
+    redirectToAdminLogin();
   },[session.isLoading,session.data?.authenticated,session.isError,session.error]);
   if(session.isLoading)return <div className="admin-loading"><div className="admin-loading-brand"><Brand/></div><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
   if(session.isError&&!isUnauthorizedApiError(session.error))return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
@@ -1464,7 +1465,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
   };
   const finishExpiredSession=()=>{
     clearAdminQueryCache(queryClient);
-    redirectToPublicHomepage();
+    redirectToAdminLogin();
   };
   const finishExpiredSessionRef=useRef(finishExpiredSession);finishExpiredSessionRef.current=finishExpiredSession;
   useEffect(()=>{

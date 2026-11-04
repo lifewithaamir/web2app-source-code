@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   nextStatus: null as unknown,
   adminAuthenticated: false,
   adminSessionError: null as unknown,
+  adminSessionRefetch: vi.fn().mockResolvedValue({ data: { authenticated: false } }),
   adminLogoutError: null as unknown,
   adminLoginOptions: { totpEnabled: false, captchaRequired: true },
   adminTotpEnabled: false,
@@ -54,7 +55,7 @@ const mocks = vi.hoisted(() => ({
   currentStatusRefetch: vi.fn(() => Promise.resolve({ data: mocks.currentStatus })),
   adminLogin: vi.fn(),
   adminLogout: vi.fn(),
-  redirectToPublicHomepage: vi.fn(),
+  redirectToAdminLogin: vi.fn(),
   checkRequestEligibility: vi.fn().mockResolvedValue({
     allowed: true,
     retryAfterSeconds: 0,
@@ -76,7 +77,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/lib/admin-session-navigation', () => ({
-  redirectToPublicHomepage: mocks.redirectToPublicHomepage,
+  redirectToAdminLogin: mocks.redirectToAdminLogin,
 }));
 
 vi.mock('@workspace/api-client-react', async (importOriginal) => {
@@ -99,7 +100,7 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isLoading: false,
       isError: Boolean(mocks.adminSessionError),
       error: mocks.adminSessionError,
-      refetch: vi.fn(),
+      refetch: mocks.adminSessionRefetch,
     })),
     useListAdminApps: vi.fn((params: unknown) => {
       mocks.adminAppsQueryArgs.push(params);
@@ -168,7 +169,10 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     useAdminLogin: vi.fn(() => ({
       isPending: false,
       isError: false,
-      mutate: (input: unknown) => mocks.adminLogin(input),
+      mutate: (input: unknown, callbacks?: { onSuccess?: () => void | Promise<void> }) => {
+        mocks.adminLogin(input);
+        void callbacks?.onSuccess?.();
+      },
       reset: vi.fn(),
     })),
     useAdminLogout: vi.fn(() => ({
@@ -197,6 +201,12 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       isLoading: false,
       isError: false,
       refetch: vi.fn(async () => ({ data: mocks.adminLoginOptions })),
+    })),
+    useGetAdminDashboard: vi.fn(() => ({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+      refetch: vi.fn(),
     })),
     useGetAdminTotpSecurity: vi.fn(() => ({
       data: { enabled: mocks.adminTotpEnabled },
@@ -386,9 +396,10 @@ beforeEach(() => {
   mocks.nextStatus = null;
   mocks.adminAuthenticated = false;
   mocks.adminSessionError = null;
+  mocks.adminSessionRefetch.mockReset().mockResolvedValue({ data: { authenticated: false } });
   mocks.adminLogoutError = null;
   mocks.adminLogout.mockClear();
-  mocks.redirectToPublicHomepage.mockClear();
+  mocks.redirectToAdminLogin.mockClear();
   mocks.adminLoginOptions = { totpEnabled: false, captchaRequired: true };
   mocks.adminTotpEnabled = false;
   mocks.adminSiteSettings = {
@@ -1272,6 +1283,35 @@ describe('customer PIN return flow', () => {
     });
   });
 
+  it('waits for the admin session check before opening the dashboard after sign-in', async () => {
+    let resolveSession: ((result: { data: { authenticated: boolean; username: string } }) => void) | undefined;
+    mocks.adminSessionRefetch.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveSession = resolve;
+    }));
+    goTo('/admin/login');
+    render(<App />);
+
+    fireEvent.change(await screen.findByTestId('input-admin-login-id'), {
+      target: { value: '1234' },
+    });
+    fireEvent.change(screen.getByTestId('input-admin-captcha'), {
+      target: { value: '1234' },
+    });
+    fireEvent.click(screen.getByTestId('button-admin-login'));
+
+    await waitFor(() => expect(mocks.adminSessionRefetch).toHaveBeenCalledOnce());
+    expect(screen.getByTestId('input-admin-login-id')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Operations overview' })).toBeNull();
+
+    await act(async () => {
+      mocks.adminAuthenticated = true;
+      resolveSession?.({ data: { authenticated: true, username: 'admin' } });
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Operations overview' })).toBeTruthy();
+    expect(mocks.redirectToAdminLogin).not.toHaveBeenCalled();
+  });
+
   it('does not render a protected admin page for an expired session', async () => {
     mocks.adminSessionError = Object.assign(new Error('Admin sign-in required.'), { status: 401 });
     goTo('/admin/apps');
@@ -1279,7 +1319,7 @@ describe('customer PIN return flow', () => {
 
     await waitFor(() => {
       expect(screen.queryByTestId('button-admin-logout')).toBeNull();
-      expect(mocks.redirectToPublicHomepage).toHaveBeenCalled();
+      expect(mocks.redirectToAdminLogin).toHaveBeenCalled();
     });
     expect(screen.queryByTestId('input-search-app-pin')).toBeNull();
   });
@@ -1296,7 +1336,7 @@ describe('customer PIN return flow', () => {
     expect(screen.queryByTestId('button-admin-logout')).toBeNull();
   });
 
-  it('returns to the public homepage when logout detects an expired session', async () => {
+  it('returns to admin sign-in when logout detects an expired session', async () => {
     mocks.adminAuthenticated = true;
     mocks.adminLogoutError = Object.assign(new Error('Admin session expired.'), { status: 401 });
     goTo('/admin/apps');
@@ -1305,7 +1345,7 @@ describe('customer PIN return flow', () => {
     fireEvent.click(await screen.findByTestId('button-admin-logout'));
 
     await waitFor(() => {
-      expect(mocks.redirectToPublicHomepage).toHaveBeenCalled();
+      expect(mocks.redirectToAdminLogin).toHaveBeenCalled();
     });
   });
 
