@@ -256,7 +256,17 @@ async function createAppRequest(
   });
   assert.equal(created.response.status, 201, "valid CAPTCHA should create an app request");
   assert.equal(created.data.status, "building");
-  assert.match(created.data.pin, /^[2-9][A-Z0-9]{11}$/, "new requests should receive a unique 12-character PIN");
+  assert.match(created.data.pin, /^[A-Za-z0-9_~-]{6}$/, "new requests should receive a unique six-character PIN");
+  const storedSequence = await pool.query(
+    "SELECT sequence_id FROM web2app_app_requests WHERE pin = $1",
+    [created.data.pin],
+  );
+  assert.equal(storedSequence.rowCount, 1);
+  assert.match(
+    storedSequence.rows[0].sequence_id,
+    /^(?:[1-9]\d{0,5}|[A-Za-z]+[1-9]\d{0,5})$/,
+    "each new request should have a separate internal sequence ID",
+  );
   assert.ok(Number.isInteger(created.data.queueNumber) && created.data.queueNumber >= 1);
   assert.ok(
     Number.isInteger(created.data.estimatedWaitMinutes) &&
@@ -930,7 +940,11 @@ async function runExpiredRequestPath() {
   assert.equal(remaining.rowCount, 0, "expired request removal should delete the active request");
   const retainedPin = await pool.query(
     "SELECT 1 FROM web2app_request_pin_registry WHERE pin_hash = $1",
-    [createHash("sha256").update(created.pin).digest("hex")],
+    [
+      createHmac("sha256", TEST_SECRET)
+        .update(`webtoappcloud:request-pin-registry:v1:${created.pin}`)
+        .digest("hex"),
+    ],
   );
   assert.equal(
     retainedPin.rowCount,

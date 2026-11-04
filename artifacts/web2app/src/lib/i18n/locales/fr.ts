@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'VOTRE SITE WEB, PRÊT POUR ANDROID', heroTitle: 'Transformez votre site web', heroTitleEmphasis: 'en application Android.',
   heroDescription: 'Saisissez l’URL de votre site, choisissez un nom et un thème, puis demandez un APK Android. Aucun compte ni e-mail requis : gardez votre code PIN pour suivre la compilation et télécharger l’application prête.',
   typicalBuild: 'Compilation APK habituelle : environ', buildMinutes: 'minutes. Cette durée est une estimation, pas une garantie ; la file et la compilation peuvent varier. Gardez votre code PIN pour vérifier plus tard.',
-  noAccountNeeded: 'Aucun compte requis', sixDigitPin: 'Code PIN de compilation à six chiffres', websiteStaysYours: 'Votre site reste le vôtre',
+  noAccountNeeded: 'Aucun compte requis', sixDigitPin: 'Code PIN de compilation à 6 caractères', websiteStaysYours: 'Votre site reste le vôtre',
   processHeading: 'Trois étapes.', processHeadingEmphasis: 'Et c’est à vous.', startWithWebsite: 'Commencez par votre site web',
   prepareApp: 'Nous préparons l’application', installAndShare: 'Installez et partagez', pinIsYourKey: 'Votre code PIN est votre clé.',
   pinSecurityCopy: 'Nous ne demandons ni compte ni adresse e-mail. Conservez votre code PIN en lieu sûr : il vous permettra de retrouver cette compilation.',

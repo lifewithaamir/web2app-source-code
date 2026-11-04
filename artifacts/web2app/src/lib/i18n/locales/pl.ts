@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'TWOJA STRONA GOTOWA NA ANDROIDA', heroTitle: 'Zmień swoją stronę', heroTitleEmphasis: 'w aplikację na Androida.',
   heroDescription: 'Podaj adres swojej strony, wybierz nazwę i motyw aplikacji, a następnie zamów plik APK na Androida. Konto ani e-mail nie są potrzebne—zachowaj PIN, aby śledzić kompilację i pobrać gotową aplikację.',
   typicalBuild: 'Kompilacja APK trwa zwykle około', buildMinutes: 'minut. To szacunek, nie gwarancja; kolejka i czas kompilacji mogą się różnić. Zachowaj PIN i sprawdź później.',
-  noAccountNeeded: 'Konto nie jest potrzebne', sixDigitPin: 'Sześciocyfrowy PIN kompilacji', websiteStaysYours: 'Twoja strona pozostaje Twoja',
+  noAccountNeeded: 'Konto nie jest potrzebne', sixDigitPin: '6-znakowy PIN kompilacji', websiteStaysYours: 'Twoja strona pozostaje Twoja',
   processHeading: 'Trzy kroki.', processHeadingEmphasis: 'I gotowe.', startWithWebsite: 'Zacznij od swojej strony',
   prepareApp: 'Przygotujemy aplikację', installAndShare: 'Zainstaluj i udostępnij', pinIsYourKey: 'PIN jest Twoim kluczem.',
   pinSecurityCopy: 'Nie wymagamy konta ani adresu e-mail. Zachowaj PIN w bezpiecznym miejscu—dzięki niemu wrócisz do tej kompilacji.',

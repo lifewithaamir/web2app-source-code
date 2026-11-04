@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'موقعك جاهز لنظام أندرويد', heroTitle: 'حوّل موقعك الإلكتروني', heroTitleEmphasis: 'إلى تطبيق أندرويد.',
   heroDescription: 'أدخل رابط موقعك، واختر اسم التطبيق ومظهره، ثم اطلب ملف APK لنظام أندرويد. لا تحتاج إلى حساب أو بريد إلكتروني؛ احتفظ برمز PIN لمتابعة الإنشاء وتنزيل التطبيق عند اكتماله.',
   typicalBuild: 'يستغرق إنشاء APK عادةً', buildMinutes: 'دقيقة. هذا تقدير وليس ضماناً؛ قد يختلف وقت الانتظار والإنشاء. احتفظ برمز PIN للتحقق لاحقاً.',
-  noAccountNeeded: 'لا حاجة إلى حساب', sixDigitPin: 'رمز PIN من ستة أرقام', websiteStaysYours: 'يبقى موقعك ملكك',
+  noAccountNeeded: 'لا حاجة إلى حساب', sixDigitPin: 'رمز PIN للبناء من 6 محارف', websiteStaysYours: 'يبقى موقعك ملكك',
   processHeading: 'ثلاث خطوات.', processHeadingEmphasis: 'ثم يصبح التطبيق لك.', startWithWebsite: 'ابدأ بموقعك الإلكتروني',
   prepareApp: 'نجهّز التطبيق', installAndShare: 'ثبّته وشاركه', pinIsYourKey: 'رمز PIN هو مفتاحك.',
   pinSecurityCopy: 'لا نطلب إنشاء حساب أو تقديم بريد إلكتروني. احتفظ برمز PIN في مكان آمن لتتمكن من العودة إلى هذا الطلب.',

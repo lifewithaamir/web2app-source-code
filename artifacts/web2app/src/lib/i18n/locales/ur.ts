@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'آپ کی ویب سائٹ، اینڈرائیڈ کے لیے تیار', heroTitle: 'اپنی ویب سائٹ کو', heroTitleEmphasis: 'اینڈرائیڈ ایپ میں بدلیں۔',
   heroDescription: 'اپنی ویب سائٹ کا لنک درج کریں، ایپ کا نام اور تھیم منتخب کریں، پھر Android APK کی درخواست دیں۔ اکاؤنٹ یا ای میل کی ضرورت نہیں؛ اپنی PIN محفوظ رکھیں تاکہ تعمیر کی صورتحال دیکھ سکیں اور تیار ہونے پر ایپ ڈاؤن لوڈ کر سکیں۔',
   typicalBuild: 'APK بنانے میں عموماً', buildMinutes: 'منٹ لگتے ہیں۔ یہ اندازہ ہے، ضمانت نہیں؛ قطار اور وقت بدل سکتے ہیں۔ بعد میں دیکھنے کے لیے اپنی PIN محفوظ رکھیں۔',
-  noAccountNeeded: 'اکاؤنٹ کی ضرورت نہیں', sixDigitPin: 'چھ ہندسوں کی build PIN', websiteStaysYours: 'آپ کی ویب سائٹ آپ کی ہی رہے گی',
+  noAccountNeeded: 'اکاؤنٹ کی ضرورت نہیں', sixDigitPin: 'چھ کریکٹر والی build PIN', websiteStaysYours: 'آپ کی ویب سائٹ آپ کی ہی رہے گی',
   processHeading: 'تین آسان مرحلے۔', processHeadingEmphasis: 'پھر ایپ آپ کی۔', startWithWebsite: 'اپنی ویب سائٹ سے شروع کریں',
   prepareApp: 'ہم ایپ تیار کرتے ہیں', installAndShare: 'انسٹال کریں اور شیئر کریں', pinIsYourKey: 'آپ کی PIN ہی آپ کی چابی ہے۔',
   pinSecurityCopy: 'ہم اکاؤنٹ بنانے یا ای میل دینے کو نہیں کہتے۔ اپنی PIN محفوظ جگہ رکھیں—اسی سے آپ اس درخواست پر واپس آ سکیں گے۔',

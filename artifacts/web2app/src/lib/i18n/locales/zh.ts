@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: '您的网站已准备好适配 Android', heroTitle: '将您的网站', heroTitleEmphasis: '转换为 Android 应用。',
   heroDescription: '输入网站地址，选择应用名称和主题，然后申请 Android APK。无需账户或电子邮件；请保存 PIN，以便跟踪构建进度并在完成后下载应用。',
   typicalBuild: 'APK 通常需要约', buildMinutes: '分钟完成。这是预估时间，并非保证；排队和构建时间可能变化。请保存 PIN，稍后查询。',
-  noAccountNeeded: '无需账户', sixDigitPin: '六位数构建 PIN', websiteStaysYours: '网站始终归您所有',
+  noAccountNeeded: '无需账户', sixDigitPin: '6 位字符的构建 PIN', websiteStaysYours: '网站始终归您所有',
   processHeading: '三个步骤。', processHeadingEmphasis: '应用就属于您。', startWithWebsite: '从您的网站开始',
   prepareApp: '我们来准备应用', installAndShare: '安装并分享', pinIsYourKey: 'PIN 是您的访问凭证。',
   pinSecurityCopy: '我们不会要求您创建账户或提供电子邮件。请妥善保存 PIN，以便再次查看此次构建。',

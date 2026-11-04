@@ -1,11 +1,9 @@
 import {
   createCipheriv,
   createDecipheriv,
-  createHash,
   createHmac,
   randomBytes,
 } from "node:crypto";
-import { keyedDigest } from "./security";
 
 const ENVELOPE_MAGIC = Buffer.from("W2A-SIGNING-VAULT-V1\n", "utf8");
 
@@ -20,7 +18,13 @@ function vaultKey(): Buffer {
 }
 
 export function requestPinHash(pin: string): string {
-  return keyedDigest(`webtoappcloud:request-pin-registry:v1:${pin.trim()}`);
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error("SESSION_SECRET must be configured with at least 32 characters.");
+  }
+  return createHmac("sha256", secret)
+    .update(`webtoappcloud:request-pin-registry:v1:${pin.trim()}`)
+    .digest("hex");
 }
 
 export function signingVaultPinHash(pin: string): string {

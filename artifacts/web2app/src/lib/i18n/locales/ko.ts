@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: '내 웹사이트를 Android 앱으로', heroTitle: '웹사이트를', heroTitleEmphasis: 'Android 앱으로 바꾸세요.',
   heroDescription: '웹사이트 주소를 입력하고 앱 이름과 테마를 선택한 다음 Android APK를 신청하세요. 계정이나 이메일은 필요하지 않습니다. PIN을 저장해 빌드 상태를 확인하고 완료 후 앱을 다운로드하세요.',
   typicalBuild: 'APK 빌드는 보통 약', buildMinutes: '분이 걸립니다. 예상 시간이며 보장되지 않습니다. 대기열과 빌드 시간은 달라질 수 있으니 PIN을 저장하고 나중에 확인하세요.',
-  noAccountNeeded: '계정 불필요', sixDigitPin: '6자리 빌드 PIN', websiteStaysYours: '웹사이트는 그대로 유지됩니다',
+  noAccountNeeded: '계정 불필요', sixDigitPin: '6자 빌드 PIN', websiteStaysYours: '웹사이트는 그대로 유지됩니다',
   processHeading: '세 단계.', processHeadingEmphasis: '이제 앱이 준비됩니다.', startWithWebsite: '웹사이트에서 시작',
   prepareApp: '앱을 준비해 드립니다', installAndShare: '설치하고 공유하기', pinIsYourKey: 'PIN이 접속 키입니다.',
   pinSecurityCopy: '계정이나 이메일 주소를 요청하지 않습니다. 빌드로 돌아올 수 있도록 PIN을 안전한 곳에 보관하세요.',

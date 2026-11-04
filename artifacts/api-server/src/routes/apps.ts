@@ -28,6 +28,7 @@ import {
 } from "../lib/auth";
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import { dispatchBuild, publicUrl } from "../lib/builds";
+import { generateNextID } from "../lib/request-id";
 import {
   isAppDownloadUnlocked,
   isDownloadFeeRequired,
@@ -405,6 +406,7 @@ router.post("/apps", async (req, res) => {
   const playStoreProfileExpiresAt = new Date(
     Date.now() + PLAY_STORE_PROFILE_RETENTION_MS,
   );
+  const sequenceId = await generateNextID();
   let created: typeof appRequestsTable.$inferSelect | undefined;
   const initialPinPhase = await getRequestPinPhase();
   const initialPhaseIndex = REQUEST_PIN_PHASES.indexOf(initialPinPhase);
@@ -438,6 +440,7 @@ router.post("/apps", async (req, res) => {
             .insert(appRequestsTable)
             .values({
               pin,
+            sequenceId,
               appName,
               websiteUrl,
               themeColor: input.themeColor,

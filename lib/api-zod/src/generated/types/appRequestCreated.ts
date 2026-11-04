@@ -11,7 +11,7 @@ export interface AppRequestCreated {
   /**
      * @minLength 6
      * @maxLength 12
-     * @pattern ^[A-Za-z0-9]{6,12}$
+     * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
      */
   pin: string;
   status: BuildStatus;

@@ -1057,7 +1057,7 @@ describe('customer PIN return flow', () => {
       category: 'unlock_download',
       labelName: 'Download support',
       phoneNumber: '+1 (555) 123-4567',
-      messageTemplate: 'Hi, help me unlock {APP_NAME}; My 6-digit App PIN is: [Enter PIN].',
+      messageTemplate: 'Hi, help me unlock {APP_NAME}; My 6-character App PIN is: [Enter PIN].',
     }];
     mocks.nextStatus = { ...readyUnlockedBuild, isUnlocked: false };
     goTo('/status');
@@ -1080,7 +1080,7 @@ describe('customer PIN return flow', () => {
     expect(whatsappUrl.host).toBe('wa.me');
     expect(whatsappUrl.pathname).toBe('/15551234567');
     expect(whatsappUrl.searchParams.get('text')).toBe(
-      'Hi, help me unlock Northside Bakery; My 6-digit App PIN is: 482913.',
+      'Hi, help me unlock Northside Bakery; My 6-character App PIN is: 482913.',
     );
   });
 

@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'WEB SİTENİZ ANDROID İÇİN HAZIR', heroTitle: 'Web sitenizi', heroTitleEmphasis: 'bir Android uygulamasına dönüştürün.',
   heroDescription: 'Web sitesi adresinizi girin, uygulama adı ve teması seçin, ardından Android APK isteyin. Hesap veya e-posta gerekmez; derlemeyi takip etmek ve hazır olduğunda indirmek için PIN’inizi saklayın.',
   typicalBuild: 'APK derlemesi genellikle', buildMinutes: 'dakika sürer. Bu bir tahmindir, garanti değildir; sıra ve derleme süresi değişebilir. PIN’inizi saklayıp daha sonra kontrol edin.',
-  noAccountNeeded: 'Hesap gerekmez', sixDigitPin: 'Altı haneli derleme PIN’i', websiteStaysYours: 'Web siteniz size ait kalır',
+  noAccountNeeded: 'Hesap gerekmez', sixDigitPin: '6 karakterli derleme PIN’i', websiteStaysYours: 'Web siteniz size ait kalır',
   processHeading: 'Üç adım.', processHeadingEmphasis: 'Sonra uygulama sizin.', startWithWebsite: 'Web sitenizle başlayın',
   prepareApp: 'Uygulamayı hazırlayalım', installAndShare: 'Yükleyin ve paylaşın', pinIsYourKey: 'PIN’iniz anahtarınızdır.',
   pinSecurityCopy: 'Hesap oluşturmanızı veya e-posta adresi vermenizi istemiyoruz. Bu derlemeye tekrar erişmek için PIN’inizi güvenli bir yerde saklayın.',

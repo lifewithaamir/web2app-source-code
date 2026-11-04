@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'JOUW WEBSITE, KLAAR VOOR ANDROID', heroTitle: 'Verander je website', heroTitleEmphasis: 'in een Android-app.',
   heroDescription: 'Vul de URL van je website in, kies een appnaam en thema en vraag een Android-APK aan. Geen account of e-mail nodig: bewaar je pincode om de bouw te volgen en de app te downloaden zodra die klaar is.',
   typicalBuild: 'Een APK-bouw duurt meestal ongeveer', buildMinutes: 'minuten. Dit is een schatting, geen garantie; wachtrij en bouwtijd kunnen verschillen. Bewaar je pincode en controleer later opnieuw.',
-  noAccountNeeded: 'Geen account nodig', sixDigitPin: 'Zescijferige bouwpincode', websiteStaysYours: 'Je website blijft van jou',
+  noAccountNeeded: 'Geen account nodig', sixDigitPin: 'Build-PIN van 6 tekens', websiteStaysYours: 'Je website blijft van jou',
   processHeading: 'Drie stappen.', processHeadingEmphasis: 'Dan is hij van jou.', startWithWebsite: 'Begin met je website',
   prepareApp: 'Wij maken de app klaar', installAndShare: 'Installeren en delen', pinIsYourKey: 'Je pincode is je sleutel.',
   pinSecurityCopy: 'We vragen je niet om een account of e-mailadres. Bewaar je pincode veilig; daarmee vind je deze bouw later terug.',

@@ -1424,8 +1424,8 @@ router.post(
   "/admin/playstore-signing-vault/download",
   requireAdmin,
   async (req, res) => {
-    const pin = String(req.body?.pin ?? "").trim().toUpperCase();
-    if (!/^(?:[0-9]{6}|[A-Z0-9]{12})$/.test(pin)) {
+    const pin = String(req.body?.pin ?? "").trim();
+    if (!/^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$/.test(pin)) {
       res.status(404).json({ message: "No saved signing-key bundle was found for this PIN." });
       return;
     }

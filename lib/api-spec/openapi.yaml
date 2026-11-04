@@ -183,7 +183,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         - in: query
           name: token
           required: true
@@ -218,7 +218,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         - in: query
           name: token
           required: true
@@ -711,7 +711,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         - in: query
           name: page
           schema:
@@ -797,7 +797,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       requestBody:
         required: true
         content:
@@ -828,7 +828,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       requestBody:
         required: true
         content:
@@ -861,7 +861,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       requestBody:
         required: true
         content:
@@ -894,7 +894,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       requestBody:
         required: true
         content:
@@ -933,7 +933,7 @@ paths:
                   type: string
                   minLength: 6
                   maxLength: 12
-                  pattern: "^[A-Za-z0-9]{6,12}$"
+                  pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       responses:
         "200":
           description: Decrypted signing-key recovery ZIP for the administrator
@@ -965,7 +965,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       responses:
         "200":
           description: Administrator-only Play Store package
@@ -993,7 +993,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       responses:
         "200":
           description: Private retained app logo
@@ -1025,7 +1025,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         - in: query
           name: token
           required: true
@@ -1062,7 +1062,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         - in: query
           name: token
           required: true
@@ -1092,7 +1092,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         - in: query
           name: token
           required: true
@@ -1159,7 +1159,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       requestBody:
         required: true
         content:
@@ -1189,7 +1189,7 @@ paths:
             type: string
             minLength: 6
             maxLength: 12
-            pattern: "^[A-Za-z0-9]{6,12}$"
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
       responses:
         "200":
           description: App request and related data removed
@@ -1705,7 +1705,7 @@ components:
           type: string
           minLength: 6
           maxLength: 12
-          pattern: "^[A-Za-z0-9]{6,12}$"
+          pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         status:
           $ref: "#/components/schemas/BuildStatus"
         expiresAt:
@@ -1727,7 +1727,7 @@ components:
           type: string
           minLength: 6
           maxLength: 12
-          pattern: "^[A-Za-z0-9]{6,12}$"
+          pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         captchaId:
           type: string
         captchaAnswer:
@@ -1968,7 +1968,7 @@ components:
           type: string
           minLength: 6
           maxLength: 12
-          pattern: "^[A-Za-z0-9]{6,12}$"
+          pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
         appName:
           type: string
         websiteUrl:

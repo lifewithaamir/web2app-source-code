@@ -324,7 +324,7 @@ export interface AppRequestCreated {
   /**
      * @minLength 6
      * @maxLength 12
-     * @pattern ^[A-Za-z0-9]{6,12}$
+     * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
      */
   pin: string;
   status: BuildStatus;
@@ -345,7 +345,7 @@ export interface AppAccessInput {
   /**
      * @minLength 6
      * @maxLength 12
-     * @pattern ^[A-Za-z0-9]{6,12}$
+     * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
      */
   pin: string;
   captchaId: string;
@@ -534,7 +534,7 @@ export interface AdminPlayStoreRequest {
   /**
      * @minLength 6
      * @maxLength 12
-     * @pattern ^[A-Za-z0-9]{6,12}$
+     * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
      */
   pin: string;
   appName: string;
@@ -765,7 +765,7 @@ queueOnly?: boolean;
  * Find the exact app request PIN across all pages.
  * @minLength 6
  * @maxLength 12
- * @pattern ^[A-Za-z0-9]{6,12}$
+ * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
  */
 pin?: string;
 /**
@@ -795,7 +795,7 @@ export type DownloadAdminPlayStoreSigningVaultBody = {
   /**
      * @minLength 6
      * @maxLength 12
-     * @pattern ^[A-Za-z0-9]{6,12}$
+     * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
      */
   pin: string;
 };

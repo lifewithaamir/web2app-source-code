@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'ВАШ САЙТ ГОТОВ ДЛЯ ANDROID', heroTitle: 'Превратите свой сайт', heroTitleEmphasis: 'в приложение Android.',
   heroDescription: 'Введите адрес сайта, выберите название и тему приложения, затем запросите APK для Android. Аккаунт и электронная почта не нужны: сохраните PIN, чтобы следить за сборкой и скачать приложение после завершения.',
   typicalBuild: 'Сборка APK обычно занимает', buildMinutes: 'минут. Это оценка, а не гарантия; очередь и сроки могут меняться. Сохраните PIN и проверьте статус позже.',
-  noAccountNeeded: 'Аккаунт не нужен', sixDigitPin: 'Шестизначный PIN сборки', websiteStaysYours: 'Ваш сайт остаётся вашим',
+  noAccountNeeded: 'Аккаунт не нужен', sixDigitPin: 'PIN из 6 символов для сборки', websiteStaysYours: 'Ваш сайт остаётся вашим',
   processHeading: 'Три шага.', processHeadingEmphasis: 'И приложение готово.', startWithWebsite: 'Начните со своего сайта',
   prepareApp: 'Мы подготовим приложение', installAndShare: 'Установите и поделитесь', pinIsYourKey: 'Ваш PIN — это ключ.',
   pinSecurityCopy: 'Мы не просим создавать аккаунт или указывать электронную почту. Храните PIN в безопасном месте, чтобы вернуться к этой сборке.',

@@ -41,9 +41,16 @@ test("signing-vault encryption fails closed when its dedicated key is absent or 
   }
 });
 
-test("legacy six-digit PINs remain hashable while new PIN hashing is case-insensitive", () => {
-  assert.match(vault.requestPinHash("123456"), /^[a-f0-9]{64}$/);
-  assert.equal(vault.requestPinHash("AB12CD34EF56"), vault.requestPinHash("ab12cd34ef56"));
+test("request PIN registry hashes are keyed and preserve mixed-case PINs", () => {
+  const previous = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "request-pin-test-session-secret-long-enough";
+  try {
+    assert.match(vault.requestPinHash("123456"), /^[a-f0-9]{64}$/);
+    assert.notEqual(vault.requestPinHash("aB12cD"), vault.requestPinHash("AB12CD"));
+  } finally {
+    if (previous === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previous;
+  }
 });
 
 test("Play Store versions compare numerically and advance patch then minor", () => {

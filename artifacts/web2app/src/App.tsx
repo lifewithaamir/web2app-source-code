@@ -1285,7 +1285,7 @@ function StatusPage() {
    return <PublicFrame ads={!status}><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
      {!status&&<AdPlacementBlock placement="content"/>}
    {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your unique PIN is your access key</small></div></div>
-      <label><span className="label">Build PIN</span><input className="field pin-input font-mono" inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))} maxLength={12} required placeholder="Enter your PIN" data-testid="input-pin"/></label>
+       <label><span className="label">Build PIN</span><input className="field pin-input font-mono" inputMode="text" autoCapitalize="off" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/[^A-Za-z0-9_~-]/g,'').slice(0,12))} maxLength={12} required placeholder="Enter your PIN" data-testid="input-pin"/></label>
       <Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setAnswer('');cap.mutate();}} disabled={cap.isPending}/>
       <label><span className="label">Enter the 4 characters shown</span><input className="field font-mono" inputMode="numeric" value={answer} onChange={e=>setAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} maxLength={4} required data-testid="input-status-captcha"/></label>
        {access.isError&&(isUnauthorizedApiError(access.error)||/PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the code or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
@@ -1891,8 +1891,8 @@ function AdminApps() {
       <div className="table-toolbar-controls">
         <form className="pin-search-form" onSubmit={submitPinSearch} role="search">
           <Search size={15}/>
-          <input type="search" inputMode="text" autoCapitalize="characters" value={pinInput} onChange={e=>setPinInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))} placeholder="Search PIN" aria-label="Search app requests by PIN" data-testid="input-search-app-pin"/>
-          <button type="submit" disabled={!/^[A-Z0-9]{6,12}$/.test(pinInput)} data-testid="button-search-app-pin">Search</button>
+           <input type="search" inputMode="text" autoCapitalize="off" value={pinInput} onChange={e=>setPinInput(e.target.value.replace(/[^A-Za-z0-9_~-]/g,'').slice(0,12))} placeholder="Search PIN" aria-label="Search app requests by PIN" data-testid="input-search-app-pin"/>
+           <button type="submit" disabled={!/^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$/.test(pinInput)} data-testid="button-search-app-pin">Search</button>
           {pinFilter&&<button type="button" className="pin-search-clear" onClick={clearPinSearch} aria-label="Clear PIN search" data-testid="button-clear-app-pin">Clear</button>}
         </form>
         {!queueOnly&&<label className="filter-select"><select value={status} onChange={e=>{setPage(1);setStatus(e.target.value);}} aria-label="Filter by status" data-testid="select-app-status">
@@ -2148,9 +2148,9 @@ function AdminSigningKeyRecovery() {
         id="signing-recovery-pin"
         className="field font-mono"
         value={pin}
-        onChange={event=>setPin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))}
+        onChange={event=>setPin(event.target.value.replace(/[^A-Za-z0-9_~-]/g,'').slice(0,12))}
         inputMode="text"
-        autoCapitalize="characters"
+        autoCapitalize="off"
         autoComplete="off"
         maxLength={12}
         required
@@ -2158,7 +2158,7 @@ function AdminSigningKeyRecovery() {
         data-testid="input-signing-recovery-pin"
       />
       <div className="dialog-actions">
-        <button className="btn-primary" type="submit" disabled={busy||!/^([0-9]{6}|[A-Z0-9]{12})$/.test(pin)} data-testid="button-recover-signing-key">
+        <button className="btn-primary" type="submit" disabled={busy||!(/^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$/.test(pin))} data-testid="button-recover-signing-key">
           <ArrowDownToLine size={15}/>{busy?'Preparing download…':'Download key backup'}
         </button>
       </div>

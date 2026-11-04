@@ -14,7 +14,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   heroEyebrow: 'IHRE WEBSITE, BEREIT FÜR ANDROID', heroTitle: 'Verwandeln Sie Ihre Website', heroTitleEmphasis: 'in eine Android-App.',
   heroDescription: 'Geben Sie Ihre Website-URL ein, wählen Sie einen App-Namen und ein Design und fordern Sie eine Android-APK an. Kein Konto und keine E-Mail erforderlich—speichern Sie Ihre PIN, um den Build zu verfolgen und die APK nach Fertigstellung herunterzuladen.',
   typicalBuild: 'Typischer APK-Build: etwa', buildMinutes: 'Minuten. Dies ist eine Schätzung, keine Garantie; Warte- und Build-Zeiten können variieren. Speichern Sie Ihre PIN, um später nachzusehen.',
-  noAccountNeeded: 'Kein Konto nötig', sixDigitPin: 'Sechsstellige Build-PIN', websiteStaysYours: 'Ihre Website bleibt Ihre',
+  noAccountNeeded: 'Kein Konto nötig', sixDigitPin: '6-Zeichen-Build-PIN', websiteStaysYours: 'Ihre Website bleibt Ihre',
   processHeading: 'Drei Schritte.', processHeadingEmphasis: 'Dann gehört sie Ihnen.', startWithWebsite: 'Beginnen Sie mit Ihrer Website',
   prepareApp: 'Wir erstellen die App', installAndShare: 'Installieren und teilen', pinIsYourKey: 'Ihre PIN ist Ihr Schlüssel.',
   pinSecurityCopy: 'Wir verlangen kein Kundenkonto und keine E-Mail-Adresse. Bewahren Sie Ihre PIN sicher auf—damit kehren Sie zu diesem Build zurück.',

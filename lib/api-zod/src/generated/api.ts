@@ -165,7 +165,7 @@ export const completeBuildUploadPathPinMin = 6;
 export const completeBuildUploadPathPinMax = 12;
 
 
-export const completeBuildUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const completeBuildUploadPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const CompleteBuildUploadParams = zod.object({
@@ -197,7 +197,7 @@ export const failBuildPathPinMin = 6;
 export const failBuildPathPinMax = 12;
 
 
-export const failBuildPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const failBuildPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const FailBuildParams = zod.object({
@@ -252,7 +252,7 @@ export const createAppRequestResponsePinMin = 6;
 export const createAppRequestResponsePinMax = 12;
 
 
-export const createAppRequestResponsePinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const createAppRequestResponsePinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 export const createAppRequestResponseQueueNumberMultipleOf = 1;
 
 export const createAppRequestResponseEstimatedWaitMinutesMultipleOf = 1;
@@ -298,7 +298,7 @@ export const accessAppStatusBodyPinMin = 6;
 export const accessAppStatusBodyPinMax = 12;
 
 
-export const accessAppStatusBodyPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const accessAppStatusBodyPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 export const accessAppStatusBodyCaptchaAnswerRegExp = new RegExp('^[0-9]{4}$');
 
 
@@ -749,7 +749,7 @@ export const listAdminAppsQueryPinMin = 6;
 export const listAdminAppsQueryPinMax = 12;
 
 
-export const listAdminAppsQueryPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const listAdminAppsQueryPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 export const listAdminAppsQueryPageDefault = 1;
 
 export const listAdminAppsQueryPageSizeDefault = 20;
@@ -812,7 +812,7 @@ export const listAdminPlayStoreRequestsResponseItemsItemPinMin = 6;
 export const listAdminPlayStoreRequestsResponseItemsItemPinMax = 12;
 
 
-export const listAdminPlayStoreRequestsResponseItemsItemPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const listAdminPlayStoreRequestsResponseItemsItemPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const ListAdminPlayStoreRequestsResponse = zod.object({
@@ -872,7 +872,7 @@ export const checkAdminPlayStorePackageNamePathPinMin = 6;
 export const checkAdminPlayStorePackageNamePathPinMax = 12;
 
 
-export const checkAdminPlayStorePackageNamePathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const checkAdminPlayStorePackageNamePathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const CheckAdminPlayStorePackageNameParams = zod.object({
@@ -904,7 +904,7 @@ export const generateAdminPlayStorePackagePathPinMin = 6;
 export const generateAdminPlayStorePackagePathPinMax = 12;
 
 
-export const generateAdminPlayStorePackagePathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const generateAdminPlayStorePackagePathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const GenerateAdminPlayStorePackageParams = zod.object({
@@ -932,7 +932,7 @@ export const generateAdminPlayStorePackageResponsePinMin = 6;
 export const generateAdminPlayStorePackageResponsePinMax = 12;
 
 
-export const generateAdminPlayStorePackageResponsePinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const generateAdminPlayStorePackageResponsePinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const GenerateAdminPlayStorePackageResponse = zod.object({
@@ -967,7 +967,7 @@ export const requestAdminPlayStoreSigningSourceUploadPathPinMin = 6;
 export const requestAdminPlayStoreSigningSourceUploadPathPinMax = 12;
 
 
-export const requestAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const requestAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const RequestAdminPlayStoreSigningSourceUploadParams = zod.object({
@@ -997,7 +997,7 @@ export const completeAdminPlayStoreSigningSourceUploadPathPinMin = 6;
 export const completeAdminPlayStoreSigningSourceUploadPathPinMax = 12;
 
 
-export const completeAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const completeAdminPlayStoreSigningSourceUploadPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const CompleteAdminPlayStoreSigningSourceUploadParams = zod.object({
@@ -1025,7 +1025,7 @@ export const downloadAdminPlayStoreSigningVaultBodyPinMin = 6;
 export const downloadAdminPlayStoreSigningVaultBodyPinMax = 12;
 
 
-export const downloadAdminPlayStoreSigningVaultBodyPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const downloadAdminPlayStoreSigningVaultBodyPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const DownloadAdminPlayStoreSigningVaultBody = zod.object({
@@ -1042,7 +1042,7 @@ export const downloadAdminPlayStorePackagePathPinMin = 6;
 export const downloadAdminPlayStorePackagePathPinMax = 12;
 
 
-export const downloadAdminPlayStorePackagePathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const downloadAdminPlayStorePackagePathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const DownloadAdminPlayStorePackageParams = zod.object({
@@ -1059,7 +1059,7 @@ export const getAdminPlayStoreRequestLogoPathPinMin = 6;
 export const getAdminPlayStoreRequestLogoPathPinMax = 12;
 
 
-export const getAdminPlayStoreRequestLogoPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const getAdminPlayStoreRequestLogoPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const GetAdminPlayStoreRequestLogoParams = zod.object({
@@ -1076,7 +1076,7 @@ export const getInternalPlayStoreBuildLogoPathPinMin = 6;
 export const getInternalPlayStoreBuildLogoPathPinMax = 12;
 
 
-export const getInternalPlayStoreBuildLogoPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const getInternalPlayStoreBuildLogoPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const GetInternalPlayStoreBuildLogoParams = zod.object({
@@ -1097,7 +1097,7 @@ export const completePlayStorePackageUploadPathPinMin = 6;
 export const completePlayStorePackageUploadPathPinMax = 12;
 
 
-export const completePlayStorePackageUploadPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const completePlayStorePackageUploadPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const CompletePlayStorePackageUploadParams = zod.object({
@@ -1120,7 +1120,7 @@ export const failPlayStorePackageBuildPathPinMin = 6;
 export const failPlayStorePackageBuildPathPinMax = 12;
 
 
-export const failPlayStorePackageBuildPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const failPlayStorePackageBuildPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const FailPlayStorePackageBuildParams = zod.object({
@@ -1181,7 +1181,7 @@ export const updateAdminAppPathPinMin = 6;
 export const updateAdminAppPathPinMax = 12;
 
 
-export const updateAdminAppPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const updateAdminAppPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const UpdateAdminAppParams = zod.object({
@@ -1222,7 +1222,7 @@ export const deleteAdminAppPathPinMin = 6;
 export const deleteAdminAppPathPinMax = 12;
 
 
-export const deleteAdminAppPathPinRegExp = new RegExp('^[A-Za-z0-9]{6,12}$');
+export const deleteAdminAppPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
 
 
 export const DeleteAdminAppParams = zod.object({

@@ -19,6 +19,7 @@ export const appRequestsTable = pgTable(
   {
     id: serial("id").primaryKey(),
     pin: varchar("pin", { length: 12 }).notNull(),
+    sequenceId: text("sequence_id"),
     appName: varchar("app_name", { length: 60 }).notNull(),
     websiteUrl: text("website_url").notNull(),
     themeColor: varchar("theme_color", { length: 7 }).notNull(),
@@ -85,6 +86,7 @@ export const appRequestsTable = pgTable(
   },
   (table) => [
     uniqueIndex("web2app_app_requests_pin_uidx").on(table.pin),
+    uniqueIndex("web2app_app_requests_sequence_id_uidx").on(table.sequenceId),
     index("web2app_app_requests_status_created_idx").on(table.status, table.createdAt),
     index("web2app_app_requests_expiry_idx").on(table.expiresAt),
     index("web2app_app_requests_play_store_expiry_idx").on(table.playStoreProfileExpiresAt),
@@ -113,6 +115,14 @@ export const requestPinGeneratorTable = pgTable("web2app_request_pin_generator",
   id: integer("id").primaryKey().default(1),
   phase: varchar("phase", { length: 16 }).notNull().default("digits"),
 });
+
+export const requestSequenceGeneratorTable = pgTable(
+  "web2app_request_sequence_generator",
+  {
+    id: integer("id").primaryKey().default(1),
+    nextValue: text("next_value").notNull().default("1"),
+  },
+);
 
 // This vault intentionally has no foreign key to appRequestsTable: signing
 // keys remain recoverable after request/profile cleanup or manual deletion.
