@@ -20,7 +20,29 @@ import appConfig from '../config';
 // component is the normal typed native WebView on Android and iOS.
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
+const nativeAppPwaPolicy = `
+(function () {
+  if (window.__webToAppCloudPwaPolicyInstalled) {
+    true;
+    return;
+  }
+  window.__webToAppCloudPwaPolicyInstalled = true;
+  window.__WEBTOAPPCLOUD_NATIVE_APP__ = true;
+  window.__WEBTOAPPCLOUD_DISABLE_PWA_INSTALL_PROMPT__ = true;
+
+  window.addEventListener('beforeinstallprompt', function (event) {
+    if (!event || typeof event.preventDefault !== 'function') return;
+    event.preventDefault();
+    if (typeof event.stopImmediatePropagation === 'function') {
+      event.stopImmediatePropagation();
+    }
+  }, true);
+})();
+true;
+`;
+
 const webPageBridge = `
+${nativeAppPwaPolicy}
 (function () {
   if (window.__web2appBridgeInstalled) {
     true;
@@ -234,6 +256,7 @@ export default function ViewerScreen() {
           allowsInlineMediaPlayback
           mediaPlaybackRequiresUserAction={false}
           allowsFullscreenVideo
+          injectedJavaScriptBeforeContentLoaded={nativeAppPwaPolicy}
           injectedJavaScript={webPageBridge}
           onNavigationStateChange={onNavState}
           onLoadStart={onLoadStart}

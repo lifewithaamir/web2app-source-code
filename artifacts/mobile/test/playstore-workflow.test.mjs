@@ -28,7 +28,10 @@ test("failure callback reporter is standalone and has valid Bash syntax", async 
   });
 
   assert.equal(syntax.status, 0, syntax.stderr);
-  assert.match(workflow, /name: Mark Play Store package failed[\s\S]*?run: bash \.github\/scripts\/report-playstore-package-failure\.sh/);
+  assert.match(
+    workflow,
+    /name: Mark Play Store package failed[\s\S]*?run: \|[\s\S]*?bash \.github\/scripts\/report-playstore-package-failure\.sh/,
+  );
   assert.match(reporter, /RESULT_UPLOAD_VAULT\|signing key vault upload/);
   assert.match(reporter, /RESULT_BUILD_BUNDLE\|Android App Bundle build/);
 });
