@@ -279,7 +279,13 @@ router.post("/admin/login", async (req, res) => {
     expiresAt,
   });
   res.cookie(ADMIN_COOKIE_NAME, token, sessionCookieOptions(ADMIN_IDLE_MS));
-  res.json(AdminLoginResponse.parse({ authenticated: true, username: user.username }));
+  res.json(
+    AdminLoginResponse.parse({
+      authenticated: true,
+      username: user.username,
+      expiresAt,
+    }),
+  );
 });
 
 router.get("/admin/totp/security", requireAdmin, async (_req, res) => {

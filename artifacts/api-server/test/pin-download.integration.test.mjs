@@ -708,7 +708,18 @@ async function runStorageHappyPath(driver) {
     },
   });
   assert.equal(authenticatorLogin.response.status, 200, "TOTP login should not require CAPTCHA");
-  rememberAdminSession(authenticatorLogin.response);
+  assert.ok(
+    Number.isFinite(Date.parse(authenticatorLogin.data.expiresAt)),
+    "successful TOTP login should return the session expiry required by the response schema",
+  );
+  const adminCookie = rememberAdminSession(authenticatorLogin.response);
+  assert.ok(adminCookie, "successful TOTP login should set an admin session cookie");
+  const authenticatedSession = await requestJson("/api/admin/session", {
+    ip: authenticatorLoginIp,
+    cookie: adminCookie,
+  });
+  assert.equal(authenticatedSession.response.status, 200);
+  assert.ok(Number.isFinite(Date.parse(authenticatedSession.data.expiresAt)));
   const replayIp = `198.51.100.${nextIp++}`;
   trackRateLimitKeys(replayIp);
   const replayedTotpLogin = await requestJson("/api/admin/login", {
