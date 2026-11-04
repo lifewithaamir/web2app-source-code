@@ -47,4 +47,5 @@ test("the policy is injected before page scripts and does not disable service wo
   assert.match(viewerSource, /injectedJavaScriptBeforeContentLoaded=\{nativeAppPwaPolicy\}/);
   assert.match(viewerSource, /\$\{nativeAppPwaPolicy\}/);
   assert.doesNotMatch(policyScript, /serviceWorker|unregister/i);
+  assert.doesNotMatch(policyScript, /querySelector|classList|style\.|\.hidden|removeChild/);
 });

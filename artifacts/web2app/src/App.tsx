@@ -687,6 +687,7 @@ function Home() {
   const faq=[
     ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
     ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
+    ['Can I hide my website’s own install banner in the app?','Yes. In the Android app, your website can check window.__WEBTOAPPCLOUD_NATIVE_APP__ and hide only its own PWA install prompt. On the request form, expand the install-banner guidance below the website address for a scoped example.'],
     ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
     ['Can you publish my app on Google Play?','Yes. We offer an optional service to help publish your app on Google Play. '+(publishing===undefined?'Contact us to discuss the current offer.':publishing>0?`The current offer is $${publishing.toFixed(2)}. Contact us to get started.`:'Contact us to discuss the current offer.')+' Google sets the account requirements and makes the final approval decision.'],
     ['Do I need an account or email?','No. A unique PIN is used to return to your request. Keep it private and somewhere safe.'],
@@ -1071,6 +1072,19 @@ function CreatePage() {
         <label><span className="label">App name</span><input className="field" data-testid="input-app-name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Northside Bakery"/></label>
           <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} required type="url" placeholder="https://yourbusiness.com"/></label>
       </div>
+      <details className="pwa-banner-guidance" data-testid="pwa-banner-guidance">
+        <summary>Does your website have its own install banner?</summary>
+        <p>WebToApp Cloud sets <code>window.__WEBTOAPPCLOUD_NATIVE_APP__</code> to <code>true</code> inside the Android app. Mark only your website’s PWA install prompt with <code>data-webtoapp-pwa-install</code>—not a shared header or a container with other controls.</p>
+        <pre><code>{`if (window.__WEBTOAPPCLOUD_NATIVE_APP__) {
+  document.documentElement.classList.add('webtoappcloud-native-app');
+}
+
+/* CSS: hides only the element marked as your PWA install prompt */
+.webtoappcloud-native-app [data-webtoapp-pwa-install] {
+  display: none !important;
+}`}</code></pre>
+        <p>Your regular navigation, buttons, and other website features remain visible.</p>
+      </details>
     <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div>
          <div className="theme-preview-heading"><b>Theme preview</b><small>See how your selected theme looks on the app screen, icon, and splash screen.</small></div>
          <div className="theme-live-preview" data-testid="theme-live-preview" data-theme-id={selectedTheme.id} aria-live="polite">

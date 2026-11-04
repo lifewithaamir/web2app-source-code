@@ -27,6 +27,8 @@ const nativeAppPwaPolicy = `
     return;
   }
   window.__webToAppCloudPwaPolicyInstalled = true;
+  // Website owners can use this signal to hide only their own PWA install UI.
+  // The native wrapper does not hide or rewrite other website controls.
   window.__WEBTOAPPCLOUD_NATIVE_APP__ = true;
   window.__WEBTOAPPCLOUD_DISABLE_PWA_INSTALL_PROMPT__ = true;
 
