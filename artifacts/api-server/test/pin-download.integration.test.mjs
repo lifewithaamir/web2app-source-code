@@ -21,6 +21,7 @@ const APK_BYTES = Buffer.from([
   0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00,
 ]);
 const TEST_SECRET = "integration-test-session-secret-long-enough";
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL?.trim();
 const ADMIN_LOGIN_ID = "1234";
 const ADMIN_DISPLAY_NAME = `integration-${randomUUID()}`;
 const R2_ENV_KEYS = [
@@ -1592,7 +1593,10 @@ async function cleanup() {
 
 after(cleanup);
 
-test("PIN request, CAPTCHA, build callback, uploads, global fee lock, and APK download", async () => {
+test(
+  "PIN request, CAPTCHA, build callback, uploads, global fee lock, and APK download",
+  { skip: !TEST_DATABASE_URL && "Set TEST_DATABASE_URL to an isolated disposable PostgreSQL database." },
+  async () => {
   for (const key of R2_ENV_KEYS) delete process.env[key];
   process.env.FILE_STORAGE_DRIVER = "local";
   process.env.S3_BUCKET = "web2app-integration-test";
@@ -1603,7 +1607,8 @@ test("PIN request, CAPTCHA, build callback, uploads, global fee lock, and APK do
   process.env.S3_FORCE_PATH_STYLE = "true";
   process.env.LOG_LEVEL = "silent";
 
-  const databaseUrl = new URL(process.env.DATABASE_URL);
+  process.env.DATABASE_URL = TEST_DATABASE_URL;
+  const databaseUrl = new URL(TEST_DATABASE_URL);
   for (const option of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) {
     databaseUrl.searchParams.delete(option);
   }
@@ -1785,4 +1790,78 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
   } finally {
     globalThis.fetch = originalFetch;
   }
-});
+  },
+);
+
+test(
+  "request PIN formats expand, remain reserved, and allow legacy 12-character access",
+  { skip: !TEST_DATABASE_URL && "Set TEST_DATABASE_URL to an isolated disposable PostgreSQL database." },
+  async () => {
+    assert.ok(pool && apiOrigin, "the isolated API integration server should be running");
+    await pool.query("DELETE FROM web2app_request_pin_generator");
+
+    const phaseCases = [
+      { phase: "digits", expression: /^\d{6}$/ },
+      { phase: "uppercase", expression: /^(?=.*[A-Z])[A-Z0-9]{6}$/ },
+      { phase: "mixed", expression: /^(?=.*[a-z])[A-Za-z0-9]{6}$/ },
+      { phase: "symbols", expression: /^(?=.*[_~-])[A-Za-z0-9_~-]{6}$/ },
+    ];
+    const issued = [];
+
+    for (const { phase, expression } of phaseCases) {
+      if (phase !== "digits") {
+        await pool.query(
+          `INSERT INTO web2app_request_pin_generator (id, phase)
+           VALUES (1, $1)
+           ON CONFLICT (id) DO UPDATE SET phase = EXCLUDED.phase`,
+          [phase],
+        );
+      }
+      const ip = `198.51.100.${nextIp++}`;
+      clientIps.push(ip);
+      trackRateLimitKeys(ip);
+      const created = await createAppRequest(ip, `PIN phase ${phase}`);
+      assert.match(created.pin, expression, `${phase} phase should issue a six-character PIN`);
+
+      const hash = keyedDigest(`webtoappcloud:request-pin-registry:v1:${created.pin}`);
+      const registryEntry = await pool.query(
+        "SELECT pin_hash FROM web2app_request_pin_registry WHERE pin_hash = $1",
+        [hash],
+      );
+      assert.equal(registryEntry.rowCount, 1, "each new PIN should be stored in the keyed registry");
+      const duplicateReservation = await pool.query(
+        `INSERT INTO web2app_request_pin_registry (pin_hash)
+         VALUES ($1)
+         ON CONFLICT DO NOTHING
+         RETURNING pin_hash`,
+        [hash],
+      );
+      assert.equal(duplicateReservation.rowCount, 0, "a previously issued PIN must not be reserved twice");
+
+      const persistedPhase = await pool.query(
+        "SELECT phase FROM web2app_request_pin_generator WHERE id = 1",
+      );
+      assert.equal(persistedPhase.rows[0].phase, phase, "the current PIN phase should persist between requests");
+      issued.push({ created, ip, hash });
+    }
+
+    const [deletedRequest] = issued;
+    await pool.query("DELETE FROM web2app_app_requests WHERE pin = $1", [deletedRequest.created.pin]);
+    const retainedReservation = await pool.query(
+      "SELECT pin_hash FROM web2app_request_pin_registry WHERE pin_hash = $1",
+      [deletedRequest.hash],
+    );
+    assert.equal(retainedReservation.rowCount, 1, "deleting a request must not free its PIN");
+
+    const legacySource = issued.at(-1);
+    const legacyPin = "LEGACY123456";
+    await pool.query(
+      "UPDATE web2app_app_requests SET pin = $1 WHERE pin = $2",
+      [legacyPin, legacySource.created.pin],
+    );
+    const cleanupPinIndex = pins.indexOf(legacySource.created.pin);
+    if (cleanupPinIndex >= 0) pins[cleanupPinIndex] = legacyPin;
+    const legacyAccess = await accessPin(legacySource.ip, legacyPin);
+    assert.equal(legacyAccess.response.status, 200, "legacy 12-character customer PINs should remain usable");
+  },
+);

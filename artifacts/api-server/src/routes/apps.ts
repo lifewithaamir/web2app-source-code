@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter, type Response } from "express";
 import {
@@ -29,6 +29,11 @@ import {
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import { dispatchBuild, publicUrl } from "../lib/builds";
 import { generateNextID } from "../lib/request-id";
+import {
+  REQUEST_PIN_PHASES,
+  reserveUniqueRequestPin,
+  type RequestPinPhase,
+} from "../lib/request-pin-generation";
 import {
   isAppDownloadUnlocked,
   isDownloadFeeRequired,
@@ -184,41 +189,6 @@ async function attachUploadedLogo(objectKey: string | null | undefined): Promise
     .set({ uploadedAt: new Date() })
     .where(eq(uploadTicketsTable.tokenHash, ticket.tokenHash));
   return true;
-}
-
-const REQUEST_PIN_LENGTH = 6;
-const REQUEST_PIN_ATTEMPTS_PER_PHASE = 512;
-const REQUEST_PIN_PHASES = ["digits", "uppercase", "mixed", "symbols"] as const;
-type RequestPinPhase = (typeof REQUEST_PIN_PHASES)[number];
-
-const REQUEST_PIN_DIGITS = "0123456789";
-const REQUEST_PIN_UPPERCASE = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const REQUEST_PIN_MIXED = `${REQUEST_PIN_UPPERCASE}abcdefghijklmnopqrstuvwxyz`;
-const REQUEST_PIN_SYMBOLS = `${REQUEST_PIN_MIXED}_-~`;
-
-function newPin(phase: RequestPinPhase): string {
-  const alphabet =
-    phase === "digits"
-      ? REQUEST_PIN_DIGITS
-      : phase === "uppercase"
-        ? REQUEST_PIN_UPPERCASE
-        : phase === "mixed"
-          ? REQUEST_PIN_MIXED
-          : REQUEST_PIN_SYMBOLS;
-  for (;;) {
-    const pin = Array.from(
-      { length: REQUEST_PIN_LENGTH },
-      () => alphabet[randomInt(0, alphabet.length)],
-    ).join("");
-    if (
-      phase === "digits" ||
-      (phase === "uppercase" && /[A-Z]/.test(pin)) ||
-      (phase === "mixed" && /[a-z]/.test(pin)) ||
-      (phase === "symbols" && /[_~\-]/.test(pin))
-    ) {
-      return pin;
-    }
-  }
 }
 
 async function getRequestPinPhase(): Promise<RequestPinPhase> {
@@ -407,23 +377,12 @@ router.post("/apps", async (req, res) => {
     Date.now() + PLAY_STORE_PROFILE_RETENTION_MS,
   );
   const sequenceId = await generateNextID();
-  let created: typeof appRequestsTable.$inferSelect | undefined;
   const initialPinPhase = await getRequestPinPhase();
-  const initialPhaseIndex = REQUEST_PIN_PHASES.indexOf(initialPinPhase);
-  for (
-    let phaseIndex = initialPhaseIndex;
-    phaseIndex < REQUEST_PIN_PHASES.length && !created;
-    phaseIndex += 1
-  ) {
-    const phase = REQUEST_PIN_PHASES[phaseIndex];
-    for (
-      let attempt = 0;
-      attempt < REQUEST_PIN_ATTEMPTS_PER_PHASE && !created;
-      attempt += 1
-    ) {
-      const pin = newPin(phase);
+  const created = await reserveUniqueRequestPin({
+    initialPhase: initialPinPhase,
+    reserveCandidate: async (pin) => {
       try {
-        const app = await db.transaction(async (tx) => {
+        return await db.transaction(async (tx) => {
           const [reservation] = await tx
             .insert(requestPinRegistryTable)
             .values({ pinHash: requestPinHash(pin) })
@@ -440,7 +399,7 @@ router.post("/apps", async (req, res) => {
             .insert(appRequestsTable)
             .values({
               pin,
-            sequenceId,
+              sequenceId,
               appName,
               websiteUrl,
               themeColor: input.themeColor,
@@ -455,13 +414,13 @@ router.post("/apps", async (req, res) => {
             .returning();
           return inserted;
         });
-        created = app;
       } catch (error) {
-        if ((error as { code?: string }).code !== "23505") throw error;
+        if ((error as { code?: string }).code === "23505") return undefined;
+        throw error;
       }
-    }
-    if (!created) await advanceRequestPinPhase(phase);
-  }
+    },
+    advancePhase: advanceRequestPinPhase,
+  });
   if (!created) {
     if (cooldownReserved) {
       await releaseAppRequestCooldown(identity);

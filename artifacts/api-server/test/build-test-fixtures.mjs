@@ -13,6 +13,7 @@ await build({
     path.join(sourceDirectory, "admin-totp.ts"),
     path.join(sourceDirectory, "play-store-signing-vault.ts"),
     path.join(sourceDirectory, "request-id-format.ts"),
+    path.join(sourceDirectory, "request-pin-generation.ts"),
   ],
   outdir: outputDirectory,
   entryNames: "[name]",
