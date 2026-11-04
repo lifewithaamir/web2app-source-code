@@ -13,6 +13,7 @@ jobs:
   build-playstore-package:
     name: Build signed Play Store bundle
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       PLAYSTORE_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
       PACKAGE_UPLOAD_URL: ${{ github.event.client_payload.callbacks.packageUploadUrl }}
@@ -192,11 +193,42 @@ jobs:
             'and credentials so future app updates can be signed with the same key.' \
             > "$VAULT_DIR/signing/UPLOAD-KEY-CREDENTIALS.txt"
           (cd "$VAULT_DIR" && zip -q -r "$VAULT_ZIP" signing)
-          curl --fail-with-body --show-error --retry 3 \
+          ZIP_SIZE_BYTES="$(stat -c%s "$VAULT_ZIP")"
+          RESPONSE_FILE="$RUNNER_TEMP/signing-vault-upload-response.txt"
+          set +e
+          HTTP_STATUS="$(curl --silent --show-error \
+            --output "$RESPONSE_FILE" \
+            --write-out '%{http_code}' \
+            --connect-timeout 10 \
+            --max-time 120 \
+            --retry 3 \
+            --retry-connrefused \
+            --retry-delay 2 \
             --request PUT \
             --header 'Content-Type: application/zip' \
             --upload-file "$VAULT_ZIP" \
-            "$VAULT_UPLOAD_URL"
+            "$VAULT_UPLOAD_URL")"
+          CURL_EXIT=$?
+          set -e
+          SERVER_MESSAGE="$(node -e 'try { const message = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).message; if (typeof message === "string" && /^Upload size [0-9]+ bytes exceeds the [0-9]+-byte limit\.$/.test(message)) process.stdout.write(message); } catch {}' "$RESPONSE_FILE")"
+          if [[ "$CURL_EXIT" -ne 0 || ! "$HTTP_STATUS" =~ ^2[0-9]{2}$ ]]; then
+            if [[ "$HTTP_STATUS" == "413" ]]; then
+              if (( ZIP_SIZE_BYTES > 12582912 )); then
+                FAILURE_REASON="Signing-key recovery ZIP (${ZIP_SIZE_BYTES} bytes) exceeded the 12 MiB upload limit (HTTP 413)."
+              elif [[ "$SERVER_MESSAGE" =~ ^Upload\ size\ [0-9]+\ bytes\ exceeds\ the\ [0-9]+-byte\ limit\.$ ]]; then
+                FAILURE_REASON="Signing-key recovery ZIP (${ZIP_SIZE_BYTES} bytes) was rejected with HTTP 413: ${SERVER_MESSAGE}"
+              else
+                FAILURE_REASON="Signing-key recovery ZIP (${ZIP_SIZE_BYTES} bytes) was rejected with HTTP 413 despite being under the 12 MiB configured limit; check upload ticket/proxy settings."
+              fi
+            elif [[ "$HTTP_STATUS" =~ ^[1-5][0-9]{2}$ ]]; then
+              FAILURE_REASON="Signing-key recovery ZIP (${ZIP_SIZE_BYTES} bytes) upload failed with HTTP ${HTTP_STATUS}."
+            else
+              FAILURE_REASON="Signing-key recovery ZIP (${ZIP_SIZE_BYTES} bytes) upload did not receive an HTTP response (curl exit ${CURL_EXIT})."
+            fi
+            echo "failure_reason=$FAILURE_REASON" >> "$GITHUB_OUTPUT"
+            echo "$FAILURE_REASON" >&2
+            exit 1
+          fi
 
       - name: Cache Gradle dependencies
         id: gradle_cache
@@ -370,6 +402,7 @@ jobs:
           RESULT_SIGNING: ${{ steps.signing.outcome }}
           RESULT_CONFIGURE_SIGNING: ${{ steps.configure_signing.outcome }}
           RESULT_UPLOAD_VAULT: ${{ steps.upload_vault.outcome }}
+          UPLOAD_VAULT_FAILURE_REASON: ${{ steps.upload_vault.outputs.failure_reason }}
           RESULT_BUILD_BUNDLE: ${{ steps.build_bundle.outcome }}
           RESULT_PACKAGE: ${{ steps.package.outcome }}
           RESULT_UPLOAD_PACKAGE: ${{ steps.upload_package.outcome }}

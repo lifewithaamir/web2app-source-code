@@ -30,6 +30,9 @@ STEPS
 
 if [[ "${RESULT_VALIDATE_CONFIG:-}" == "failure" && -n "${VALIDATION_REASON:-}" ]]; then
   ERROR_MESSAGE="$VALIDATION_REASON"
+elif [[ "${RESULT_UPLOAD_VAULT:-}" == "failure" ]] &&
+  [[ "${UPLOAD_VAULT_FAILURE_REASON:-}" =~ ^Signing-key\ recovery\ ZIP\ \([0-9]{1,12}\ bytes\)\ (exceeded\ the\ 12\ MiB\ upload\ limit\ \(HTTP\ 413\)|was\ rejected\ with\ HTTP\ 413:\ Upload\ size\ [0-9]{1,12}\ bytes\ exceeds\ the\ [0-9]{1,12}-byte\ limit\.|was\ rejected\ with\ HTTP\ 413\ despite\ being\ under\ the\ 12\ MiB\ configured\ limit\;\ check\ upload\ ticket/proxy\ settings|upload\ failed\ with\ HTTP\ [1-5][0-9]{2}|upload\ did\ not\ receive\ an\ HTTP\ response\ \(curl\ exit\ [0-9]+\))\.$ ]]; then
+  ERROR_MESSAGE="$UPLOAD_VAULT_FAILURE_REASON"
 else
   ERROR_MESSAGE="Play Store package preparation failed during ${FAILED_STEP}. Check the private Actions run."
 fi

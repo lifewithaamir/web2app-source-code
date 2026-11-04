@@ -1314,9 +1314,15 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
     "The Play Store version name is missing or invalid.",
     "The Play Store version code is missing or invalid.",
   ]);
+  const safeVaultUploadError =
+    typeof reportedError === "string" &&
+    /^Signing-key recovery ZIP \(\d{1,12} bytes\) (?:exceeded the 12 MiB upload limit \(HTTP 413\)|was rejected with HTTP 413: Upload size \d{1,12} bytes exceeds the \d{1,12}-byte limit\.|was rejected with HTTP 413 despite being under the 12 MiB configured limit; check upload ticket\/proxy settings|upload failed with HTTP [1-5]\d{2}|upload did not receive an HTTP response \(curl exit \d+\))\.$/.test(
+      reportedError,
+    );
   const packageError =
     typeof reportedError === "string" &&
     (safeValidationErrors.has(reportedError) ||
+      safeVaultUploadError ||
       /^Play Store package preparation failed during [A-Za-z0-9 _/-]+\. Check the private Actions run\.$/.test(
         reportedError,
       ))

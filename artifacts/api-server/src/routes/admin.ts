@@ -154,6 +154,8 @@ const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
 const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
 const PLAY_STORE_PROFILE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const PLAY_STORE_BUILD_UPLOAD_TTL_MS = 6 * 60 * 60 * 1000;
+const PLAY_STORE_RUN_DISCOVERY_GRACE_MS = 10 * 60 * 1000;
+const PLAY_STORE_MAX_BUILD_RUNTIME_MS = 90 * 60 * 1000;
 const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
 
 function isUsableSigningBundle(encryptedBundle: Buffer): boolean {
@@ -873,7 +875,31 @@ function playStoreWorkflowOutcomeMessage(
   return `${outcomeText}. Any previous ready ZIP and saved signing key were kept. You can retry the build.`;
 }
 
-async function reconcileCompletedPlayStoreBuild(
+async function currentPlayStoreApp(
+  app: typeof appRequestsTable.$inferSelect,
+): Promise<typeof appRequestsTable.$inferSelect> {
+  const [current] = await db
+    .select()
+    .from(appRequestsTable)
+    .where(eq(appRequestsTable.id, app.id))
+    .limit(1);
+  return current ?? app;
+}
+
+async function finalizeUnsuccessfulPlayStoreBuild(
+  app: typeof appRequestsTable.$inferSelect,
+  buildTokenHash: string,
+  packageError: string,
+): Promise<typeof appRequestsTable.$inferSelect> {
+  const finalized = await finalizePlayStoreBuildCancellation({
+    appRequestId: app.id,
+    buildTokenHash,
+    packageError,
+  });
+  return finalized.app ?? currentPlayStoreApp(app);
+}
+
+async function reconcilePlayStoreBuild(
   initialApp: typeof appRequestsTable.$inferSelect,
   workflowRuns: PlayStoreWorkflowRun[],
 ): Promise<typeof appRequestsTable.$inferSelect> {
@@ -896,7 +922,30 @@ async function reconcileCompletedPlayStoreBuild(
     const expectedTitle = `Prepare Play Store package ${app.playStoreBuildAttemptId}`;
     run = workflowRuns.find((item) => item.displayTitle === expectedTitle) ?? null;
   }
-  if (!run) return app;
+  if (!run) {
+    const [ticket] = await db
+      .select({ createdAt: uploadTicketsTable.createdAt })
+      .from(uploadTicketsTable)
+      .where(
+        and(
+          eq(uploadTicketsTable.tokenHash, buildTokenHash),
+          eq(uploadTicketsTable.purpose, "play_store_package"),
+        ),
+      )
+      .limit(1);
+    if (
+      ticket &&
+      Date.now() - ticket.createdAt.getTime() >=
+        PLAY_STORE_RUN_DISCOVERY_GRACE_MS
+    ) {
+      return finalizeUnsuccessfulPlayStoreBuild(
+        app,
+        buildTokenHash,
+        "GitHub did not create a matching Play Store run within 10 minutes. The stale build state was cleared; check repository_dispatch permissions and workflow availability. Any previous ready ZIP and saved signing key were kept.",
+      );
+    }
+    return app;
+  }
 
   if (!app.playStoreGithubRunId && app.playStoreBuildAttemptId) {
     const [registered] = await db
@@ -920,19 +969,120 @@ async function reconcileCompletedPlayStoreBuild(
     if (registered) {
       app = registered;
     } else {
-      const [current] = await db
-        .select()
-        .from(appRequestsTable)
-        .where(eq(appRequestsTable.id, app.id))
-        .limit(1);
-      if (current) app = current;
+      app = await currentPlayStoreApp(app);
     }
   }
 
-  if (app.playStoreStatus !== "building" || run.status !== "completed") {
-    return app;
+  if (app.playStoreStatus !== "building") return app;
+
+  const startedAtMs = Date.parse(run.createdAt);
+  const runAgeMs = Date.now() - startedAtMs;
+  const exceededRuntime =
+    Number.isFinite(startedAtMs) &&
+    runAgeMs >= PLAY_STORE_MAX_BUILD_RUNTIME_MS;
+
+  if (run.status !== "completed") {
+    if (
+      run.status === "queued" &&
+      !app.playStoreCancelRequestedAt &&
+      app.playStorePackageError !==
+        "GitHub Actions has queued this build; it has not started yet and will be checked automatically."
+    ) {
+      const [updated] = await db
+        .update(appRequestsTable)
+        .set({
+          playStorePackageError:
+            "GitHub Actions has queued this build; it has not started yet and will be checked automatically.",
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreStatus, "building"),
+            eq(appRequestsTable.playStoreBuildTokenHash, buildTokenHash),
+          ),
+        )
+        .returning();
+      app = updated ?? (await currentPlayStoreApp(app));
+    }
+    if (
+      run.status === "in_progress" &&
+      app.playStorePackageError ===
+        "GitHub Actions has queued this build; it has not started yet and will be checked automatically."
+    ) {
+      const [updated] = await db
+        .update(appRequestsTable)
+        .set({ playStorePackageError: null })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreStatus, "building"),
+            eq(appRequestsTable.playStoreBuildTokenHash, buildTokenHash),
+          ),
+        )
+        .returning();
+      if (updated) app = updated;
+    }
+    if (
+      !exceededRuntime ||
+      app.playStoreCancelRequestedAt ||
+      app.playStorePackageError?.startsWith(
+        "Automatic stop could not be confirmed after the 90-minute limit.",
+      )
+    ) {
+      return app;
+    }
+
+    try {
+      const cancellation = await requestPlayStoreWorkflowCancellation(run.id);
+      if (cancellation.kind === "requested") {
+        const [updated] = await db
+          .update(appRequestsTable)
+          .set({
+            playStoreCancelRequestedAt: new Date(),
+            playStorePackageError:
+              "Build exceeded the 90-minute safety limit. GitHub accepted an automatic stop request; waiting for its final status. The previous ZIP and saved signing key are untouched.",
+          })
+          .where(
+            and(
+              eq(appRequestsTable.id, app.id),
+              eq(appRequestsTable.playStoreStatus, "building"),
+              eq(appRequestsTable.playStoreBuildTokenHash, buildTokenHash),
+            ),
+          )
+          .returning();
+        return updated ?? currentPlayStoreApp(app);
+      }
+      run = cancellation.run;
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: app.id, runId: run.id },
+        "Could not automatically stop a Play Store build that exceeded its time limit",
+      );
+      const [updated] = await db
+        .update(appRequestsTable)
+        .set({
+          playStorePackageError:
+            "Automatic stop could not be confirmed after the 90-minute limit. GitHub still reports the run as active; use Stop to retry. The previous ZIP and signing key are untouched.",
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreStatus, "building"),
+            eq(appRequestsTable.playStoreBuildTokenHash, buildTokenHash),
+          ),
+        )
+        .returning();
+      return updated ?? currentPlayStoreApp(app);
+    }
   }
-  if (run.conclusion === "success") return app;
+  if (run.status !== "completed") return app;
+  if (run.conclusion === "success") {
+    return finalizeUnsuccessfulPlayStoreBuild(
+      app,
+      buildTokenHash,
+      "GitHub Actions reported success, but the app never confirmed that the package and signing-key backup were saved. The unconfirmed ZIP was discarded; any previous ready ZIP and saved signing key were kept. Check the completion callback before retrying.",
+    );
+  }
 
   let failedStep: string | null = null;
   if (run.conclusion === "failure" || run.conclusion === "timed_out") {
@@ -946,18 +1096,17 @@ async function reconcileCompletedPlayStoreBuild(
     }
   }
 
-  const finalized = await finalizePlayStoreBuildCancellation({
-    appRequestId: app.id,
-    buildTokenHash,
-    packageError: playStoreWorkflowOutcomeMessage(run.conclusion, failedStep),
-  });
-  if (finalized.app) return finalized.app;
-  const [current] = await db
-    .select()
-    .from(appRequestsTable)
-    .where(eq(appRequestsTable.id, app.id))
-    .limit(1);
-  return current ?? app;
+  const automaticStopConfirmed =
+    run.conclusion === "cancelled" &&
+    (app.playStorePackageError?.startsWith(
+      "Build exceeded the 90-minute safety limit.",
+    ) ||
+      (exceededRuntime && !app.playStoreCancelRequestedAt));
+  const packageError =
+    automaticStopConfirmed && run.conclusion === "cancelled"
+      ? "GitHub confirmed cancellation after the 90-minute safety limit. Any previous ready ZIP and saved signing key were kept. You can retry the build."
+      : playStoreWorkflowOutcomeMessage(run.conclusion, failedStep);
+  return finalizeUnsuccessfulPlayStoreBuild(app, buildTokenHash, packageError);
 }
 
 router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
@@ -986,7 +1135,7 @@ router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
         rows.map(async (row) => {
           if (row.playStoreStatus !== "building") return row;
           try {
-            return await reconcileCompletedPlayStoreBuild(row, workflowRuns);
+            return await reconcilePlayStoreBuild(row, workflowRuns);
           } catch (error) {
             logger.warn(
               { err: error, appRequestId: row.id },
@@ -2015,8 +2164,46 @@ router.post(
       return;
     }
 
+    if (cancellation.kind === "requested") {
+      const [updated] = await db
+        .update(appRequestsTable)
+        .set({
+          playStoreCancelRequestedAt: new Date(),
+          playStorePackageError:
+            "Admin requested a stop. GitHub accepted the request; waiting for confirmation before marking the build stopped. The previous ZIP and saved signing key are untouched.",
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreStatus, "building"),
+            eq(appRequestsTable.playStoreBuildTokenHash, app.playStoreBuildTokenHash),
+          ),
+        )
+        .returning();
+      if (!updated) {
+        res.status(409).json({
+          message: "The build state changed while stopping. Refresh the package list.",
+        });
+        return;
+      }
+      const keyVaultAvailable = await hasSavedPlayStoreVault(pin);
+      res.json(
+        GenerateAdminPlayStorePackageResponse.parse(
+          adminPlayStoreRequestPayload(updated, keyVaultAvailable),
+        ),
+      );
+      return;
+    }
+
+    if (cancellation.kind !== "completed") {
+      res.status(409).json({
+        message: "GitHub has not confirmed the stop yet. The build remains active; refresh shortly.",
+      });
+      return;
+    }
+
     let packageError =
-      "Build stopped by admin. Any previous ready ZIP and saved signing key were kept; you can generate again.";
+      "GitHub did not confirm a final build status. The previous ZIP and saved signing key were kept.";
     if (cancellation.kind === "completed") {
       let failedStep: string | null = null;
       if (

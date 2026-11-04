@@ -308,13 +308,40 @@ router.put("/uploads/proxy", async (req, res) => {
   }
 
   const declaredLength = Number(req.headers["content-length"]);
-  if (
-    !Number.isSafeInteger(declaredLength) ||
-    declaredLength <= 0 ||
-    declaredLength > uploadLimit ||
-    (requiresExactTicketSize && declaredLength !== ticket.sizeBytes)
-  ) {
-    res.status(413).json({ message: "The uploaded file is larger than allowed." });
+  if (!Number.isSafeInteger(declaredLength) || declaredLength <= 0) {
+    logger.warn(
+      { purpose: ticket.purpose, declaredLength },
+      "Rejected upload with an invalid Content-Length",
+    );
+    res.status(400).json({ message: "A valid upload size is required." });
+    return;
+  }
+  if (declaredLength > uploadLimit) {
+    logger.warn(
+      {
+        purpose: ticket.purpose,
+        declaredLength,
+        uploadLimit,
+      },
+      "Rejected upload above its configured size limit",
+    );
+    res.status(413).json({
+      message: `Upload size ${declaredLength} bytes exceeds the ${uploadLimit}-byte limit.`,
+    });
+    return;
+  }
+  if (requiresExactTicketSize && declaredLength !== ticket.sizeBytes) {
+    logger.warn(
+      {
+        purpose: ticket.purpose,
+        declaredLength,
+        ticketSizeBytes: ticket.sizeBytes,
+      },
+      "Rejected upload whose size does not match its fixed ticket",
+    );
+    res.status(400).json({
+      message: `Upload size ${declaredLength} bytes does not match the ${ticket.sizeBytes}-byte reservation.`,
+    });
     return;
   }
 
@@ -336,7 +363,13 @@ router.put("/uploads/proxy", async (req, res) => {
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       sizeBytes += bytes.length;
       if (sizeBytes > uploadLimit) {
-        res.status(413).json({ message: "The uploaded file is larger than allowed." });
+        logger.warn(
+          { purpose: ticket.purpose, uploadedBytes: sizeBytes, uploadLimit },
+          "Rejected streamed upload above its configured size limit",
+        );
+        res.status(413).json({
+          message: `Upload size exceeds the ${uploadLimit}-byte limit.`,
+        });
         return;
       }
       chunks.push(bytes);
