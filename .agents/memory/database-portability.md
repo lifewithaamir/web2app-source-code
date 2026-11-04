@@ -26,3 +26,9 @@ Computed timestamp expressions written with Drizzle `sql<Date>` can still arrive
 **Why:** The admin app list returned HTTP 500 when a `COALESCE` timestamp expression was a string at runtime despite its TypeScript `Date` annotation.
 
 **How to apply:** Apply an explicit Drizzle `.mapWith()` decoder or a runtime-safe timestamp normalizer to computed SQL timestamps, especially `COALESCE` and interval expressions.
+
+When a bound JavaScript `Date` is used in interval arithmetic inside `GREATEST` or `LEAST`, cast the parameter explicitly to `timestamptz` before adding the interval.
+
+**Why:** Northflank production logs showed PostgreSQL resolving the bound date as an interval, causing `GREATEST` to compare a timestamp with an interval and fail every protected admin request.
+
+**How to apply:** Write the expression as `${date}::timestamptz + interval '…'` when combining a bound date with an interval inside a polymorphic SQL function.

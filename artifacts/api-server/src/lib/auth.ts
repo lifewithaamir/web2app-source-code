@@ -137,7 +137,7 @@ async function authenticateAdmin(
         .update(adminSessionsTable)
         .set({
           lastActivityAt: now,
-          expiresAt: sql`GREATEST(${adminSessionsTable.expiresAt}, ${now} + interval '15 minutes')`,
+          expiresAt: sql`GREATEST(${adminSessionsTable.expiresAt}, ${now}::timestamptz + interval '15 minutes')`,
         })
         .where(
           and(
