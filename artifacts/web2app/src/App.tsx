@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import {
@@ -2493,6 +2493,17 @@ function Router() {
 }
 function AppContent({children}:{children:ReactNode}) {
   const { ready, loadFailed, setLanguage } = useLanguage();
+  useLayoutEffect(() => {
+    const previousScrollRestoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    const scrollToTop = () => window.scrollTo(0, 0);
+    scrollToTop();
+    window.addEventListener('pageshow', scrollToTop);
+    return () => {
+      window.removeEventListener('pageshow', scrollToTop);
+      window.history.scrollRestoration = previousScrollRestoration;
+    };
+  }, []);
   useEffect(() => {
     const captureInstallPrompt = (event: Event) => {
       const promptEvent = event as PwaInstallPromptEvent;
