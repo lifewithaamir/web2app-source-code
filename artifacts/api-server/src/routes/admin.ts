@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
@@ -125,8 +125,15 @@ import {
   signingVaultPinHash,
 } from "../lib/play-store-signing-vault";
 import { logger } from "../lib/logger";
-import { dispatchPlayStoreBuild, publicUrl, publicUrlOrRelative } from "../lib/builds";
+import {
+  dispatchPlayStoreBuild,
+  findPlayStoreWorkflowRun,
+  publicUrl,
+  publicUrlOrRelative,
+  requestPlayStoreWorkflowCancellation,
+} from "../lib/builds";
 import { deleteBuildArtifact } from "../lib/github-artifacts";
+import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
 import {
   createUploadTicketWithCapacity,
   getStorageUsageSnapshot,
@@ -745,6 +752,7 @@ function adminPlayStoreRequestPayload(
   playStorePackageRemovedEarlyAt: Date | null;
   playStoreVersionName: string | null;
   playStoreVersionCode: number | null;
+  playStoreCancelRequestedAt: Date | null;
 },
   keyVaultAvailable = false,
 ) {
@@ -788,7 +796,22 @@ function adminPlayStoreRequestPayload(
     packageGeneratedAt: app.playStorePackageGeneratedAt?.toISOString() ?? null,
     packageExpiresAt,
     packageRemovedEarlyAt: app.playStorePackageRemovedEarlyAt?.toISOString() ?? null,
+    cancellationRequested: Boolean(app.playStoreCancelRequestedAt),
   };
+}
+
+async function hasSavedPlayStoreVault(pin: string): Promise<boolean> {
+  try {
+    const pinHash = signingVaultPinHash(pin);
+    const [vault] = await db
+      .select({ pinHash: playStoreSigningVaultTable.pinHash })
+      .from(playStoreSigningVaultTable)
+      .where(eq(playStoreSigningVaultTable.pinHash, pinHash))
+      .limit(1);
+    return Boolean(vault);
+  } catch {
+    return false;
+  }
 }
 
 const retainedPlayStoreProfile = sql`COALESCE(
@@ -1331,6 +1354,7 @@ router.post(
       return;
     }
 
+    const buildAttemptId = randomUUID();
     const buildToken = randomBytes(32).toString("hex");
     const tokenHash = tokenDigest(buildToken);
     const objectKey = createObjectKey(PLAY_STORE_PACKAGE_MIME);
@@ -1387,6 +1411,9 @@ router.post(
           playStorePackageObjectKey: objectKey,
           playStorePackageError: null,
           playStoreBuildTokenHash: tokenHash,
+          playStoreBuildAttemptId: buildAttemptId,
+          playStoreGithubRunId: null,
+          playStoreCancelRequestedAt: null,
           playStoreBuildVersionName: input.versionName,
           playStoreBuildVersionCode: version?.versionCode ?? initialVersionCode,
           playStoreProfileExpiresAt: renewedProfileExpiresAt,
@@ -1462,6 +1489,9 @@ router.post(
           playStoreSigningVaultUploadTokenHash: null,
           playStorePackageError: app.playStorePackageError,
           playStoreBuildTokenHash: null,
+          playStoreBuildAttemptId: null,
+          playStoreGithubRunId: null,
+          playStoreCancelRequestedAt: null,
           playStoreBuildVersionName: null,
           playStoreBuildVersionCode: null,
         })
@@ -1512,6 +1542,7 @@ router.post(
         pin,
         buildRequestedAt: new Date().toISOString(),
         playStore: {
+          buildAttemptId,
           appName: app.appName,
           websiteUrl: app.websiteUrl,
           themeColor: app.themeColor,
@@ -1527,6 +1558,9 @@ router.post(
         callbacks: {
           packageUploadUrl: publicUrlOrRelative(packageUploadUrl),
           signingVaultUploadUrl: publicUrlOrRelative(signingVaultUploadUrl),
+          startedUrl: publicUrl(
+            `/api/internal/playstore-requests/${encodeURIComponent(pin)}/started?token=${encodeURIComponent(buildToken)}`,
+          ),
           completeUrl: publicUrl(
             `/api/internal/playstore-requests/${encodeURIComponent(pin)}/complete?token=${encodeURIComponent(buildToken)}`,
           ),
@@ -1555,6 +1589,9 @@ router.post(
           playStoreSigningVaultUploadTokenHash: null,
           playStorePackageError: "The package build could not be started. Check the server and GitHub Actions settings.",
           playStoreBuildTokenHash: null,
+          playStoreBuildAttemptId: null,
+          playStoreGithubRunId: null,
+          playStoreCancelRequestedAt: null,
           playStoreBuildVersionName: null,
           playStoreBuildVersionCode: null,
         })
@@ -1576,6 +1613,163 @@ router.post(
     res.json(
       GenerateAdminPlayStorePackageResponse.parse(
         adminPlayStoreRequestPayload(updated, Boolean(vault)),
+      ),
+    );
+  },
+);
+
+router.post(
+  "/admin/playstore-requests/:pin/cancel",
+  requireAdmin,
+  async (req, res) => {
+    const pin = String(req.params.pin);
+    const [app] = await db
+      .select()
+      .from(appRequestsTable)
+      .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
+      .limit(1);
+    if (!app) {
+      res.status(404).json({ message: "This app profile is no longer retained." });
+      return;
+    }
+    if (app.playStoreStatus !== "building" || !app.playStoreBuildTokenHash) {
+      res.status(409).json({ message: "There is no active Play Store build to stop." });
+      return;
+    }
+    if (app.playStoreCancelRequestedAt) {
+      const keyVaultAvailable = await hasSavedPlayStoreVault(pin);
+      res.json(
+        GenerateAdminPlayStorePackageResponse.parse(
+          adminPlayStoreRequestPayload(app, keyVaultAvailable),
+        ),
+      );
+      return;
+    }
+
+    let ticketCreatedAt: Date | null = null;
+    if (!app.playStoreGithubRunId && !app.playStoreBuildAttemptId) {
+      const [ticket] = await db
+        .select({ createdAt: uploadTicketsTable.createdAt })
+        .from(uploadTicketsTable)
+        .where(
+          and(
+            eq(uploadTicketsTable.tokenHash, app.playStoreBuildTokenHash),
+            eq(uploadTicketsTable.purpose, "play_store_package"),
+          ),
+        )
+        .limit(1);
+      ticketCreatedAt = ticket?.createdAt ?? null;
+    }
+
+    let run;
+    try {
+      run = await findPlayStoreWorkflowRun({
+        runId: app.playStoreGithubRunId,
+        buildAttemptId: app.playStoreBuildAttemptId,
+        ticketCreatedAt,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "GitHub could not identify the build.";
+      if (/more than one|uniquely matched|safely matched/i.test(message)) {
+        res.status(409).json({
+          message: `${message} No build data was changed; stop the exact run in GitHub Actions.`,
+        });
+      } else {
+        logger.warn({ err: error, appRequestId: app.id }, "Could not find the Play Store workflow run");
+        res.status(502).json({
+          message: "GitHub could not confirm which build belongs to this request. No build data was changed.",
+        });
+      }
+      return;
+    }
+
+    if (!run) {
+      if (!app.playStoreBuildAttemptId) {
+        res.status(409).json({
+          message:
+            "This older build could not be matched safely to a GitHub run. No data was changed; stop the exact run in GitHub Actions, then refresh.",
+        });
+        return;
+      }
+      const [updated] = await db
+        .update(appRequestsTable)
+        .set({ playStoreCancelRequestedAt: new Date() })
+        .where(
+          and(
+            eq(appRequestsTable.id, app.id),
+            eq(appRequestsTable.playStoreStatus, "building"),
+            eq(appRequestsTable.playStoreBuildTokenHash, app.playStoreBuildTokenHash),
+            isNull(appRequestsTable.playStoreCancelRequestedAt),
+          ),
+        )
+        .returning();
+      if (!updated) {
+        res.status(409).json({
+          message: "The build state changed. Refresh the package list and try again.",
+        });
+        return;
+      }
+      const keyVaultAvailable = await hasSavedPlayStoreVault(pin);
+      res.json(
+        GenerateAdminPlayStorePackageResponse.parse(
+          adminPlayStoreRequestPayload(updated, keyVaultAvailable),
+        ),
+      );
+      return;
+    }
+
+    let cancellation: Awaited<
+      ReturnType<typeof requestPlayStoreWorkflowCancellation>
+    >;
+    try {
+      cancellation = await requestPlayStoreWorkflowCancellation(run.id);
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: app.id, runId: run.id },
+        "GitHub did not confirm Play Store build cancellation",
+      );
+      res.status(502).json({
+        message: "GitHub could not stop this build. It is still unchanged; retry after checking GitHub Actions.",
+      });
+      return;
+    }
+    if (
+      cancellation.kind === "completed" &&
+      cancellation.run.conclusion === "success"
+    ) {
+      res.status(409).json({
+        message:
+          "GitHub reports that this build already succeeded. No data was changed; refresh the package list before retrying.",
+      });
+      return;
+    }
+
+    const packageError =
+      cancellation.kind === "requested"
+        ? "Build stopped by admin. Any previous ready ZIP and saved signing key were kept; you can generate again."
+        : "The GitHub build had already stopped. Its stale status was recovered; any previous ready ZIP and saved signing key were kept.";
+    const finalized = await finalizePlayStoreBuildCancellation({
+      appRequestId: app.id,
+      buildTokenHash: app.playStoreBuildTokenHash,
+      packageError,
+    });
+    let current = finalized.app;
+    if (!current) {
+      [current] = await db
+        .select()
+        .from(appRequestsTable)
+        .where(eq(appRequestsTable.id, app.id))
+        .limit(1);
+    }
+    if (!current) {
+      res.status(404).json({ message: "The app request no longer exists." });
+      return;
+    }
+    const keyVaultAvailable = await hasSavedPlayStoreVault(pin);
+    res.json(
+      GenerateAdminPlayStorePackageResponse.parse(
+        adminPlayStoreRequestPayload(current, keyVaultAvailable),
       ),
     );
   },

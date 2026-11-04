@@ -75,8 +75,10 @@ import type {
   ListAdminSystemLogsParams,
   PaymentMethod,
   PaymentMethodInput,
+  PlayStoreBuildStartedInput,
   PublicConfig,
   PublicImpactStats,
+  RegisterPlayStoreBuildRunParams,
   SuccessResponse,
   UpdateAdminStorageLimit,
   UploadLocalObjectParams,
@@ -3094,6 +3096,77 @@ export const useGenerateAdminPlayStorePackage = <TError = ErrorType<void>,
       return useMutation(getGenerateAdminPlayStorePackageMutationOptions(options));
     }
 
+export const getCancelAdminPlayStorePackageUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/cancel`
+}
+
+/**
+ * @summary Stop or recover a Play Store package build
+ */
+export const cancelAdminPlayStorePackage = async (pin: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStoreRequest> => {
+
+  return customFetch<AdminPlayStoreRequest>(getCancelAdminPlayStorePackageUrl(pin),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCancelAdminPlayStorePackageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAdminPlayStorePackage>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelAdminPlayStorePackage>>, TError,{pin: string}, TContext> => {
+
+const mutationKey = ['cancelAdminPlayStorePackage'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelAdminPlayStorePackage>>, {pin: string}> = (props) => {
+          const {pin} = props ?? {};
+
+          return  cancelAdminPlayStorePackage(pin,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelAdminPlayStorePackageMutationResult = NonNullable<Awaited<ReturnType<typeof cancelAdminPlayStorePackage>>>
+
+    export type CancelAdminPlayStorePackageMutationError = ErrorType<void>
+
+    /**
+ * @summary Stop or recover a Play Store package build
+ */
+export const useCancelAdminPlayStorePackage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAdminPlayStorePackage>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof cancelAdminPlayStorePackage>>,
+        TError,
+        {pin: string},
+        TContext
+      > => {
+      return useMutation(getCancelAdminPlayStorePackageMutationOptions(options));
+    }
+
 export const getRequestAdminPlayStoreSigningSourceUploadUrl = (pin: string,) => {
 
 
@@ -3551,6 +3624,87 @@ export function useGetInternalPlayStoreBuildLogo<TData = Awaited<ReturnType<type
 
 
 
+
+export const getRegisterPlayStoreBuildRunUrl = (pin: string,
+    params: RegisterPlayStoreBuildRunParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/internal/playstore-requests/${pin}/started?${stringifiedParams}` : `/api/internal/playstore-requests/${pin}/started`
+}
+
+/**
+ * @summary Register a Play Store workflow run for safe admin cancellation
+ */
+export const registerPlayStoreBuildRun = async (pin: string,
+    playStoreBuildStartedInput: PlayStoreBuildStartedInput,
+    params: RegisterPlayStoreBuildRunParams, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getRegisterPlayStoreBuildRunUrl(pin,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(playStoreBuildStartedInput)
+  }
+);}
+
+
+
+
+
+export const getRegisterPlayStoreBuildRunMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPlayStoreBuildRun>>, TError,{pin: string;data: BodyType<PlayStoreBuildStartedInput>;params: RegisterPlayStoreBuildRunParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerPlayStoreBuildRun>>, TError,{pin: string;data: BodyType<PlayStoreBuildStartedInput>;params: RegisterPlayStoreBuildRunParams}, TContext> => {
+
+const mutationKey = ['registerPlayStoreBuildRun'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerPlayStoreBuildRun>>, {pin: string;data: BodyType<PlayStoreBuildStartedInput>;params: RegisterPlayStoreBuildRunParams}> = (props) => {
+          const {pin,data,params} = props ?? {};
+
+          return  registerPlayStoreBuildRun(pin,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterPlayStoreBuildRunMutationResult = NonNullable<Awaited<ReturnType<typeof registerPlayStoreBuildRun>>>
+    export type RegisterPlayStoreBuildRunMutationBody = BodyType<PlayStoreBuildStartedInput>
+    export type RegisterPlayStoreBuildRunMutationError = ErrorType<void>
+
+    /**
+ * @summary Register a Play Store workflow run for safe admin cancellation
+ */
+export const useRegisterPlayStoreBuildRun = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPlayStoreBuildRun>>, TError,{pin: string;data: BodyType<PlayStoreBuildStartedInput>;params: RegisterPlayStoreBuildRunParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof registerPlayStoreBuildRun>>,
+        TError,
+        {pin: string;data: BodyType<PlayStoreBuildStartedInput>;params: RegisterPlayStoreBuildRunParams},
+        TContext
+      > => {
+      return useMutation(getRegisterPlayStoreBuildRunMutationOptions(options));
+    }
 
 export const getCompletePlayStorePackageUploadUrl = (pin: string,
     params: CompletePlayStorePackageUploadParams,) => {

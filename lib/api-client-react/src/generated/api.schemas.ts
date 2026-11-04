@@ -565,6 +565,7 @@ export interface AdminPlayStoreRequest {
   packageExpiresAt: string | null;
   /** @nullable */
   packageRemovedEarlyAt?: string | null;
+  cancellationRequested: boolean;
 }
 
 export interface AdminPlayStoreRequestPage {
@@ -587,6 +588,21 @@ export interface AdminPlayStorePackageInput {
      * @pattern ^\d{1,6}\.\d{1,6}\.\d{1,6}$
      */
   versionName: string;
+}
+
+export interface PlayStoreBuildStartedInput {
+  /**
+     * @minLength 1
+     * @maxLength 24
+     * @pattern ^[0-9]+$
+     */
+  runId: string;
+  /**
+     * @minLength 36
+     * @maxLength 36
+     * @pattern ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+     */
+  buildAttemptId: string;
 }
 
 export interface AdminPlayStorePackageNameCheckInput {
@@ -802,6 +818,10 @@ export type DownloadAdminPlayStoreSigningVaultBody = {
 };
 
 export type GetInternalPlayStoreBuildLogoParams = {
+token: string;
+};
+
+export type RegisterPlayStoreBuildRunParams = {
 token: string;
 };
 

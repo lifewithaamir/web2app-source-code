@@ -44,4 +44,5 @@ export interface AdminPlayStoreRequest {
   packageExpiresAt: Date | null;
   /** @nullable */
   packageRemovedEarlyAt?: Date | null;
+  cancellationRequested: boolean;
 }

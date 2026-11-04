@@ -849,7 +849,8 @@ export const ListAdminPlayStoreRequestsResponse = zod.object({
   "versionName": zod.string().nullable(),
   "versionCode": zod.number().nullable(),
   "packageExpiresAt": zod.coerce.date().nullable(),
-  "packageRemovedEarlyAt": zod.coerce.date().nullish()
+  "packageRemovedEarlyAt": zod.coerce.date().nullish(),
+  "cancellationRequested": zod.boolean()
 })),
   "page": zod.number(),
   "pageSize": zod.number(),
@@ -968,7 +969,55 @@ export const GenerateAdminPlayStorePackageResponse = zod.object({
   "versionName": zod.string().nullable(),
   "versionCode": zod.number().nullable(),
   "packageExpiresAt": zod.coerce.date().nullable(),
-  "packageRemovedEarlyAt": zod.coerce.date().nullish()
+  "packageRemovedEarlyAt": zod.coerce.date().nullish(),
+  "cancellationRequested": zod.boolean()
+})
+
+
+/**
+ * @summary Stop or recover a Play Store package build
+ */
+export const cancelAdminPlayStorePackagePathPinMin = 6;
+export const cancelAdminPlayStorePackagePathPinMax = 12;
+
+
+export const cancelAdminPlayStorePackagePathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
+
+
+export const CancelAdminPlayStorePackageParams = zod.object({
+  "pin": zod.coerce.string().min(cancelAdminPlayStorePackagePathPinMin).max(cancelAdminPlayStorePackagePathPinMax).regex(cancelAdminPlayStorePackagePathPinRegExp)
+})
+
+export const cancelAdminPlayStorePackageResponsePinMin = 6;
+export const cancelAdminPlayStorePackageResponsePinMax = 12;
+
+
+export const cancelAdminPlayStorePackageResponsePinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
+
+
+export const CancelAdminPlayStorePackageResponse = zod.object({
+  "pin": zod.string().min(cancelAdminPlayStorePackageResponsePinMin).max(cancelAdminPlayStorePackageResponsePinMax).regex(cancelAdminPlayStorePackageResponsePinRegExp),
+  "appName": zod.string(),
+  "websiteUrl": zod.string(),
+  "themeColor": zod.string(),
+  "logoRatio": zod.enum(['1:1', '4:3', '16:9', '9:16']),
+  "logoUrl": zod.string().nullish(),
+  "selectedLanguages": zod.array(zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko'])),
+  "defaultLanguage": zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko']),
+  "status": zod.enum(['queued', 'building', 'ready', 'failed']),
+  "customerExpiresAt": zod.coerce.date(),
+  "profileExpiresAt": zod.coerce.date(),
+  "packageStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
+  "applicationId": zod.string(),
+  "packageError": zod.string().nullish(),
+  "packageGeneratedAt": zod.coerce.date().nullish(),
+  "signingSourceAvailable": zod.boolean(),
+  "keyVaultAvailable": zod.boolean(),
+  "versionName": zod.string().nullable(),
+  "versionCode": zod.number().nullable(),
+  "packageExpiresAt": zod.coerce.date().nullable(),
+  "packageRemovedEarlyAt": zod.coerce.date().nullish(),
+  "cancellationRequested": zod.boolean()
 })
 
 
@@ -1100,6 +1149,45 @@ export const GetInternalPlayStoreBuildLogoQueryParams = zod.object({
 })
 
 export const GetInternalPlayStoreBuildLogoResponse = zod.unknown()
+
+
+/**
+ * @summary Register a Play Store workflow run for safe admin cancellation
+ */
+export const registerPlayStoreBuildRunPathPinMin = 6;
+export const registerPlayStoreBuildRunPathPinMax = 12;
+
+
+export const registerPlayStoreBuildRunPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
+
+
+export const RegisterPlayStoreBuildRunParams = zod.object({
+  "pin": zod.coerce.string().min(registerPlayStoreBuildRunPathPinMin).max(registerPlayStoreBuildRunPathPinMax).regex(registerPlayStoreBuildRunPathPinRegExp)
+})
+
+export const RegisterPlayStoreBuildRunQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const registerPlayStoreBuildRunBodyRunIdMax = 24;
+
+
+export const registerPlayStoreBuildRunBodyRunIdRegExp = new RegExp('^[0-9]+$');
+export const registerPlayStoreBuildRunBodyBuildAttemptIdMin = 36;
+export const registerPlayStoreBuildRunBodyBuildAttemptIdMax = 36;
+
+
+export const registerPlayStoreBuildRunBodyBuildAttemptIdRegExp = new RegExp('^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+
+
+export const RegisterPlayStoreBuildRunBody = zod.object({
+  "runId": zod.string().min(1).max(registerPlayStoreBuildRunBodyRunIdMax).regex(registerPlayStoreBuildRunBodyRunIdRegExp),
+  "buildAttemptId": zod.string().min(registerPlayStoreBuildRunBodyBuildAttemptIdMin).max(registerPlayStoreBuildRunBodyBuildAttemptIdMax).regex(registerPlayStoreBuildRunBodyBuildAttemptIdRegExp)
+})
+
+export const RegisterPlayStoreBuildRunResponse = zod.object({
+  "success": zod.boolean()
+})
 
 
 /**

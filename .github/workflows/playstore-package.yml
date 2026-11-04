@@ -1,4 +1,5 @@
 name: Prepare Google Play package
+run-name: Prepare Play Store package ${{ github.event.client_payload.playStore.buildAttemptId }}
 
 on:
   repository_dispatch:
@@ -17,6 +18,7 @@ jobs:
       PACKAGE_UPLOAD_URL: ${{ github.event.client_payload.callbacks.packageUploadUrl }}
       BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
       BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
+      BUILD_STARTED_URL: ${{ github.event.client_payload.callbacks.startedUrl }}
       SIGNING_SOURCE_URL: ${{ github.event.client_payload.callbacks.signingSourceUrl }}
       VAULT_UPLOAD_URL: ${{ github.event.client_payload.callbacks.signingVaultUploadUrl }}
 
@@ -27,8 +29,20 @@ jobs:
           echo "::add-mask::$PACKAGE_UPLOAD_URL"
           echo "::add-mask::$BUILD_COMPLETE_URL"
           echo "::add-mask::$BUILD_FAILED_URL"
+          echo "::add-mask::$BUILD_STARTED_URL"
           echo "::add-mask::$SIGNING_SOURCE_URL"
           echo "::add-mask::$VAULT_UPLOAD_URL"
+
+      - name: Register workflow run for admin cancellation
+        id: register_run
+        env:
+          BUILD_ATTEMPT_ID: ${{ github.event.client_payload.playStore.buildAttemptId }}
+        run: |
+          set -euo pipefail
+          CALLBACK_BODY="$(node -e 'process.stdout.write(JSON.stringify({runId: process.env.GITHUB_RUN_ID, buildAttemptId: process.env.BUILD_ATTEMPT_ID}))')"
+          CALLBACK_URL="$BUILD_STARTED_URL" \
+          CALLBACK_BODY="$CALLBACK_BODY" \
+            bash .github/scripts/retry-api-callback.sh
 
       - name: Check out app source
         id: checkout

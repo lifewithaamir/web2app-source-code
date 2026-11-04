@@ -10,6 +10,7 @@ import {
   CreateAppRequestBody,
   CreateAppRequestResponse,
   GetCurrentAppStatusResponse,
+  RegisterPlayStoreBuildRunBody,
 } from "@workspace/api-zod";
 import { db } from "@workspace/db";
 import {
@@ -27,7 +28,12 @@ import {
   readCookie,
 } from "../lib/auth";
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
-import { dispatchBuild, publicUrl } from "../lib/builds";
+import {
+  dispatchBuild,
+  publicUrl,
+  requestPlayStoreWorkflowCancellation,
+} from "../lib/builds";
+import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
 import { generateNextID } from "../lib/request-id";
 import {
   REQUEST_PIN_PHASES,
@@ -968,6 +974,92 @@ router.get("/internal/playstore-requests/:pin/signing-source", async (req, res) 
   }
 });
 
+router.post("/internal/playstore-requests/:pin/started", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const input = RegisterPlayStoreBuildRunBody.parse(req.body);
+  const build = await findPlayStoreBuild(pin, token);
+  if (!build) {
+    res.status(401).json({ message: "The package build link is invalid or expired." });
+    return;
+  }
+  if (build.app.playStoreBuildAttemptId !== input.buildAttemptId) {
+    res.status(409).json({ message: "This callback belongs to an older Play Store build attempt." });
+    return;
+  }
+
+  const [registered] = await db
+    .update(appRequestsTable)
+    .set({ playStoreGithubRunId: input.runId })
+    .where(
+      and(
+        eq(appRequestsTable.id, build.app.id),
+        eq(appRequestsTable.playStoreStatus, "building"),
+        eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
+        eq(appRequestsTable.playStoreBuildAttemptId, input.buildAttemptId),
+      ),
+    )
+    .returning();
+  if (!registered) {
+    res.status(409).json({ message: "This Play Store build attempt is no longer active." });
+    return;
+  }
+  if (!registered.playStoreCancelRequestedAt) {
+    res.json({ success: true });
+    return;
+  }
+
+  try {
+    const cancellation = await requestPlayStoreWorkflowCancellation(input.runId);
+    if (
+      cancellation.kind === "completed" &&
+      cancellation.run.conclusion === "success"
+    ) {
+      await db
+        .update(appRequestsTable)
+        .set({
+          playStoreCancelRequestedAt: null,
+          playStorePackageError:
+            "GitHub reports this package build already succeeded. Refresh the package list before trying again.",
+        })
+        .where(
+          and(
+            eq(appRequestsTable.id, build.app.id),
+            eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
+          ),
+        );
+      res.json({ success: true });
+      return;
+    }
+    await finalizePlayStoreBuildCancellation({
+      appRequestId: build.app.id,
+      buildTokenHash: build.tokenHash,
+      packageError:
+        "Build stopped by admin. Any previous ready ZIP and saved signing key were kept; you can generate again.",
+    });
+  } catch (error) {
+    logger.warn(
+      { err: error, appRequestId: build.app.id, runId: input.runId },
+      "GitHub could not complete a requested Play Store cancellation",
+    );
+    await db
+      .update(appRequestsTable)
+      .set({
+        playStoreCancelRequestedAt: null,
+        playStorePackageError:
+          "GitHub could not confirm the stop. The build is still running; retry Stop.",
+      })
+      .where(
+        and(
+          eq(appRequestsTable.id, build.app.id),
+          eq(appRequestsTable.playStoreStatus, "building"),
+          eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
+        ),
+      );
+  }
+  res.json({ success: true });
+});
+
 router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
   const pin = String(req.params.pin);
   const token = typeof req.query.token === "string" ? req.query.token : "";
@@ -1122,6 +1214,9 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
           playStorePackageFirstDownloadAt: null,
           playStorePackageRemovedEarlyAt: null,
           playStoreBuildTokenHash: null,
+          playStoreBuildAttemptId: null,
+          playStoreGithubRunId: null,
+          playStoreCancelRequestedAt: null,
           playStorePreviousPackageObjectKey: null,
           playStorePreviousApplicationId: null,
           playStoreSigningSourceObjectKey: null,
@@ -1228,6 +1323,9 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
           : build.app.playStoreSigningSourceObjectKey,
       playStorePackageError: packageError,
       playStoreBuildTokenHash: null,
+      playStoreBuildAttemptId: null,
+      playStoreGithubRunId: null,
+      playStoreCancelRequestedAt: null,
       playStoreSigningVaultUploadObjectKey: null,
       playStoreSigningVaultUploadTokenHash: null,
       playStoreBuildVersionName: null,

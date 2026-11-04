@@ -862,6 +862,35 @@ paths:
           description: The profile is no longer retained
         "409":
           description: The package is already being generated or its previous signing key is unavailable
+  /admin/playstore-requests/{pin}/cancel:
+    post:
+      operationId: cancelAdminPlayStorePackage
+      tags: [admin]
+      summary: Stop or recover a Play Store package build
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 12
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
+      responses:
+        "200":
+          description: Build cancellation requested or stale build recovered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayStoreRequest"
+        "404":
+          description: The profile is no longer retained
+        "409":
+          description: The workflow cannot be safely identified or has already completed successfully
+        "502":
+          description: GitHub could not confirm or stop the workflow
   /admin/playstore-requests/{pin}/signing-source/upload-url:
     post:
       operationId: requestAdminPlayStoreSigningSourceUpload
@@ -1065,6 +1094,42 @@ paths:
                 format: binary
         "401":
           description: Build token invalid or expired
+  /internal/playstore-requests/{pin}/started:
+    post:
+      operationId: registerPlayStoreBuildRun
+      tags: [apps]
+      summary: Register a Play Store workflow run for safe admin cancellation
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 12
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayStoreBuildStartedInput"
+      responses:
+        "200":
+          description: Workflow run registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Build token invalid or expired
+        "409":
+          description: Build attempt no longer matches the current request
   /internal/playstore-requests/{pin}/complete:
     post:
       operationId: completePlayStorePackageUpload
@@ -2036,7 +2101,9 @@ components:
         packageRemovedEarlyAt:
           type: ["string", "null"]
           format: date-time
-      required: [pin, appName, websiteUrl, themeColor, logoRatio, selectedLanguages, defaultLanguage, status, customerExpiresAt, profileExpiresAt, packageStatus, applicationId, packageExpiresAt, signingSourceAvailable, keyVaultAvailable, versionName, versionCode]
+        cancellationRequested:
+          type: boolean
+      required: [pin, appName, websiteUrl, themeColor, logoRatio, selectedLanguages, defaultLanguage, status, customerExpiresAt, profileExpiresAt, packageStatus, applicationId, packageExpiresAt, signingSourceAvailable, keyVaultAvailable, versionName, versionCode, cancellationRequested]
     AdminPlayStoreRequestPage:
       type: object
       properties:
@@ -2065,6 +2132,20 @@ components:
           maxLength: 20
           pattern: "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$"
       required: [applicationId, versionName]
+    PlayStoreBuildStartedInput:
+      type: object
+      properties:
+        runId:
+          type: string
+          minLength: 1
+          maxLength: 24
+          pattern: "^[0-9]+$"
+        buildAttemptId:
+          type: string
+          minLength: 36
+          maxLength: 36
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      required: [runId, buildAttemptId]
     AdminPlayStorePackageNameCheckInput:
       type: object
       properties:

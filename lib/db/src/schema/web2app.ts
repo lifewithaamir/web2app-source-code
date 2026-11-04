@@ -72,6 +72,11 @@ export const appRequestsTable = pgTable(
     }),
     playStoreBuildVersionCode: integer("play_store_build_version_code"),
     playStorePackageError: text("play_store_package_error"),
+    playStoreBuildAttemptId: varchar("play_store_build_attempt_id", { length: 36 }),
+    playStoreGithubRunId: varchar("play_store_github_run_id", { length: 32 }),
+    playStoreCancelRequestedAt: timestamp("play_store_cancel_requested_at", {
+      withTimezone: true,
+    }),
     playStorePackageGeneratedAt: timestamp("play_store_package_generated_at", {
       withTimezone: true,
     }),
