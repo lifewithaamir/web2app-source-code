@@ -173,7 +173,7 @@ export async function findPlayStoreWorkflowRun(options: {
     workflow_runs?: unknown[];
   }>(
     config,
-    `/actions/workflows/${encodeURIComponent(PLAY_STORE_WORKFLOW_PATH)}/runs?event=repository_dispatch&per_page=100`,
+    "/actions/workflows/playstore-package.yml/runs?event=repository_dispatch&per_page=100",
   );
   const runs = (payload.workflow_runs ?? [])
     .map(parsePlayStoreWorkflowRun)
@@ -191,8 +191,8 @@ export async function findPlayStoreWorkflowRun(options: {
   }
 
   if (options.ticketCreatedAt) {
-    const start = options.ticketCreatedAt.getTime() - 30_000;
-    const end = options.ticketCreatedAt.getTime() + 15 * 60_000;
+    const start = options.ticketCreatedAt.getTime() - 15_000;
+    const end = options.ticketCreatedAt.getTime() + 2 * 60_000;
     const matches = runs.filter((run) => {
       const created = Date.parse(run.createdAt);
       return Number.isFinite(created) && created >= start && created <= end;

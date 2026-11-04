@@ -1636,16 +1636,6 @@ router.post(
       res.status(409).json({ message: "There is no active Play Store build to stop." });
       return;
     }
-    if (app.playStoreCancelRequestedAt) {
-      const keyVaultAvailable = await hasSavedPlayStoreVault(pin);
-      res.json(
-        GenerateAdminPlayStorePackageResponse.parse(
-          adminPlayStoreRequestPayload(app, keyVaultAvailable),
-        ),
-      );
-      return;
-    }
-
     let ticketCreatedAt: Date | null = null;
     if (!app.playStoreGithubRunId && !app.playStoreBuildAttemptId) {
       const [ticket] = await db
@@ -1700,7 +1690,6 @@ router.post(
             eq(appRequestsTable.id, app.id),
             eq(appRequestsTable.playStoreStatus, "building"),
             eq(appRequestsTable.playStoreBuildTokenHash, app.playStoreBuildTokenHash),
-            isNull(appRequestsTable.playStoreCancelRequestedAt),
           ),
         )
         .returning();
@@ -1719,11 +1708,24 @@ router.post(
       return;
     }
 
+    const exactRunIdentity = Boolean(
+      app.playStoreGithubRunId || app.playStoreBuildAttemptId,
+    );
+    if (!exactRunIdentity && run.status !== "completed") {
+      res.status(409).json({
+        message:
+          "This older active run has no saved run ID, so it cannot be stopped safely from here. No data was changed; stop the exact run in GitHub Actions, then retry here to recover its status.",
+      });
+      return;
+    }
+
     let cancellation: Awaited<
       ReturnType<typeof requestPlayStoreWorkflowCancellation>
     >;
     try {
-      cancellation = await requestPlayStoreWorkflowCancellation(run.id);
+      cancellation = exactRunIdentity
+        ? await requestPlayStoreWorkflowCancellation(run.id)
+        : { kind: "completed", run };
     } catch (error) {
       logger.warn(
         { err: error, appRequestId: app.id, runId: run.id },

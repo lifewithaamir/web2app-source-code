@@ -20,6 +20,7 @@ import {
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
     useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
     useListAdminPlayStoreRequests, useCheckAdminPlayStorePackageName, useGenerateAdminPlayStorePackage,
+    useCancelAdminPlayStorePackage,
      useReleaseAdminPlayStorePackageName,
      useRequestAdminPlayStoreSigningSourceUpload,
      useCompleteAdminPlayStoreSigningSourceUpload,
@@ -29,7 +30,7 @@ import type { AdminApp, AppRequestEligibility, AppRequestInput, Contact, Contact
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, CircleHelp, Clock, Cloud, Copy,
   ExternalLink, Globe2, LockKeyhole, Menu, RefreshCw, ShieldCheck, Smartphone, UploadCloud,
-  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone, FileText, HardDrive,
+  X, LayoutDashboard, AppWindow, Settings2, LogOut, Plus, Pencil, Trash2, Search, Eye, EyeOff, Play, Tags, Megaphone, FileText, HardDrive, Square,
 } from 'lucide-react';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
@@ -2304,10 +2305,22 @@ function AdminPlayStoreRequests() {
   const [page,setPage]=useState(1);
   const [view,setView]=useState<'packages'|'signing-keys'>('packages');
   const [playStoreTarget,setPlayStoreTarget]=useState<PlayStorePackageTarget|null>(null);
+  const [stopTarget,setStopTarget]=useState<{pin:string;appName:string}|null>(null);
+  const [stopError,setStopError]=useState('');
   const pageSize=10;
   const params={page,pageSize};
   const query=useListAdminPlayStoreRequests(params,{query:{queryKey:getListAdminPlayStoreRequestsQueryKey(params),refetchInterval:15_000}});
   const qc=useQueryClient();
+  const cancelBuild=useCancelAdminPlayStorePackage({
+    mutation:{
+      onSuccess:()=>{
+        setStopTarget(null);
+        setStopError('');
+        void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey()});
+      },
+      onError:(error)=>setStopError(errorMessage(error)),
+    },
+  });
   const result=query.data;
   const pageCount=Math.max(1,Math.ceil((result?.total??0)/pageSize));
   const packageHref=(pin:string)=>`${API_BASE_URL}/api/admin/playstore-requests/${encodeURIComponent(pin)}/download`;
@@ -2358,7 +2371,16 @@ function AdminPlayStoreRequests() {
               : app.packageStatus==='ready'
                 ? <><a className="btn-primary" href={packageHref(app.pin)} target="_blank" rel="noreferrer noopener" data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a><button className="btn-quiet" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Regenerate ZIP <RefreshCw size={14}/></button></>
                 : app.packageStatus==='building'
-                  ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
+                  ? <div className="playstore-building-state">
+                      <span><RefreshCw size={14} className="spin"/> {app.cancellationRequested?'Stop requested; checking GitHub…':'Package is building…'}</span>
+                      <button
+                        className="btn-quiet"
+                        type="button"
+                        onClick={()=>{setStopError('');setStopTarget({pin:app.pin,appName:app.appName});}}
+                        aria-label={`Stop package build for ${app.appName}`}
+                        data-testid={`button-stop-playstore-${app.pin}`}
+                      ><Square size={13}/> {app.cancellationRequested?'Retry stop':'Stop'}</button>
+                    </div>
                   : <button className="btn-primary" type="button" onClick={openGenerator} data-testid={app.packageGeneratedAt?`button-regenerate-playstore-${app.pin}`:`button-generate-playstore-${app.pin}`}>{app.packageGeneratedAt?'Regenerate ZIP':app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}
           </div>
         </article>;
@@ -2372,6 +2394,33 @@ function AdminPlayStoreRequests() {
         void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
       }}
     />
+    <AlertDialog
+      open={Boolean(stopTarget)}
+      onOpenChange={(open)=>{if(!open&&!cancelBuild.isPending){setStopTarget(null);setStopError('');}}}
+    >
+      <AlertDialogContent data-testid="dialog-stop-playstore-build">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Stop this Play Store build?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {stopTarget
+              ? `This will stop only the GitHub Actions build for “${stopTarget.appName}” (PIN ${stopTarget.pin}). If the run has already failed, its stale Building state will be recovered so you can retry. Any previously ready ZIP and the saved signing key will be kept.`
+              : 'This stops only the matching Play Store package build.'}
+          </AlertDialogDescription>
+          {stopError&&<p className="delete-dialog-error" role="alert" data-testid="state-stop-playstore-error">{stopError}</p>}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={cancelBuild.isPending}>Keep building</AlertDialogCancel>
+          <button
+            className="btn-danger-confirm"
+            type="button"
+            onClick={()=>{if(stopTarget)cancelBuild.mutate({pin:stopTarget.pin});}}
+            disabled={cancelBuild.isPending}
+            aria-busy={cancelBuild.isPending}
+            data-testid="button-confirm-stop-playstore-build"
+          >{cancelBuild.isPending?<><RefreshCw size={14} className="spin"/> Stopping…</>:<><Square size={13}/> Stop build</>}</button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
       </>}
   </AdminShell></AdminGate>;
 }

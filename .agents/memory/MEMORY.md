@@ -21,6 +21,7 @@
 - [Database portability](database-portability.md) — use DATABASE_URL, prepare external schemas safely, normalize computed timestamps, and leave Replit DB changes to Publish.
 - [Integration test database safety](integration-test-db-safety.md) — run API integration tests on isolated databases because failed requests can leak into the admin queue.
 - [Build callback recovery](build-callback-recovery.md) — keep customer builds in progress through short API restarts; retry callback delivery after eight minutes without rebuilding the APK.
+- [Play Store build cancellation](playstore-build-cancellation.md) — cancel only an exactly matched GitHub run; preserve the prior ZIP, permanent key vault, and monotonic version counter.
 - [APK object storage](apk-object-storage.md) — keep APK binaries out of the database; prefer durable object storage and migrate active files before cutover.
 - [S3 integration isolation](s3-integration-isolation.md) — S3 test fixtures must override inherited R2 settings so they cannot target the configured bucket.
 - [Visitor analytics retention](visitor-analytics-retention.md) — keep visitor analytics for 90 days, matching the returning-visitor window.

@@ -1165,6 +1165,22 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
   let completedNow = false;
   try {
     await db.transaction(async (tx) => {
+      const [activeBuild] = await tx
+        .select({ id: appRequestsTable.id })
+        .from(appRequestsTable)
+        .where(
+          and(
+            eq(appRequestsTable.id, build.app.id),
+            eq(appRequestsTable.playStoreStatus, "building"),
+            eq(appRequestsTable.playStoreBuildTokenHash, build.tokenHash),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (!activeBuild) {
+        throw new Error("The Play Store build was stopped before finalization.");
+      }
+
       const [existingVault] = await tx
         .select()
         .from(playStoreSigningVaultTable)
