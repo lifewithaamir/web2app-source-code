@@ -822,16 +822,35 @@ function adminPlayStoreRequestPayload(
   };
 }
 
-async function hasSavedPlayStoreVault(pin: string): Promise<boolean> {
+async function hasSavedPlayStoreVault(
+  pin: string,
+  expectedAppRequestId?: number,
+): Promise<boolean> {
   try {
     const pinHash = signingVaultPinHash(pin);
     const [vault] = await db
-      .select({ pinHash: playStoreSigningVaultTable.pinHash })
+      .select({
+        pinHash: playStoreSigningVaultTable.pinHash,
+        appRequestId: playStoreSigningVaultTable.appRequestId,
+        objectKey: playStoreSigningVaultTable.objectKey,
+      })
       .from(playStoreSigningVaultTable)
       .where(eq(playStoreSigningVaultTable.pinHash, pinHash))
       .limit(1);
-    return Boolean(vault);
-  } catch {
+    if (!vault || (expectedAppRequestId !== undefined && vault.appRequestId !== expectedAppRequestId)) {
+      return false;
+    }
+    if (!(await storedObjectExists(vault.objectKey))) return false;
+    const encryptedBundle = await readStoredObjectBuffer(
+      vault.objectKey,
+      PLAY_STORE_SIGNING_SOURCE_LIMIT + 128,
+    );
+    return isUsableSigningBundle(encryptedBundle);
+  } catch (error) {
+    logger.warn(
+      { err: error, ...(expectedAppRequestId === undefined ? {} : { appRequestId: expectedAppRequestId }) },
+      "Could not verify saved Play Store signing-key availability",
+    );
     return false;
   }
 }
@@ -1152,18 +1171,15 @@ router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
       );
     }
   }
-  const vaultRows = reconciledRows.length
-    ? await db
-        .select({ appRequestId: playStoreSigningVaultTable.appRequestId })
-        .from(playStoreSigningVaultTable)
-        .where(
-          inArray(
-            playStoreSigningVaultTable.appRequestId,
-            reconciledRows.map((row) => row.id),
-          ),
-        )
-    : [];
-  const vaultRequestIds = new Set(vaultRows.map((row) => row.appRequestId));
+  const vaultChecks = await Promise.all(
+    reconciledRows.map(async (app) => ({
+      appRequestId: app.id,
+      available: await hasSavedPlayStoreVault(app.pin, app.id),
+    })),
+  );
+  const vaultRequestIds = new Set(
+    vaultChecks.filter((check) => check.available).map((check) => check.appRequestId),
+  );
   res.json(
     ListAdminPlayStoreRequestsResponse.parse({
       items: reconciledRows.map((app) =>

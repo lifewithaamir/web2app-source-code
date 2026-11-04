@@ -1830,8 +1830,47 @@ describe('customer PIN return flow', () => {
 
     const error = await screen.findByTestId('state-saved-signing-key-error');
     expect(error.textContent).toContain('No saved signing key is stored');
+    expect((screen.getByTestId('button-use-saved-signing-key') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId('button-confirm-generate-playstore') as HTMLButtonElement).disabled).toBe(true);
     expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
+  });
+
+  it('disables saved-key selection when the package list reports no usable vault key', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminPlayStoreResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Selected app',
+        websiteUrl: 'https://example.com',
+        themeColor: '#17243A',
+        logoRatio: '1:1',
+        logoUrl: null,
+        selectedLanguages: ['en'],
+        defaultLanguage: 'en',
+        status: 'ready',
+        customerExpiresAt: '2026-11-02T09:00:00.000Z',
+        profileExpiresAt: '2026-11-13T09:00:00.000Z',
+        packageStatus: 'ready',
+        applicationId: 'com.webtoappcloud.apps.app609434',
+        packageError: null,
+        packageGeneratedAt: '2026-10-30T09:00:00.000Z',
+        packageExpiresAt: '2026-11-02T09:00:00.000Z',
+        packageRemovedEarlyAt: null,
+        versionName: '1.0.0',
+        versionCode: 1,
+        keyVaultAvailable: false,
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/playstore');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-regenerate-playstore-609434'));
+    expect((await screen.findByTestId('button-use-saved-signing-key') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('button-choose-signing-key') as HTMLButtonElement).disabled).toBe(false);
+    expect(mocks.verifySavedSigningKey).not.toHaveBeenCalled();
   });
 
   it.each([
