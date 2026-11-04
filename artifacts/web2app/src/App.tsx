@@ -1363,14 +1363,20 @@ function AdminLogin() {
 function AdminGate({children}: {children:ReactNode}) {
   usePageMeta('Administration | WebToApp Cloud','Private WebToApp Cloud administration.',true);
   const session=useGetAdminSession();
+  const hasAuthenticatedSession=session.data?.authenticated===true;
   useEffect(()=>{
-    if(session.isLoading||session.data?.authenticated)return;
-    if(session.isError&&!isUnauthorizedApiError(session.error))return;
+    if(session.isLoading&&!hasAuthenticatedSession)return;
+    if(session.isError&&isUnauthorizedApiError(session.error)){
+      redirectToAdminLogin();
+      return;
+    }
+    if(hasAuthenticatedSession||session.isError)return;
     redirectToAdminLogin();
-  },[session.isLoading,session.data?.authenticated,session.isError,session.error]);
-  if(session.isLoading)return <div className="admin-loading"><div className="admin-loading-brand"><Brand/></div><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
-  if(session.isError&&!isUnauthorizedApiError(session.error))return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
-  if(!session.data?.authenticated)return null;
+  },[session.isLoading,hasAuthenticatedSession,session.isError,session.error]);
+  if(session.isLoading&&!hasAuthenticatedSession)return <div className="admin-loading"><div className="admin-loading-brand"><Brand/></div><div className="skeleton-bar"/><div className="skeleton-bar short"/><div className="skeleton-grid"><i/><i/><i/></div></div>;
+  if(session.isError&&isUnauthorizedApiError(session.error))return null;
+  if(session.isError&&!hasAuthenticatedSession)return <div className="admin-loading"><LoadError retry={()=>session.refetch()} message="Could not confirm your admin session."/></div>;
+  if(!hasAuthenticatedSession)return null;
   return <>{children}</>;
 }
 const ADMIN_SESSION_IDLE_MS=15*60*1000;
@@ -1488,7 +1494,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
      <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
     </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:finishLogout,onError:(error)=>{if(isUnauthorizedApiError(error))finishExpiredSession();}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button>{logout.isError&&!isUnauthorizedApiError(logout.error)&&<small className="logout-error" role="alert" data-testid="state-admin-logout-error">Sign out failed. Check your connection and try again.</small>}</div></aside>
-        <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><AdminSessionControls onExpired={finishExpiredSession}/><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
+         <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><AdminSessionControls onExpired={finishExpiredSession}/><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{session.data?.authenticated&&session.isError&&!isUnauthorizedApiError(session.error)&&<div className="error-box" role="alert" data-testid="warning-admin-session-refresh">Session refresh failed. Your current session is still active; retry the check. <button className="inline-retry" onClick={()=>void session.refetch()} data-testid="button-retry-admin-session"><RefreshCw size={13}/> Try again</button></div>}{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;

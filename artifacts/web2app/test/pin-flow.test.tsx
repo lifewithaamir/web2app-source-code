@@ -95,7 +95,9 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       mutateAsync: mocks.checkRequestEligibility,
     })),
     useGetAdminSession: vi.fn(() => ({
-      data: mocks.adminSessionError ? undefined : { authenticated: mocks.adminAuthenticated, username: mocks.adminAuthenticated ? 'admin' : null },
+      data: mocks.adminAuthenticated
+        ? { authenticated: true, username: 'admin', expiresAt: '2026-11-04T12:00:00.000Z' }
+        : mocks.adminSessionError ? undefined : { authenticated: false, username: null },
       isLoading: false,
       isError: Boolean(mocks.adminSessionError),
       error: mocks.adminSessionError,
@@ -1314,6 +1316,17 @@ describe('customer PIN return flow', () => {
       expect(mocks.redirectToAdminLogin).toHaveBeenCalled();
     });
     expect(screen.queryByTestId('input-search-app-pin')).toBeNull();
+  });
+
+  it('keeps a confirmed admin dashboard visible during a temporary session refresh error', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminSessionError = Object.assign(new Error('Temporary server error.'), { status: 500 });
+    goTo('/admin/dashboard');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Operations overview' })).toBeTruthy();
+    expect(screen.getByTestId('warning-admin-session-refresh')).toBeTruthy();
+    expect(mocks.redirectToAdminLogin).not.toHaveBeenCalled();
   });
 
   it('clears cached admin state before returning to sign-in after logout', async () => {
