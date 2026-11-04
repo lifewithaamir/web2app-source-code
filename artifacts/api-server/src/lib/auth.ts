@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";
 import { db } from "@workspace/db";
+import { normalizeAdminSessionExpiry } from "./admin-session-expiry";
 import {
   adminSessionsTable,
   adminUsersTable,
@@ -117,7 +118,10 @@ async function authenticateAdmin(
         eq(adminSessionsTable.tokenHash, tokenDigest(token)),
       )
       .limit(1);
-    if (!session || session.expiresAt.getTime() <= now.getTime()) {
+    const currentExpiry = session
+      ? normalizeAdminSessionExpiry(session.expiresAt)
+      : null;
+    if (!session || !currentExpiry || currentExpiry.getTime() <= now.getTime()) {
       if (session) {
         await db
           .delete(adminSessionsTable)
@@ -127,7 +131,7 @@ async function authenticateAdmin(
       res.status(401).json({ message: "Admin session expired." });
       return;
     }
-    let sessionExpiresAt = session.expiresAt;
+    let sessionExpiresAt = currentExpiry;
     if (touchSession) {
       const [refreshedSession] = await db
         .update(adminSessionsTable)
@@ -147,7 +151,7 @@ async function authenticateAdmin(
         res.status(401).json({ message: "Admin session expired." });
         return;
       }
-      sessionExpiresAt = refreshedSession.expiresAt;
+      sessionExpiresAt = normalizeAdminSessionExpiry(refreshedSession.expiresAt);
       res.cookie(
         ADMIN_COOKIE_NAME,
         token,

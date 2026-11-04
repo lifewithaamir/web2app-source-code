@@ -78,6 +78,7 @@ import {
   requireAdmin,
   requireAdminWithoutTouch,
 } from "../lib/auth";
+import { normalizeAdminSessionExpiry } from "../lib/admin-session-expiry";
 import {
   allowRequest,
   clientAddress,
@@ -475,17 +476,18 @@ router.post(
       res.status(401).json({ message: "Admin session expired." });
       return;
     }
+    const expiresAt = normalizeAdminSessionExpiry(session.expiresAt);
     res.cookie(
       ADMIN_COOKIE_NAME,
       token,
-      sessionCookieOptions(Math.max(0, session.expiresAt.getTime() - Date.now())),
+      sessionCookieOptions(Math.max(0, expiresAt.getTime() - Date.now())),
     );
     res.setHeader("Cache-Control", "no-store");
     res.json(
       ExtendAdminSessionResponse.parse({
         authenticated: true,
         username: admin.username,
-        expiresAt: session.expiresAt,
+        expiresAt,
       }),
     );
   },

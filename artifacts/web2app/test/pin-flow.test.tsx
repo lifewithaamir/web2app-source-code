@@ -1329,6 +1329,16 @@ describe('customer PIN return flow', () => {
     expect(mocks.redirectToAdminLogin).not.toHaveBeenCalled();
   });
 
+  it('redirects a cached admin session when the server confirms it has expired', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminSessionError = Object.assign(new Error('Admin session expired.'), { status: 401 });
+    goTo('/admin/dashboard');
+    render(<App />);
+
+    await waitFor(() => expect(mocks.redirectToAdminLogin).toHaveBeenCalled());
+    expect(screen.queryByRole('heading', { name: 'Operations overview' })).toBeNull();
+  });
+
   it('clears cached admin state before returning to sign-in after logout', async () => {
     mocks.adminAuthenticated = true;
     goTo('/admin/apps');
