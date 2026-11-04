@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   findPlayStoreWorkflowRun,
+  getPlayStoreWorkflowFailureStep,
   requestPlayStoreWorkflowCancellation,
 } from "../dist/builds.mjs";
 
@@ -47,6 +48,26 @@ test("resolves a build by its unique attempt id", async (t) => {
   const result = await findPlayStoreWorkflowRun({ buildAttemptId });
   assert.equal(result?.id, "8421");
   assert.equal(result?.path.split("@")[0], ".github/workflows/playstore-package.yml");
+});
+
+test("identifies the failed Play Store workflow step", async (t) => {
+  configureGitHub(t, async (url) => {
+    assert.match(String(url), /\/actions\/runs\/8421\/jobs\?per_page=100$/);
+    return jsonResponse({
+      jobs: [{
+        steps: [
+          { name: "Check out app source", conclusion: "success" },
+          { name: "Register workflow run for admin cancellation", conclusion: "failure" },
+          { name: "Mark Play Store package failed", conclusion: "success" },
+        ],
+      }],
+    });
+  });
+
+  assert.equal(
+    await getPlayStoreWorkflowFailureStep("8421"),
+    "Register workflow run for admin cancellation",
+  );
 });
 
 test("refuses an ambiguous legacy run match", async (t) => {

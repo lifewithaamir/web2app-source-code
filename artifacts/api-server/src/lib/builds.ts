@@ -155,6 +155,46 @@ export async function getPlayStoreWorkflowRun(
   return run;
 }
 
+export async function listPlayStoreWorkflowRuns(): Promise<
+  PlayStoreWorkflowRun[]
+> {
+  const config = githubConfig();
+  const payload = await fetchGitHubJson<{ workflow_runs?: unknown[] }>(
+    config,
+    "/actions/workflows/playstore-package.yml/runs?event=repository_dispatch&per_page=100",
+  );
+  return (payload.workflow_runs ?? [])
+    .map(parsePlayStoreWorkflowRun)
+    .filter((run): run is PlayStoreWorkflowRun =>
+      Boolean(run && isPlayStoreWorkflowRun(run)),
+    );
+}
+
+export async function getPlayStoreWorkflowFailureStep(
+  runId: string,
+): Promise<string | null> {
+  if (!/^\d{1,24}$/.test(runId)) return null;
+  const config = githubConfig();
+  const payload = await fetchGitHubJson<{ jobs?: unknown[] }>(
+    config,
+    `/actions/runs/${encodeURIComponent(runId)}/jobs?per_page=100`,
+  );
+
+  for (const jobValue of payload.jobs ?? []) {
+    if (!jobValue || typeof jobValue !== "object") continue;
+    const steps = (jobValue as Record<string, unknown>).steps;
+    if (!Array.isArray(steps)) continue;
+    const failedStep = steps.find(
+      (step) =>
+        step &&
+        typeof step === "object" &&
+        (step as Record<string, unknown>).conclusion === "failure",
+    ) as Record<string, unknown> | undefined;
+    if (typeof failedStep?.name === "string") return failedStep.name;
+  }
+  return null;
+}
+
 export async function findPlayStoreWorkflowRun(options: {
   runId?: string | null;
   buildAttemptId?: string | null;
@@ -168,18 +208,7 @@ export async function findPlayStoreWorkflowRun(options: {
     return run;
   }
 
-  const config = githubConfig();
-  const payload = await fetchGitHubJson<{
-    workflow_runs?: unknown[];
-  }>(
-    config,
-    "/actions/workflows/playstore-package.yml/runs?event=repository_dispatch&per_page=100",
-  );
-  const runs = (payload.workflow_runs ?? [])
-    .map(parsePlayStoreWorkflowRun)
-    .filter((run): run is PlayStoreWorkflowRun =>
-      Boolean(run && isPlayStoreWorkflowRun(run)),
-    );
+  const runs = await listPlayStoreWorkflowRuns();
 
   if (options.buildAttemptId) {
     const expectedTitle = `Prepare Play Store package ${options.buildAttemptId}`;

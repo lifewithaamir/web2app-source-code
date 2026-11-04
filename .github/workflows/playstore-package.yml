@@ -33,6 +33,10 @@ jobs:
           echo "::add-mask::$SIGNING_SOURCE_URL"
           echo "::add-mask::$VAULT_UPLOAD_URL"
 
+      - name: Check out app source
+        id: checkout
+        uses: actions/checkout@v4
+
       - name: Register workflow run for admin cancellation
         id: register_run
         env:
@@ -43,10 +47,6 @@ jobs:
           CALLBACK_URL="$BUILD_STARTED_URL" \
           CALLBACK_BODY="$CALLBACK_BODY" \
             bash .github/scripts/retry-api-callback.sh
-
-      - name: Check out app source
-        id: checkout
-        uses: actions/checkout@v4
 
       - name: Set up pnpm
         id: pnpm_setup
@@ -357,6 +357,7 @@ jobs:
         env:
           RESULT_MASK_URLS: ${{ steps.mask_urls.outcome }}
           RESULT_CHECKOUT: ${{ steps.checkout.outcome }}
+          RESULT_REGISTER_RUN: ${{ steps.register_run.outcome }}
           RESULT_PNPM_SETUP: ${{ steps.pnpm_setup.outcome }}
           RESULT_NODE_SETUP: ${{ steps.node_setup.outcome }}
           RESULT_DEPENDENCIES: ${{ steps.dependencies.outcome }}
@@ -373,4 +374,19 @@ jobs:
           RESULT_PACKAGE: ${{ steps.package.outcome }}
           RESULT_UPLOAD_PACKAGE: ${{ steps.upload_package.outcome }}
           RESULT_COMPLETE: ${{ steps.complete.outcome }}
-        run: bash .github/scripts/report-playstore-package-failure.sh
+        run: |
+          if [[ -f .github/scripts/report-playstore-package-failure.sh && -f .github/scripts/retry-api-callback.sh ]]; then
+            bash .github/scripts/report-playstore-package-failure.sh
+          else
+            CALLBACK_BODY='{"errorMessage":"Play Store package workflow failed before its diagnostics were available. Check the private GitHub Actions run."}'
+            curl --silent --show-error --fail-with-body \
+              --connect-timeout 10 \
+              --max-time 60 \
+              --retry 3 \
+              --retry-connrefused \
+              --retry-delay 2 \
+              --request POST \
+              --header "Content-Type: application/json" \
+              --data "$CALLBACK_BODY" \
+              "$BUILD_FAILED_URL"
+          fi

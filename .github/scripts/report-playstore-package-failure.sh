@@ -10,6 +10,7 @@ while IFS='|' read -r step_variable step_label; do
 done <<'STEPS'
 RESULT_MASK_URLS|callback URL setup
 RESULT_CHECKOUT|app source checkout
+RESULT_REGISTER_RUN|run registration
 RESULT_PNPM_SETUP|pnpm setup
 RESULT_NODE_SETUP|Node setup
 RESULT_DEPENDENCIES|dependency installation

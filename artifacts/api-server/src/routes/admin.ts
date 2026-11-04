@@ -129,9 +129,13 @@ import { logger } from "../lib/logger";
 import {
   dispatchPlayStoreBuild,
   findPlayStoreWorkflowRun,
+  getPlayStoreWorkflowFailureStep,
+  getPlayStoreWorkflowRun,
+  listPlayStoreWorkflowRuns,
   publicUrl,
   publicUrlOrRelative,
   requestPlayStoreWorkflowCancellation,
+  type PlayStoreWorkflowRun,
 } from "../lib/builds";
 import { deleteBuildArtifact } from "../lib/github-artifacts";
 import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
@@ -835,6 +839,127 @@ const retainedPlayStoreProfile = sql`COALESCE(
   ${appRequestsTable.createdAt} + INTERVAL '14 days'
 ) > CURRENT_TIMESTAMP`;
 
+function playStoreWorkflowOutcomeMessage(
+  conclusion: string | null,
+  failedStep: string | null,
+): string {
+  const stepText = failedStep ? ` during "${failedStep}"` : "";
+  let outcomeText: string;
+  switch (conclusion) {
+    case "failure":
+      outcomeText = `GitHub Actions reports that the build failed${stepText}`;
+      break;
+    case "cancelled":
+      outcomeText = "GitHub Actions reports that the build was cancelled";
+      break;
+    case "timed_out":
+      outcomeText = `GitHub Actions reports that the build timed out${stepText}`;
+      break;
+    case "action_required":
+      outcomeText = "GitHub Actions stopped because a required action is pending";
+      break;
+    case "skipped":
+      outcomeText = "GitHub Actions skipped this build";
+      break;
+    case "neutral":
+      outcomeText = "GitHub Actions finished this build without a success result";
+      break;
+    case "stale":
+      outcomeText = "GitHub Actions marked this build as stale";
+      break;
+    default:
+      outcomeText = `GitHub Actions ended this build with outcome "${conclusion ?? "unknown"}"`;
+  }
+  return `${outcomeText}. Any previous ready ZIP and saved signing key were kept. You can retry the build.`;
+}
+
+async function reconcileCompletedPlayStoreBuild(
+  initialApp: typeof appRequestsTable.$inferSelect,
+  workflowRuns: PlayStoreWorkflowRun[],
+): Promise<typeof appRequestsTable.$inferSelect> {
+  const buildTokenHash = initialApp.playStoreBuildTokenHash;
+  if (
+    initialApp.playStoreStatus !== "building" ||
+    !buildTokenHash
+  ) {
+    return initialApp;
+  }
+
+  let app = initialApp;
+  let run = app.playStoreGithubRunId
+    ? workflowRuns.find((item) => item.id === app.playStoreGithubRunId) ?? null
+    : null;
+  if (!run && app.playStoreGithubRunId) {
+    run = await getPlayStoreWorkflowRun(app.playStoreGithubRunId);
+  }
+  if (!run && app.playStoreBuildAttemptId) {
+    const expectedTitle = `Prepare Play Store package ${app.playStoreBuildAttemptId}`;
+    run = workflowRuns.find((item) => item.displayTitle === expectedTitle) ?? null;
+  }
+  if (!run) return app;
+
+  if (!app.playStoreGithubRunId && app.playStoreBuildAttemptId) {
+    const [registered] = await db
+      .update(appRequestsTable)
+      .set({ playStoreGithubRunId: run.id })
+      .where(
+        and(
+          eq(appRequestsTable.id, app.id),
+          eq(appRequestsTable.playStoreStatus, "building"),
+          eq(
+            appRequestsTable.playStoreBuildAttemptId,
+            app.playStoreBuildAttemptId,
+          ),
+          eq(
+            appRequestsTable.playStoreBuildTokenHash,
+            buildTokenHash,
+          ),
+        ),
+      )
+      .returning();
+    if (registered) {
+      app = registered;
+    } else {
+      const [current] = await db
+        .select()
+        .from(appRequestsTable)
+        .where(eq(appRequestsTable.id, app.id))
+        .limit(1);
+      if (current) app = current;
+    }
+  }
+
+  if (app.playStoreStatus !== "building" || run.status !== "completed") {
+    return app;
+  }
+  if (run.conclusion === "success") return app;
+
+  let failedStep: string | null = null;
+  if (run.conclusion === "failure" || run.conclusion === "timed_out") {
+    try {
+      failedStep = await getPlayStoreWorkflowFailureStep(run.id);
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: app.id, runId: run.id },
+        "Could not read failed Play Store workflow step details",
+      );
+    }
+  }
+
+  const finalized = await finalizePlayStoreBuildCancellation({
+    appRequestId: app.id,
+    buildTokenHash,
+    packageError: playStoreWorkflowOutcomeMessage(run.conclusion, failedStep),
+  });
+  if (finalized.app) return finalized.app;
+  const [current] = await db
+    .select()
+    .from(appRequestsTable)
+    .where(eq(appRequestsTable.id, app.id))
+    .limit(1);
+  return current ?? app;
+}
+
 router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
   const params = ListAdminPlayStoreRequestsQueryParams.parse(req.query);
   const page = Math.max(1, Math.floor(params.page ?? 1));
@@ -853,16 +978,46 @@ router.get("/admin/playstore-requests", requireAdmin, async (req, res) => {
       .offset((page - 1) * pageSize),
     db.select({ value: count() }).from(appRequestsTable).where(filters),
   ]);
-  const vaultRows = rows.length
+  let reconciledRows = rows;
+  if (rows.some((row) => row.playStoreStatus === "building")) {
+    try {
+      const workflowRuns = await listPlayStoreWorkflowRuns();
+      reconciledRows = await Promise.all(
+        rows.map(async (row) => {
+          if (row.playStoreStatus !== "building") return row;
+          try {
+            return await reconcileCompletedPlayStoreBuild(row, workflowRuns);
+          } catch (error) {
+            logger.warn(
+              { err: error, appRequestId: row.id },
+              "Could not reconcile Play Store build status with GitHub Actions",
+            );
+            return row;
+          }
+        }),
+      );
+    } catch (error) {
+      logger.warn(
+        { err: error },
+        "Could not refresh active Play Store build statuses from GitHub Actions",
+      );
+    }
+  }
+  const vaultRows = reconciledRows.length
     ? await db
         .select({ appRequestId: playStoreSigningVaultTable.appRequestId })
         .from(playStoreSigningVaultTable)
-        .where(inArray(playStoreSigningVaultTable.appRequestId, rows.map((row) => row.id)))
+        .where(
+          inArray(
+            playStoreSigningVaultTable.appRequestId,
+            reconciledRows.map((row) => row.id),
+          ),
+        )
     : [];
   const vaultRequestIds = new Set(vaultRows.map((row) => row.appRequestId));
   res.json(
     ListAdminPlayStoreRequestsResponse.parse({
-      items: rows.map((app) =>
+      items: reconciledRows.map((app) =>
         adminPlayStoreRequestPayload(app, vaultRequestIds.has(app.id)),
       ),
       page,
@@ -1860,10 +2015,30 @@ router.post(
       return;
     }
 
-    const packageError =
-      cancellation.kind === "requested"
-        ? "Build stopped by admin. Any previous ready ZIP and saved signing key were kept; you can generate again."
-        : "The GitHub build had already stopped. Its stale status was recovered; any previous ready ZIP and saved signing key were kept.";
+    let packageError =
+      "Build stopped by admin. Any previous ready ZIP and saved signing key were kept; you can generate again.";
+    if (cancellation.kind === "completed") {
+      let failedStep: string | null = null;
+      if (
+        cancellation.run.conclusion === "failure" ||
+        cancellation.run.conclusion === "timed_out"
+      ) {
+        try {
+          failedStep = await getPlayStoreWorkflowFailureStep(
+            cancellation.run.id,
+          );
+        } catch (error) {
+          logger.warn(
+            { err: error, appRequestId: app.id, runId: cancellation.run.id },
+            "Could not read the completed Play Store workflow result",
+          );
+        }
+      }
+      packageError = playStoreWorkflowOutcomeMessage(
+        cancellation.run.conclusion,
+        failedStep,
+      );
+    }
     const finalized = await finalizePlayStoreBuildCancellation({
       appRequestId: app.id,
       buildTokenHash: app.playStoreBuildTokenHash,
