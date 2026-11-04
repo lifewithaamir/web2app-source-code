@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const workflowUrl = new URL("../../../.github/workflows/playstore-package.yml", import.meta.url);
@@ -29,4 +31,37 @@ test("failure callback reporter is standalone and has valid Bash syntax", async 
   assert.match(workflow, /name: Mark Play Store package failed[\s\S]*?run: bash \.github\/scripts\/report-playstore-package-failure\.sh/);
   assert.match(reporter, /RESULT_UPLOAD_VAULT\|signing key vault upload/);
   assert.match(reporter, /RESULT_BUILD_BUNDLE\|Android App Bundle build/);
+});
+
+test("failure reporter sends the vault-upload failure reason to the API", async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "playstore-failure-test-"));
+  const capturedRequest = path.join(tempDir, "callback.json");
+  const fakeBash = path.join(tempDir, "bash");
+
+  try {
+    await writeFile(
+      fakeBash,
+      '#!/bin/sh\nprintf \'{"url":"%s","body":%s}\\n\' "$CALLBACK_URL" "$CALLBACK_BODY" > "$CAPTURE_FILE"\n',
+    );
+    await chmod(fakeBash, 0o755);
+
+    const result = spawnSync("/bin/bash", [fileURLToPath(failureReporterUrl)], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${tempDir}${path.delimiter}${process.env.PATH ?? ""}`,
+        BUILD_FAILED_URL: "https://example.invalid/failed",
+        CAPTURE_FILE: capturedRequest,
+        RESULT_UPLOAD_VAULT: "failure",
+        RESULT_BUILD_BUNDLE: "skipped",
+      },
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    const captured = JSON.parse(await readFile(capturedRequest, "utf8"));
+    assert.equal(captured.url, "https://example.invalid/failed");
+    assert.match(captured.body.errorMessage, /signing key vault upload/i);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 });
