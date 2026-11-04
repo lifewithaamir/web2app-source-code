@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   adminSessionError: null as unknown,
   adminLogoutError: null as unknown,
   adminLoginOptions: { totpEnabled: false, captchaRequired: true },
+  adminDashboardRefetch: vi.fn(),
   adminTotpEnabled: false,
   adminSiteSettings: {
     demoVideoTitle: 'A quick look at the build process',
@@ -212,8 +213,9 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     useGetAdminDashboard: vi.fn(() => ({
       data: undefined,
       isLoading: true,
+      isFetching: false,
       isError: false,
-      refetch: vi.fn(),
+      refetch: mocks.adminDashboardRefetch,
     })),
     useGetAdminTotpSecurity: vi.fn(() => ({
       data: { enabled: mocks.adminTotpEnabled },
@@ -406,6 +408,7 @@ beforeEach(() => {
   mocks.adminLogoutError = null;
   mocks.adminLogout.mockClear();
   mocks.redirectToAdminLogin.mockClear();
+  mocks.adminDashboardRefetch.mockReset().mockResolvedValue({ isError: false });
   mocks.adminLoginOptions = { totpEnabled: false, captchaRequired: true };
   mocks.adminTotpEnabled = false;
   mocks.adminSiteSettings = {
@@ -1327,6 +1330,38 @@ describe('customer PIN return flow', () => {
     expect(await screen.findByRole('heading', { name: 'Operations overview' })).toBeTruthy();
     expect(screen.getByTestId('warning-admin-session-refresh')).toBeTruthy();
     expect(mocks.redirectToAdminLogin).not.toHaveBeenCalled();
+  });
+
+  it('shows visible loading and success feedback when dashboard refresh is clicked', async () => {
+    mocks.adminAuthenticated = true;
+    goTo('/admin/dashboard');
+    render(<App />);
+
+    const refreshButton = await screen.findByTestId('button-refresh-dashboard');
+    fireEvent.click(refreshButton);
+
+    expect(await screen.findByTestId('status-dashboard-refresh')).toBeTruthy();
+    expect(screen.getByTestId('status-dashboard-refresh').textContent).toBe('Refreshing dashboard…');
+    expect((refreshButton as HTMLButtonElement).disabled).toBe(true);
+    expect(refreshButton.querySelector('.spin')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('status-dashboard-refresh').textContent).toBe('Dashboard updated just now');
+    });
+    expect(mocks.adminDashboardRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error message when dashboard refresh fails', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminDashboardRefetch.mockResolvedValue({ isError: true });
+    goTo('/admin/dashboard');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-refresh-dashboard'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('status-dashboard-refresh').textContent).toBe('Refresh failed. Please try again.');
+    });
   });
 
   it('redirects a cached admin session when the server confirms it has expired', async () => {

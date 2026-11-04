@@ -1498,13 +1498,34 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
+  const [refreshing,setRefreshing]=useState(false);
+  const [refreshResult,setRefreshResult]=useState<'success'|'error'|null>(null);
+  const refreshDashboard=async()=>{
+    if(refreshing||query.isFetching)return;
+    setRefreshing(true);
+    setRefreshResult(null);
+    const startedAt=Date.now();
+    let failed=false;
+    try {
+      const result=await query.refetch();
+      failed=result.isError;
+    } catch {
+      failed=true;
+    }
+    const remaining=Math.max(0,450-(Date.now()-startedAt));
+    if(remaining>0)await new Promise<void>(resolve=>window.setTimeout(resolve,remaining));
+    setRefreshing(false);
+    setRefreshResult(failed?'error':'success');
+  };
+  const refreshPending=refreshing||query.isFetching;
+  const refreshMessage=refreshPending?'Refreshing dashboard…':refreshResult==='success'?'Dashboard updated just now':refreshResult==='error'?'Refresh failed. Please try again.':'';
   const rows=data?[
     ['Daily visitors',data.dailyVisitors,'Across the service'],['Returning visitors',data.returningVisitors,'People coming back'],
     ['Total app requests',data.totalApps,'All build requests'],['Builds in progress',data.buildsInProgress,'Currently building'],
     ['Ready to download',data.readyApps,'Builds completed'],['Unlocked apps',data.unlockedApps,'Downloads available'],
     ['Play Store inquiries',data.playStoreInquiries,'Publishing interest'],
   ]:[];
-  return <AdminGate><AdminShell active="dashboard"><div className="admin-page-heading"><div><div className="eyebrow">THE DAY, IN VIEW</div><h1>Operations overview</h1><p>A live read on app builds and customer activity.</p></div><button className="btn-quiet" onClick={()=>query.refetch()} data-testid="button-refresh-dashboard"><RefreshCw size={15}/> Refresh</button></div>
+  return <AdminGate><AdminShell active="dashboard"><div className="admin-page-heading"><div><div className="eyebrow">THE DAY, IN VIEW</div><h1>Operations overview</h1><p>A live read on app builds and customer activity.</p></div><div className="admin-dashboard-refresh"><button type="button" className="btn-quiet dashboard-refresh-button" onClick={()=>void refreshDashboard()} disabled={refreshPending} aria-busy={refreshPending} aria-label={refreshPending?'Refreshing dashboard':'Refresh dashboard'} data-testid="button-refresh-dashboard"><RefreshCw size={15} className={refreshPending?'spin':undefined} aria-hidden="true"/> {refreshPending?'Refreshing…':'Refresh'}</button>{refreshMessage&&<span className="dashboard-refresh-status" data-state={refreshPending?'pending':refreshResult??undefined} role="status" aria-live="polite" data-testid="status-dashboard-refresh">{refreshMessage}</span>}</div></div>
     {query.isLoading?<div className="dashboard-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:<><div className="metrics-grid">{rows.map(([label,value,note],i)=><article className={`metric-card ${i===2?'metric-focus':''}`} key={label as string} data-testid={`metric-${String(label).toLowerCase().replaceAll(' ','-')}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</div><div className="admin-lower-grid"><section className="admin-welcome card-surface"><div className="welcome-cloud"><Cloud size={45}/></div><div className="eyebrow">BUILT AROUND CLARITY</div><h2>Keep every build moving.</h2><p>Review customer requests, track progress, and unlock downloads when they’re ready.</p><Link href="/admin/apps" className="btn-primary" data-testid="link-dashboard-apps">Manage app requests <ArrowRight size={15}/></Link></section><section className="quick-links card-surface"><div className="eyebrow">QUICK ACCESS</div><Link href="/admin/apps" data-testid="link-quick-apps"><span className="quick-icon"><AppWindow size={18}/></span><div><b>App requests</b><small>Review, lock or unlock downloads</small></div><ArrowRight size={16}/></Link><Link href="/admin/settings" data-testid="link-quick-settings"><span className="quick-icon"><Settings2 size={18}/></span><div><b>Service settings</b><small>Payment methods and contacts</small></div><ArrowRight size={16}/></Link></section></div></>}
   </AdminShell></AdminGate>;
 }
