@@ -15,6 +15,8 @@ export interface AdminApp {
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: Date;
+  /** @minimum 0 */
+  downloadCount: number;
   expiresAt: Date;
   profileExpiresAt: Date;
   playStoreStatus: AdminPlayStorePackageStatus;

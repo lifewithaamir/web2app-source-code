@@ -70,6 +70,7 @@ import {
   systemLogsTable,
   uploadTicketsTable,
   visitorAnalyticsTable,
+  publicDailyMetricsTable,
 } from "@workspace/db/schema";
 import {
   ADMIN_COOKIE_NAME,
@@ -532,6 +533,11 @@ router.post("/admin/logout", requireAdmin, async (_req, res) => {
 router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
   const now = new Date();
   const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const activityDays = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(startOfDay);
+    day.setUTCDate(day.getUTCDate() - (6 - index));
+    return day.toISOString().slice(0, 10);
+  });
   const [
     visitors,
     returning,
@@ -540,6 +546,7 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
     ready,
     unlocked,
     playStore,
+    activityRows,
   ] = await Promise.all([
     db
       .select({ value: sql<number>`count(distinct ${visitorAnalyticsTable.ipHash})` })
@@ -571,7 +578,23 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
       .select({ value: count() })
       .from(contactClicksTable)
       .where(eq(contactClicksTable.category, "playstore_publishing")),
+    db
+      .select({
+        day: publicDailyMetricsTable.day,
+        appRequests: publicDailyMetricsTable.appRequests,
+        successfulBuilds: publicDailyMetricsTable.successfulBuilds,
+        apkDownloads: publicDailyMetricsTable.apkDownloads,
+      })
+      .from(publicDailyMetricsTable)
+      .where(
+        and(
+          gte(publicDailyMetricsTable.day, activityDays[0]),
+          lte(publicDailyMetricsTable.day, activityDays[activityDays.length - 1]),
+        ),
+      )
+      .orderBy(asc(publicDailyMetricsTable.day)),
   ]);
+  const activityByDay = new Map(activityRows.map((row) => [row.day, row]));
   res.json(
     GetAdminDashboardResponse.parse({
       dailyVisitors: Number(visitors[0]?.value ?? 0),
@@ -581,6 +604,15 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
       readyApps: Number(ready[0]?.value ?? 0),
       unlockedApps: Number(unlocked[0]?.value ?? 0),
       playStoreInquiries: Number(playStore[0]?.value ?? 0),
+      activity: activityDays.map((day) => {
+        const totals = activityByDay.get(day);
+        return {
+          day,
+          appRequests: Number(totals?.appRequests ?? 0),
+          successfulBuilds: Number(totals?.successfulBuilds ?? 0),
+          apkDownloads: Number(totals?.apkDownloads ?? 0),
+        };
+      }),
     }),
   );
 });
@@ -689,6 +721,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         status: appRequestsTable.status,
         isUnlocked: appRequestsTable.isUnlocked,
         createdAt: appRequestsTable.createdAt,
+        downloadCount: appRequestsTable.successfulDownloadCount,
         expiresAt: appRequestsTable.expiresAt,
         profileExpiresAt: sql<Date>`COALESCE(
           ${appRequestsTable.playStoreProfileExpiresAt},
@@ -2454,6 +2487,7 @@ router.get("/admin/logs", requireAdmin, async (req, res) => {
 router.patch("/admin/apps/:pin", requireAdmin, async (req, res) => {
   const params = UpdateAdminAppParams.parse(req.params);
   const input = UpdateAdminAppBody.parse(req.body);
+  const now = new Date();
   const [app] = await db
     .update(appRequestsTable)
     .set({ isUnlocked: input.isUnlocked })
@@ -2465,7 +2499,12 @@ router.patch("/admin/apps/:pin", requireAdmin, async (req, res) => {
       status: appRequestsTable.status,
       isUnlocked: appRequestsTable.isUnlocked,
       createdAt: appRequestsTable.createdAt,
+      downloadCount: appRequestsTable.successfulDownloadCount,
       expiresAt: appRequestsTable.expiresAt,
+      profileExpiresAt: sql<Date>`COALESCE(
+        ${appRequestsTable.playStoreProfileExpiresAt},
+        ${appRequestsTable.createdAt} + INTERVAL '14 days'
+      )`,
       playStoreStatus: appRequestsTable.playStoreStatus,
     });
   if (!app) {
@@ -2475,8 +2514,11 @@ router.patch("/admin/apps/:pin", requireAdmin, async (req, res) => {
   res.json(
     UpdateAdminAppResponse.parse({
       ...app,
+      status: app.expiresAt <= now ? "expired" : app.status,
       createdAt: app.createdAt.toISOString(),
       expiresAt: app.expiresAt.toISOString(),
+      downloadCount: Number(app.downloadCount),
+      profileExpiresAt: toIsoTimestamp(app.profileExpiresAt),
     }),
   );
 });

@@ -852,6 +852,14 @@ body {
 .metric-card small { color:#a0aaab;font-size:9px; }
 .metric-focus { background:#e3eff1;border-color:#d1e0e1; }
 .metric-focus strong { color:#2678a7; }
+.admin-activity-card { margin-top:14px;padding:20px 22px 11px;min-width:0; }
+.admin-activity-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:4px; }
+.admin-activity-heading h2 { margin:5px 0 0;color:#263f52;font:600 18px 'Space Grotesk',sans-serif;letter-spacing:-.03em; }
+.admin-activity-heading p { margin:5px 0 0;color:#87969b;font-size:10px; }
+.admin-activity-chart { width:100%;height:260px;aspect-ratio:auto;min-width:0; }
+.admin-activity-chart .recharts-cartesian-axis-tick text { fill:#87969b;font-size:10px; }
+.admin-activity-chart .recharts-cartesian-grid line { stroke:#e8eeeb; }
+.app-download-count { display:inline-flex;min-width:28px;justify-content:center;color:#2d5266;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums; }
 .admin-lower-grid { display:grid;grid-template-columns:1.2fr .8fr;gap:13px;margin-top:17px; }
 .admin-welcome { padding:24px;position:relative;overflow:hidden; }
 .welcome-cloud { position:absolute;right:28px;top:28px;color:#c6e0e4; }
@@ -1146,6 +1154,8 @@ td>small { display:block;margin-top:4px; }
   .metric-card { min-height:108px;padding:13px; }
   .metric-card strong { font-size:27px;margin:11px 0 3px; }
   .metric-card>span { font-size:9px; }
+  .admin-activity-card { padding:16px 13px 9px; }
+  .admin-activity-chart { height:230px; }
   .admin-lower-grid { grid-template-columns:1fr; }
   .dashboard-skeleton { grid-template-columns:repeat(2,1fr); }
   .settings-heading { align-items:flex-start; }

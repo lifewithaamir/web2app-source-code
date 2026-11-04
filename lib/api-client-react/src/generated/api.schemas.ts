@@ -431,6 +431,16 @@ export interface AdminSession {
   expiresAt: string;
 }
 
+export interface AdminDashboardActivityPoint {
+  day: string;
+  /** @minimum 0 */
+  appRequests: number;
+  /** @minimum 0 */
+  successfulBuilds: number;
+  /** @minimum 0 */
+  apkDownloads: number;
+}
+
 export interface AdminDashboard {
   dailyVisitors: number;
   returningVisitors: number;
@@ -439,6 +449,7 @@ export interface AdminDashboard {
   readyApps: number;
   unlockedApps: number;
   playStoreInquiries: number;
+  activity: AdminDashboardActivityPoint[];
 }
 
 export interface AdminStorageUsage {
@@ -496,6 +507,8 @@ export interface AdminApp {
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: string;
+  /** @minimum 0 */
+  downloadCount: number;
   expiresAt: string;
   profileExpiresAt: string;
   playStoreStatus: AdminPlayStorePackageStatus;

@@ -497,6 +497,17 @@ export const AdminLogoutResponse = zod.object({
 /**
  * @summary Get dashboard metrics
  */
+export const getAdminDashboardResponseActivityItemAppRequestsMin = 0;
+export const getAdminDashboardResponseActivityItemAppRequestsMultipleOf = 1;
+
+export const getAdminDashboardResponseActivityItemSuccessfulBuildsMin = 0;
+export const getAdminDashboardResponseActivityItemSuccessfulBuildsMultipleOf = 1;
+
+export const getAdminDashboardResponseActivityItemApkDownloadsMin = 0;
+export const getAdminDashboardResponseActivityItemApkDownloadsMultipleOf = 1;
+
+
+
 export const GetAdminDashboardResponse = zod.object({
   "dailyVisitors": zod.number(),
   "returningVisitors": zod.number(),
@@ -504,7 +515,13 @@ export const GetAdminDashboardResponse = zod.object({
   "buildsInProgress": zod.number(),
   "readyApps": zod.number(),
   "unlockedApps": zod.number(),
-  "playStoreInquiries": zod.number()
+  "playStoreInquiries": zod.number(),
+  "activity": zod.array(zod.object({
+  "day": zod.coerce.date(),
+  "appRequests": zod.number().min(getAdminDashboardResponseActivityItemAppRequestsMin).multipleOf(getAdminDashboardResponseActivityItemAppRequestsMultipleOf),
+  "successfulBuilds": zod.number().min(getAdminDashboardResponseActivityItemSuccessfulBuildsMin).multipleOf(getAdminDashboardResponseActivityItemSuccessfulBuildsMultipleOf),
+  "apkDownloads": zod.number().min(getAdminDashboardResponseActivityItemApkDownloadsMin).multipleOf(getAdminDashboardResponseActivityItemApkDownloadsMultipleOf)
+}))
 })
 
 
@@ -777,6 +794,9 @@ export const ListAdminAppsQueryParams = zod.object({
   "pageSize": zod.coerce.number().min(1).max(listAdminAppsQueryPageSizeMax).default(listAdminAppsQueryPageSizeDefault)
 })
 
+export const listAdminAppsResponseItemsItemDownloadCountMin = 0;
+export const listAdminAppsResponseItemsItemDownloadCountMultipleOf = 1;
+
 export const listAdminAppsResponseItemsItemQueueNumberMultipleOf = 1;
 
 
@@ -789,6 +809,7 @@ export const ListAdminAppsResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
+  "downloadCount": zod.number().min(listAdminAppsResponseItemsItemDownloadCountMin).multipleOf(listAdminAppsResponseItemsItemDownloadCountMultipleOf),
   "expiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),
@@ -1312,6 +1333,9 @@ export const UpdateAdminAppBody = zod.object({
   "isUnlocked": zod.boolean()
 })
 
+export const updateAdminAppResponseDownloadCountMin = 0;
+export const updateAdminAppResponseDownloadCountMultipleOf = 1;
+
 export const updateAdminAppResponseQueueNumberMultipleOf = 1;
 
 
@@ -1323,6 +1347,7 @@ export const UpdateAdminAppResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
+  "downloadCount": zod.number().min(updateAdminAppResponseDownloadCountMin).multipleOf(updateAdminAppResponseDownloadCountMultipleOf),
   "expiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),
   "playStoreStatus": zod.enum(['available', 'building', 'ready', 'failed', 'removed_early', 'expired']),

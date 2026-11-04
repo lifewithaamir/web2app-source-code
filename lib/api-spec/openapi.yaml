@@ -1973,7 +1973,30 @@ components:
           type: number
         playStoreInquiries:
           type: number
-      required: [dailyVisitors, returningVisitors, totalApps, buildsInProgress, readyApps, unlockedApps, playStoreInquiries]
+        activity:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminDashboardActivityPoint"
+      required: [dailyVisitors, returningVisitors, totalApps, buildsInProgress, readyApps, unlockedApps, playStoreInquiries, activity]
+    AdminDashboardActivityPoint:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        appRequests:
+          type: number
+          minimum: 0
+          multipleOf: 1
+        successfulBuilds:
+          type: number
+          minimum: 0
+          multipleOf: 1
+        apkDownloads:
+          type: number
+          minimum: 0
+          multipleOf: 1
+      required: [day, appRequests, successfulBuilds, apkDownloads]
     AdminStorageUsage:
       type: object
       properties:
@@ -2030,6 +2053,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        downloadCount:
+          type: number
+          minimum: 0
+          multipleOf: 1
         expiresAt:
           type: string
           format: date-time
@@ -2053,7 +2080,7 @@ components:
           type: ["number", "null"]
           minimum: 1
           multipleOf: 1
-      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, expiresAt, profileExpiresAt, playStoreStatus]
+      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, downloadCount, expiresAt, profileExpiresAt, playStoreStatus]
     AdminAppStatus:
       type: string
       enum: [queued, building, ready, failed, expired]

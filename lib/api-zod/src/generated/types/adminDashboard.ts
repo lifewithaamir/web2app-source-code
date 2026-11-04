@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminDashboardActivityPoint } from './adminDashboardActivityPoint';
 
 export interface AdminDashboard {
   dailyVisitors: number;
@@ -14,4 +15,5 @@ export interface AdminDashboard {
   readyApps: number;
   unlockedApps: number;
   playStoreInquiries: number;
+  activity: AdminDashboardActivityPoint[];
 }

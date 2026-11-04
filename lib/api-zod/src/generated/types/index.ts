@@ -14,6 +14,7 @@ export * from './adminAppPage';
 export * from './adminAppStatus';
 export * from './adminAppUpdate';
 export * from './adminDashboard';
+export * from './adminDashboardActivityPoint';
 export * from './adminLoginInput';
 export * from './adminLoginOptions';
 export * from './adminPlayStorePackageInput';
