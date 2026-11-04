@@ -36,6 +36,7 @@ import type {
   AdminPlayStorePackageNameReleaseInput,
   AdminPlayStoreRequest,
   AdminPlayStoreRequestPage,
+  AdminPlayStoreSigningKeyVerification,
   AdminPlayStoreSigningSourceCompleteInput,
   AdminPlayStoreSigningSourceUpload,
   AdminPlayStoreSigningSourceUploadInput,
@@ -3094,6 +3095,77 @@ export const useGenerateAdminPlayStorePackage = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getGenerateAdminPlayStorePackageMutationOptions(options));
+    }
+
+export const getVerifyAdminPlayStoreSigningKeyUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/playstore-requests/${pin}/signing-key/verify`
+}
+
+/**
+ * @summary Verify the retained signing key for a Play Store app
+ */
+export const verifyAdminPlayStoreSigningKey = async (pin: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminPlayStoreSigningKeyVerification> => {
+
+  return customFetch<AdminPlayStoreSigningKeyVerification>(getVerifyAdminPlayStoreSigningKeyUrl(pin),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getVerifyAdminPlayStoreSigningKeyMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAdminPlayStoreSigningKey>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyAdminPlayStoreSigningKey>>, TError,{pin: string}, TContext> => {
+
+const mutationKey = ['verifyAdminPlayStoreSigningKey'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyAdminPlayStoreSigningKey>>, {pin: string}> = (props) => {
+          const {pin} = props ?? {};
+
+          return  verifyAdminPlayStoreSigningKey(pin,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyAdminPlayStoreSigningKeyMutationResult = NonNullable<Awaited<ReturnType<typeof verifyAdminPlayStoreSigningKey>>>
+
+    export type VerifyAdminPlayStoreSigningKeyMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify the retained signing key for a Play Store app
+ */
+export const useVerifyAdminPlayStoreSigningKey = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAdminPlayStoreSigningKey>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyAdminPlayStoreSigningKey>>,
+        TError,
+        {pin: string},
+        TContext
+      > => {
+      return useMutation(getVerifyAdminPlayStoreSigningKeyMutationOptions(options));
     }
 
 export const getCancelAdminPlayStorePackageUrl = (pin: string,) => {

@@ -27,6 +27,7 @@ import {
   GetAdminStorageUsageResponse,
   GenerateAdminPlayStorePackageBody,
   GenerateAdminPlayStorePackageResponse,
+  VerifyAdminPlayStoreSigningKeyResponse,
   RequestAdminPlayStoreSigningSourceUploadBody,
   RequestAdminPlayStoreSigningSourceUploadResponse,
   CompleteAdminPlayStoreSigningSourceUploadBody,
@@ -150,6 +151,21 @@ const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
 const PLAY_STORE_PROFILE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const PLAY_STORE_BUILD_UPLOAD_TTL_MS = 6 * 60 * 60 * 1000;
 const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
+
+function isUsableSigningBundle(encryptedBundle: Buffer): boolean {
+  let bundle: Buffer | null = null;
+  try {
+    bundle = decryptSigningVaultBundle(encryptedBundle);
+    return (
+      bundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
+      isSigningBundleZip(bundle)
+    );
+  } catch {
+    return false;
+  } finally {
+    bundle?.fill(0);
+  }
+}
 
 router.get("/admin/login-options", async (req, res) => {
   const [admin] = await db
@@ -1187,6 +1203,77 @@ router.post(
 );
 
 router.post(
+  "/admin/playstore-requests/:pin/signing-key/verify",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const pin = String(req.params.pin);
+    const [app] = await db
+      .select({ id: appRequestsTable.id })
+      .from(appRequestsTable)
+      .where(and(eq(appRequestsTable.pin, pin), retainedPlayStoreProfile))
+      .limit(1);
+    if (!app) {
+      res.status(404).json({ message: "This app profile is no longer retained." });
+      return;
+    }
+
+    let pinHash: string;
+    try {
+      pinHash = signingVaultPinHash(pin);
+    } catch (error) {
+      req.log.error({ err: error, appRequestId: app.id }, "Play Store signing-key vault is not configured");
+      res.status(503).json({
+        message: "The saved signing-key vault is not configured. Upload the original .p12 or .pfx file to continue.",
+      });
+      return;
+    }
+
+    const [vault] = await db
+      .select({ objectKey: playStoreSigningVaultTable.objectKey })
+      .from(playStoreSigningVaultTable)
+      .where(eq(playStoreSigningVaultTable.pinHash, pinHash))
+      .limit(1);
+    if (!vault) {
+      res.status(409).json({
+        message: "No saved signing key is stored for this app. Choose the original .p12 or .pfx file to continue.",
+      });
+      return;
+    }
+
+    res.setHeader("Cache-Control", "private, no-store");
+    let encryptedBundle: Buffer;
+    try {
+      if (!(await storedObjectExists(vault.objectKey))) {
+        res.status(409).json({
+          message: "The saved signing-key record exists, but its private file is missing. Upload the original .p12 or .pfx file.",
+        });
+        return;
+      }
+      encryptedBundle = await readStoredObjectBuffer(
+        vault.objectKey,
+        PLAY_STORE_SIGNING_SOURCE_LIMIT + 128,
+      );
+    } catch (error) {
+      req.log.warn({ err: error, appRequestId: app.id }, "Could not read the saved Play Store signing key");
+      res.status(503).json({
+        message: "Saved signing-key storage could not be reached. No build was started; retry or upload the original key.",
+      });
+      return;
+    }
+
+    if (!isUsableSigningBundle(encryptedBundle)) {
+      req.log.warn({ appRequestId: app.id }, "Saved Play Store signing key could not be decrypted or validated");
+      res.status(409).json({
+        message: "The saved signing key could not be unlocked or verified. Check the vault configuration or upload the original .p12 or .pfx file.",
+      });
+      return;
+    }
+
+    res.json(VerifyAdminPlayStoreSigningKeyResponse.parse({ available: true }));
+  },
+);
+
+router.post(
   "/admin/playstore-requests/:pin/generate",
   requireAdmin,
   async (req, res) => {
@@ -1282,25 +1369,51 @@ router.post(
         } => Boolean(candidate),
       );
 
-      if (vault && (await storedObjectExists(vault.objectKey))) {
+      if (
+        input.signingKeySource !== "uploaded" &&
+        vault &&
+        (await storedObjectExists(vault.objectKey))
+      ) {
         const encrypted = await readStoredObjectBuffer(
           vault.objectKey,
           PLAY_STORE_SIGNING_SOURCE_LIMIT + 128,
         );
-        try {
-          const bundle = decryptSigningVaultBundle(encrypted);
-          vaultBundleAvailable =
-            bundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
-            isSigningBundleZip(bundle);
-        } catch {
-          vaultBundleAvailable = false;
-        }
+        vaultBundleAvailable = isUsableSigningBundle(encrypted);
       }
 
-      // Prefer the permanent key-only vault. A previous package ZIP may contain
-      // a full AAB and should only be read as a legacy fallback when no usable
-      // vault copy exists.
-      if (!vaultBundleAvailable) {
+      if (input.signingKeySource === "uploaded") {
+        const uploadedSource = app.playStoreSigningSourceObjectKey;
+        if (
+          !uploadedSource ||
+          uploadedSource === app.playStorePackageObjectKey ||
+          !app.playStoreSigningSourceEncrypted
+        ) {
+          res.status(409).json({
+            message: "The uploaded signing key is unavailable. Choose the .p12 or .pfx file again; no package build was started.",
+          });
+          return;
+        }
+        if (!(await storedObjectExists(uploadedSource))) {
+          res.status(409).json({
+            message: "The uploaded signing-key file is missing from private storage. Choose the .p12 or .pfx file again.",
+          });
+          return;
+        }
+        const encrypted = await readStoredObjectBuffer(
+          uploadedSource,
+          PLAY_STORE_SIGNING_SOURCE_LIMIT + 128,
+        );
+        if (!isUsableSigningBundle(encrypted)) {
+          res.status(409).json({
+            message: "The uploaded signing-key bundle could not be verified. Choose the .p12 or .pfx file again.",
+          });
+          return;
+        }
+        signingSourceObjectKey = uploadedSource;
+        signingSourceEncrypted = true;
+      } else if (input.signingKeySource !== "vault" && !vaultBundleAvailable) {
+        // Prefer a previous uploaded source or package ZIP only as a legacy
+        // fallback when no usable permanent key-only vault copy exists.
         for (const candidate of sourceCandidates) {
           if (!(await storedObjectExists(candidate.objectKey))) continue;
           let usable = false;
@@ -1309,14 +1422,7 @@ router.post(
               candidate.objectKey,
               candidate.maxBytes,
             );
-            try {
-              const bundle = decryptSigningVaultBundle(encrypted);
-              usable =
-                bundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
-                isSigningBundleZip(bundle);
-            } catch {
-              usable = false;
-            }
+            usable = isUsableSigningBundle(encrypted);
           } else {
             usable =
               (await verifyStoredObject(candidate.objectKey, candidate.maxBytes, true)) &&
@@ -1339,6 +1445,13 @@ router.post(
       );
       res.status(503).json({
         message: "Saved app files could not be checked right now. No package build was started; retry shortly.",
+      });
+      return;
+    }
+
+    if (input.signingKeySource === "vault" && !vaultBundleAvailable) {
+      res.status(409).json({
+        message: "No usable saved signing key was found in the private vault. Upload the original .p12 or .pfx file to continue.",
       });
       return;
     }

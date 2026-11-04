@@ -938,7 +938,8 @@ export const generateAdminPlayStorePackageBodyVersionNameRegExp = new RegExp('^\
 
 export const GenerateAdminPlayStorePackageBody = zod.object({
   "applicationId": zod.string().min(generateAdminPlayStorePackageBodyApplicationIdMin).max(generateAdminPlayStorePackageBodyApplicationIdMax).regex(generateAdminPlayStorePackageBodyApplicationIdRegExp),
-  "versionName": zod.string().min(generateAdminPlayStorePackageBodyVersionNameMin).max(generateAdminPlayStorePackageBodyVersionNameMax).regex(generateAdminPlayStorePackageBodyVersionNameRegExp)
+  "versionName": zod.string().min(generateAdminPlayStorePackageBodyVersionNameMin).max(generateAdminPlayStorePackageBodyVersionNameMax).regex(generateAdminPlayStorePackageBodyVersionNameRegExp),
+  "signingKeySource": zod.enum(['vault', 'uploaded']).optional()
 })
 
 export const generateAdminPlayStorePackageResponsePinMin = 6;
@@ -971,6 +972,25 @@ export const GenerateAdminPlayStorePackageResponse = zod.object({
   "packageExpiresAt": zod.coerce.date().nullable(),
   "packageRemovedEarlyAt": zod.coerce.date().nullish(),
   "cancellationRequested": zod.boolean()
+})
+
+
+/**
+ * @summary Verify the retained signing key for a Play Store app
+ */
+export const verifyAdminPlayStoreSigningKeyPathPinMin = 6;
+export const verifyAdminPlayStoreSigningKeyPathPinMax = 12;
+
+
+export const verifyAdminPlayStoreSigningKeyPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
+
+
+export const VerifyAdminPlayStoreSigningKeyParams = zod.object({
+  "pin": zod.coerce.string().min(verifyAdminPlayStoreSigningKeyPathPinMin).max(verifyAdminPlayStoreSigningKeyPathPinMax).regex(verifyAdminPlayStoreSigningKeyPathPinRegExp)
+})
+
+export const VerifyAdminPlayStoreSigningKeyResponse = zod.object({
+  "available": zod.boolean()
 })
 
 

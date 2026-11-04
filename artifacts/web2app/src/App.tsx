@@ -20,6 +20,7 @@ import {
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
     useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
     useListAdminPlayStoreRequests, useCheckAdminPlayStorePackageName, useGenerateAdminPlayStorePackage,
+    useVerifyAdminPlayStoreSigningKey,
     useCancelAdminPlayStorePackage,
      useReleaseAdminPlayStorePackageName,
      useRequestAdminPlayStoreSigningSourceUpload,
@@ -1624,6 +1625,9 @@ function PlayStorePackageDialog({
   const [applicationId, setApplicationId] = useState('');
   const [versionName, setVersionName] = useState('1.0.0');
   const [signingKeyFile, setSigningKeyFile] = useState<File | null>(null);
+  const [signingKeySource, setSigningKeySource] = useState<'automatic' | 'vault' | 'uploaded'>('automatic');
+  const [savedSigningKeyStatus, setSavedSigningKeyStatus] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
+  const [savedSigningKeyError, setSavedSigningKeyError] = useState('');
   const [keyAlias, setKeyAlias] = useState('');
   const [keystorePassword, setKeystorePassword] = useState('');
   const [keyPassword, setKeyPassword] = useState('');
@@ -1640,6 +1644,7 @@ function PlayStorePackageDialog({
   checkPackageNameRef.current = packageNameCheck.mutateAsync;
   const requestUpload = useRequestAdminPlayStoreSigningSourceUpload();
   const completeUpload = useCompleteAdminPlayStoreSigningSourceUpload();
+  const verifySavedSigningKey = useVerifyAdminPlayStoreSigningKey();
   const generate = useGenerateAdminPlayStorePackage();
 
   useEffect(() => {
@@ -1649,6 +1654,9 @@ function PlayStorePackageDialog({
       Boolean(target?.packageGeneratedAt),
     ));
     setSigningKeyFile(null);
+    setSigningKeySource('automatic');
+    setSavedSigningKeyStatus('idle');
+    setSavedSigningKeyError('');
     setKeyAlias('');
     setKeystorePassword('');
     setKeyPassword('');
@@ -1704,7 +1712,10 @@ function PlayStorePackageDialog({
   const requiresKeyUpload =
     isRegeneration &&
     !target.keyVaultAvailable &&
-    !target.signingSourceAvailable;
+    !target.signingSourceAvailable &&
+    signingKeySource === 'automatic';
+  const needsSavedKeyVerification =
+    signingKeySource === 'vault' && savedSigningKeyStatus !== 'ready';
   const packageNameIsAvailable =
     availability?.applicationId === normalizedApplicationId && availability.available;
   const checkPackageNameNow = (candidate: string, pin: string) =>
@@ -1767,6 +1778,28 @@ function PlayStorePackageDialog({
     }
   };
 
+  const useSavedSigningKey = async () => {
+    setSigningKeySource('vault');
+    setSavedSigningKeyStatus('checking');
+    setSavedSigningKeyError('');
+    setSigningKeyFile(null);
+    setKeyAlias('');
+    setKeystorePassword('');
+    setKeyPassword('');
+    if (signingKeyInputRef.current) signingKeyInputRef.current.value = '';
+    setError('');
+    try {
+      const result = await verifySavedSigningKey.mutateAsync({ pin: target.pin });
+      if (!result.available) {
+        throw new Error('No usable saved signing key was found. Upload the original .p12 or .pfx file.');
+      }
+      setSavedSigningKeyStatus('ready');
+    } catch (caught) {
+      setSavedSigningKeyStatus('error');
+      setSavedSigningKeyError(errorMessage(caught));
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
@@ -1781,6 +1814,14 @@ function PlayStorePackageDialog({
     }
     if (requiresKeyUpload && !signingKeyFile) {
       setError('Upload the same signing key used by the existing Play Store app before regenerating this ZIP.');
+      return;
+    }
+    if (needsSavedKeyVerification) {
+      setError(savedSigningKeyError || 'Verify the saved signing key or upload the original .p12 or .pfx file.');
+      return;
+    }
+    if (signingKeySource === 'uploaded' && !signingKeyFile) {
+      setError('Choose the .p12 or .pfx signing key file again.');
       return;
     }
     let activePhase: 'checking' | 'uploading' | 'building' = 'checking';
@@ -1831,7 +1872,15 @@ function PlayStorePackageDialog({
       setPhase('building');
       await generate.mutateAsync({
         pin: target.pin,
-        data: { applicationId: normalizedId, versionName: versionName.trim() },
+        data: {
+          applicationId: normalizedId,
+          versionName: versionName.trim(),
+          ...(signingKeySource === 'vault'
+            ? { signingKeySource: 'vault' as const }
+            : signingKeySource === 'uploaded'
+              ? { signingKeySource: 'uploaded' as const }
+              : {}),
+        },
       });
       onComplete();
       onClose();
@@ -1880,16 +1929,22 @@ function PlayStorePackageDialog({
          </div>}
         <div className="playstore-signing-upload">
            <strong>{isRegeneration?'Signing key for this app':'Signing key (optional)'}</strong>
-           <p>{isRegeneration?'The saved key is reused automatically. Any replacement must be the same signing key already used for this Play Store app.':'Upload a PKCS#12 key to keep using an existing Play Store signing key. Without a key file, a new key is created.'} The ZIP includes the AAB, listing assets, signing key, and credentials—not Android source code.</p>
-           {target.keyVaultAvailable&&<p className="playstore-signing-note" role="status">The saved key is protected in the signing vault and will be reused automatically.</p>}
-           {!target.keyVaultAvailable&&target.signingSourceAvailable&&<p className="playstore-signing-note" role="status">A previous ZIP or uploaded key is available to reuse. It will be saved in the signing vault after a successful build.</p>}
+            <p>{isRegeneration?'Use the saved key or choose the same signing key used by the existing Play Store app.':'Use a saved key or upload a PKCS#12 key to keep using an existing Play Store signing key. Without either, a new key is created.'} The ZIP includes the AAB, listing assets, signing key, and credentials—not Android source code.</p>
+            {target.keyVaultAvailable&&signingKeySource==='automatic'&&<p className="playstore-signing-note" role="status">A saved key is available in private storage and will be reused unless you choose another source.</p>}
+            {!target.keyVaultAvailable&&target.signingSourceAvailable&&signingKeySource==='automatic'&&<p className="playstore-signing-note" role="status">A previous ZIP or uploaded key is available to reuse. It will be saved in the signing vault after a successful build.</p>}
+            {signingKeySource==='uploaded'&&signingKeyFile&&<p className="playstore-signing-note" role="status">The uploaded key will be used for this build and saved to the private vault after a successful build.</p>}
            {requiresKeyUpload&&<p className="package-name-status unavailable" role="alert">The previous ZIP and saved key are no longer available. Upload the original .p12 or .pfx signing key to continue.</p>}
           <label htmlFor="playstore-signing-key">Signing key file (.p12 or .pfx)</label>
-          <input ref={signingKeyInputRef} className="visually-hidden" id="playstore-signing-key" type="file" accept=".p12,.pfx,application/x-pkcs12" tabIndex={-1} aria-hidden="true" onChange={event=>{const file=event.target.files?.[0]??null;setSigningKeyFile(file);if(!file){setKeyAlias('');setKeystorePassword('');setKeyPassword('');}}} data-testid="input-playstore-signing-key"/>
+           <input ref={signingKeyInputRef} className="visually-hidden" id="playstore-signing-key" type="file" accept=".p12,.pfx,application/x-pkcs12" tabIndex={-1} aria-hidden="true" onChange={event=>{const file=event.target.files?.[0]??null;setSigningKeyFile(file);if(file){setSigningKeySource('uploaded');setSavedSigningKeyStatus('idle');setSavedSigningKeyError('');}else{setKeyAlias('');setKeystorePassword('');setKeyPassword('');if(signingKeySource==='uploaded')setSigningKeySource('automatic');}}} data-testid="input-playstore-signing-key"/>
           <div className="signing-file-picker">
-            <button type="button" className="btn-quiet" onClick={()=>signingKeyInputRef.current?.click()} disabled={busy} data-testid="button-choose-signing-key">{signingKeyFile?'Change signing key':'Choose signing key file'}</button>
-             <span role="status" data-testid="text-signing-key-selection">{signingKeyFile?`${signingKeyFile.name} · ${(signingKeyFile.size/1024/1024).toFixed(1)} MB`:target.keyVaultAvailable?'No new file selected. The saved key will be reused.':target.signingSourceAvailable?'No new file selected. The saved source will be reused.':isRegeneration?'No key selected. The original signing key is required.':'No file selected. A new signing key will be created.'}</span>
+             <div className="signing-key-source-actions">
+               <button type="button" className="btn-quiet" onClick={()=>signingKeyInputRef.current?.click()} disabled={busy||savedSigningKeyStatus==='checking'} data-testid="button-choose-signing-key">{signingKeyFile?'Change signing key':'Choose signing key file'}</button>
+               <button type="button" className="btn-quiet" onClick={()=>void useSavedSigningKey()} disabled={busy||savedSigningKeyStatus==='checking'} aria-pressed={signingKeySource==='vault'&&savedSigningKeyStatus==='ready'} data-testid="button-use-saved-signing-key">{savedSigningKeyStatus==='checking'?'Checking saved key…':signingKeySource==='vault'&&savedSigningKeyStatus==='ready'?'Saved key selected':'Use saved key'}</button>
+             </div>
+              <span role="status" data-testid="text-signing-key-selection">{signingKeyFile?`${signingKeyFile.name} · ${(signingKeyFile.size/1024/1024).toFixed(1)} MB`:signingKeySource==='vault'&&savedSigningKeyStatus==='ready'?'Saved key verified and selected.':signingKeySource==='vault'&&savedSigningKeyStatus==='checking'?'Checking the saved private key…':signingKeySource==='vault'&&savedSigningKeyStatus==='error'?'Saved key could not be selected.':target.keyVaultAvailable?'No new file selected. The saved key will be reused.':target.signingSourceAvailable?'No new file selected. The saved source will be reused.':isRegeneration?'No key selected. The original signing key is required.':'No file selected. A new signing key will be created.'}</span>
           </div>
+           {signingKeySource==='vault'&&savedSigningKeyStatus==='ready'&&<p className="playstore-signing-note" role="status" data-testid="state-saved-signing-key-selected">Saved key selected from private storage. Its file and passwords stay on the server.</p>}
+           {savedSigningKeyError&&<p className="package-name-status unavailable" role="alert" data-testid="state-saved-signing-key-error">{savedSigningKeyError}</p>}
           {signingKeyFile&&<>
             <label htmlFor="playstore-key-alias">Key alias</label>
             <input id="playstore-key-alias" value={keyAlias} onChange={event=>setKeyAlias(event.target.value)} required autoComplete="off" data-testid="input-playstore-key-alias"/>
@@ -1903,7 +1958,7 @@ function PlayStorePackageDialog({
         {error&&<p className="delete-dialog-error" role="alert" data-testid="state-playstore-generate-error">{error}</p>}
         <div className="dialog-actions">
           <button className="btn-quiet" type="button" onClick={onClose} disabled={busy}>Cancel</button>
-           <button className="btn-primary" type="submit" disabled={busy||checkingAvailability||!packageNameIsValid||!packageNameIsAvailable||!versionNameIsValid||(requiresKeyUpload&&!signingKeyFile)} data-testid="button-confirm-generate-playstore">
+           <button className="btn-primary" type="submit" disabled={busy||savedSigningKeyStatus==='checking'||checkingAvailability||!packageNameIsValid||!packageNameIsAvailable||!versionNameIsValid||needsSavedKeyVerification||(requiresKeyUpload&&!signingKeyFile)||(signingKeySource==='uploaded'&&!signingKeyFile)} data-testid="button-confirm-generate-playstore">
              {phase==='checking'?'Checking package name…':phase==='uploading'?'Saving signing key…':phase==='building'?'Starting build…':isRegeneration?'Regenerate ZIP':'Generate ZIP'} <ArrowRight size={15}/>
           </button>
         </div>

@@ -862,6 +862,35 @@ paths:
           description: The profile is no longer retained
         "409":
           description: The package is already being generated or its previous signing key is unavailable
+  /admin/playstore-requests/{pin}/signing-key/verify:
+    post:
+      operationId: verifyAdminPlayStoreSigningKey
+      tags: [admin]
+      summary: Verify the retained signing key for a Play Store app
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 12
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
+      responses:
+        "200":
+          description: A valid encrypted signing-key bundle is available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayStoreSigningKeyVerification"
+        "404":
+          description: The retained app profile is no longer available
+        "409":
+          description: No saved signing key is available or the saved key cannot be verified
+        "503":
+          description: Private signing-key storage is temporarily unavailable
   /admin/playstore-requests/{pin}/cancel:
     post:
       operationId: cancelAdminPlayStorePackage
@@ -2131,7 +2160,16 @@ components:
           minLength: 5
           maxLength: 20
           pattern: "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$"
+        signingKeySource:
+          type: string
+          enum: [vault, uploaded]
       required: [applicationId, versionName]
+    AdminPlayStoreSigningKeyVerification:
+      type: object
+      properties:
+        available:
+          type: boolean
+      required: [available]
     PlayStoreBuildStartedInput:
       type: object
       properties:

@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminPlayStorePackageInputSigningKeySource } from './adminPlayStorePackageInputSigningKeySource';
 
 export interface AdminPlayStorePackageInput {
   /**
@@ -19,4 +20,5 @@ export interface AdminPlayStorePackageInput {
      * @pattern ^\d{1,6}\.\d{1,6}\.\d{1,6}$
      */
   versionName: string;
+  signingKeySource?: AdminPlayStorePackageInputSigningKeySource;
 }

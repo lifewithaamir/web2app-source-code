@@ -575,6 +575,14 @@ export interface AdminPlayStoreRequestPage {
   total: number;
 }
 
+export type AdminPlayStorePackageInputSigningKeySource = typeof AdminPlayStorePackageInputSigningKeySource[keyof typeof AdminPlayStorePackageInputSigningKeySource];
+
+
+export const AdminPlayStorePackageInputSigningKeySource = {
+  vault: 'vault',
+  uploaded: 'uploaded',
+} as const;
+
 export interface AdminPlayStorePackageInput {
   /**
      * @minLength 3
@@ -588,6 +596,11 @@ export interface AdminPlayStorePackageInput {
      * @pattern ^\d{1,6}\.\d{1,6}\.\d{1,6}$
      */
   versionName: string;
+  signingKeySource?: AdminPlayStorePackageInputSigningKeySource;
+}
+
+export interface AdminPlayStoreSigningKeyVerification {
+  available: boolean;
 }
 
 export interface PlayStoreBuildStartedInput {

@@ -63,6 +63,7 @@ const mocks = vi.hoisted(() => ({
     reason: null,
   }),
   checkPlayStorePackageName: vi.fn(),
+  verifySavedSigningKey: vi.fn(),
   generatePlayStoreRequest: vi.fn(),
   requestSigningSourceUpload: vi.fn().mockResolvedValue({
     uploadUrl: '/test-signing-upload',
@@ -137,6 +138,10 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     useCheckAdminPlayStorePackageName: vi.fn(() => ({
       isPending: false,
       mutateAsync: mocks.checkPlayStorePackageName,
+    })),
+    useVerifyAdminPlayStoreSigningKey: vi.fn(() => ({
+      isPending: false,
+      mutateAsync: mocks.verifySavedSigningKey,
     })),
     useGenerateAdminPlayStorePackage: vi.fn(() => ({
       isPending: false,
@@ -437,6 +442,7 @@ beforeEach(() => {
   mocks.accessRequest.mockClear();
   mocks.adminLogin.mockReset();
   mocks.generatePlayStoreRequest.mockClear();
+  mocks.verifySavedSigningKey.mockReset().mockResolvedValue({ available: true });
   mocks.checkPlayStorePackageName.mockImplementation(
     async (input: { pin: string; data: { applicationId: string } }) => ({
       applicationId: input.data.applicationId,
@@ -1643,7 +1649,11 @@ describe('customer PIN return flow', () => {
       });
       expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
         pin: '609434',
-        data: { applicationId: 'com.example.customerapp', versionName: '1.0.0' },
+        data: {
+          applicationId: 'com.example.customerapp',
+          versionName: '1.0.0',
+          signingKeySource: 'uploaded',
+        },
       });
     });
   });
@@ -1724,6 +1734,104 @@ describe('customer PIN return flow', () => {
       expect(mocks.adminPlayStoreQueryArgs.at(-1)).toMatchObject({ page: 2, pageSize: 10 });
     });
     expect(screen.getByText('Page 2 of 3')).toBeTruthy();
+  });
+
+  it('verifies and selects the saved signing key without exposing its contents', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminPlayStoreResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Selected app',
+        websiteUrl: 'https://example.com',
+        themeColor: '#17243A',
+        logoRatio: '1:1',
+        logoUrl: null,
+        selectedLanguages: ['en'],
+        defaultLanguage: 'en',
+        status: 'ready',
+        customerExpiresAt: '2026-11-02T09:00:00.000Z',
+        profileExpiresAt: '2026-11-13T09:00:00.000Z',
+        packageStatus: 'ready',
+        applicationId: 'com.webtoappcloud.apps.app609434',
+        packageError: null,
+        packageGeneratedAt: '2026-10-30T09:00:00.000Z',
+        packageExpiresAt: '2026-11-02T09:00:00.000Z',
+        packageRemovedEarlyAt: null,
+        versionName: '1.0.0',
+        versionCode: 1,
+        keyVaultAvailable: true,
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/playstore');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-regenerate-playstore-609434'));
+    fireEvent.click(await screen.findByTestId('button-use-saved-signing-key'));
+
+    expect(await screen.findByTestId('state-saved-signing-key-selected')).toBeTruthy();
+    expect(mocks.verifySavedSigningKey).toHaveBeenCalledWith({ pin: '609434' });
+    expect(screen.getByText(/Its file and passwords stay on the server/i)).toBeTruthy();
+
+    const generateButton = await screen.findByTestId('button-confirm-generate-playstore');
+    await waitFor(() => expect((generateButton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(generateButton);
+    await waitFor(() => {
+      expect(mocks.generatePlayStoreRequest).toHaveBeenCalledWith({
+        pin: '609434',
+        data: {
+          applicationId: 'com.webtoappcloud.apps.app609434',
+          versionName: '1.0.1',
+          signingKeySource: 'vault',
+        },
+      });
+    });
+  });
+
+  it('shows the saved-key error and blocks generation when the vault key is missing', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.verifySavedSigningKey.mockRejectedValueOnce(
+      new Error('No saved signing key is stored for this app. Choose the original .p12 or .pfx file to continue.'),
+    );
+    mocks.adminPlayStoreResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Selected app',
+        websiteUrl: 'https://example.com',
+        themeColor: '#17243A',
+        logoRatio: '1:1',
+        logoUrl: null,
+        selectedLanguages: ['en'],
+        defaultLanguage: 'en',
+        status: 'ready',
+        customerExpiresAt: '2026-11-02T09:00:00.000Z',
+        profileExpiresAt: '2026-11-13T09:00:00.000Z',
+        packageStatus: 'ready',
+        applicationId: 'com.webtoappcloud.apps.app609434',
+        packageError: null,
+        packageGeneratedAt: '2026-10-30T09:00:00.000Z',
+        packageExpiresAt: '2026-11-02T09:00:00.000Z',
+        packageRemovedEarlyAt: null,
+        versionName: '1.0.0',
+        versionCode: 1,
+        keyVaultAvailable: true,
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/playstore');
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('button-regenerate-playstore-609434'));
+    fireEvent.click(await screen.findByTestId('button-use-saved-signing-key'));
+
+    const error = await screen.findByTestId('state-saved-signing-key-error');
+    expect(error.textContent).toContain('No saved signing key is stored');
+    expect((screen.getByTestId('button-confirm-generate-playstore') as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.generatePlayStoreRequest).not.toHaveBeenCalled();
   });
 
   it.each([
