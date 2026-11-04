@@ -2140,15 +2140,14 @@ function AdminApps() {
     <div className="table-card card-surface">
       {query.isLoading?<div className="table-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
         <div className="empty-state"><div className="empty-icon"><AppWindow/></div><h3>{pinFilter?'No matching request':queueOnly?'The build queue is empty':'No requests here yet'}</h3><p>{pinFilter?`No app request matches PIN ${pinFilter}.`:queueOnly?'There are no active builds waiting or running right now.':'When customers request an app, their build details will appear here.'}</p></div>:
-         <div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>REQUEST / EST. READY</th><th>DOWNLOAD ACCESS</th><th>APK DOWNLOADS</th><th>PLAY STORE</th><th>ACTIONS</th></tr></thead>
+        <div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>REQUEST / EST. READY</th><th>DOWNLOAD ACCESS</th><th>PLAY STORE</th><th>ACTIONS</th></tr></thead>
           <tbody>{result.items.map(app=><tr key={app.pin} data-testid={`row-app-${app.pin}`}>
             {queueOnly&&<td className="font-mono" data-testid={`text-queue-number-${app.pin}`}>{app.queueNumber===null||app.queueNumber===undefined?'—':`#${app.queueNumber}`}</td>}
-            <td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small></td>
+            <td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small><small className="app-download-summary" data-testid={`text-app-download-count-${app.pin}`}>APK downloads <b>{(app.downloadCount ?? 0).toLocaleString()}</b></small></td>
             <td><a href={app.websiteUrl} target="_blank" rel="noreferrer" className="table-link">{app.websiteUrl}<ExternalLink size={12}/></a></td>
             <td><span className={`status-pill status-${app.status}`}>{app.status}</span></td>
             <td><span>{new Date(app.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.queueNumber!==null&&app.queueNumber!==undefined?`${app.status==='building'?'Active request':'Waiting request'} · ${Math.max(0,Math.floor((Date.now()-Date.parse(app.createdAt))/60_000))} min · queue #${app.queueNumber} · est. ready ${new Date(Date.parse(app.createdAt)+app.queueNumber*buildEstimateMinutes*60_000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}`:'Queue estimate unavailable'}</small>}</td>
             <td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td>
-             <td><span className="app-download-count" data-testid={`text-app-download-count-${app.pin}`}>{(app.downloadCount ?? 0).toLocaleString()}</span></td>
             <td>{Date.parse(app.profileExpiresAt)<=Date.now()
               ? <button className="small-action playstore-action" type="button" disabled aria-label={`Play Store profile expired for ${app.appName}`} title="The 14-day app profile has expired." data-testid={`button-generate-playstore-${app.pin}`}>Profile expired</button>
               : !app.playStoreStatus||app.playStoreStatus==='available'

@@ -1500,6 +1500,33 @@ describe('customer PIN return flow', () => {
     });
   });
 
+  it('shows each request APK download count beside its app profile', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminAppsResult = {
+      items: [{
+        pin: '609434',
+        appName: 'Customer app',
+        websiteUrl: 'https://example.com',
+        status: 'ready',
+        isUnlocked: true,
+        downloadCount: 2,
+        createdAt: '2026-10-30T09:00:00.000Z',
+        expiresAt: '2099-11-02T09:00:00.000Z',
+        profileExpiresAt: '2099-11-13T09:00:00.000Z',
+        playStoreStatus: 'available',
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/apps');
+    render(<App />);
+
+    const downloadCount = await screen.findByTestId('text-app-download-count-609434');
+    expect(downloadCount.textContent).toContain('APK downloads');
+    expect(downloadCount.textContent).toContain('2');
+  });
+
   it('requires an explicit Play Store package name before starting a package', async () => {
     mocks.adminAuthenticated = true;
     mocks.adminAppsResult = {
