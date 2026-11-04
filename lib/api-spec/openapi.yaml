@@ -507,6 +507,22 @@ paths:
                 $ref: "#/components/schemas/AdminSession"
         "401":
           description: Not signed in
+  /admin/session/extend:
+    post:
+      operationId: extendAdminSession
+      tags: [admin]
+      summary: Add 15 minutes to the current admin session
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Current session with its extended expiry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Not signed in or session expired
   /admin/logout:
     post:
       operationId: adminLogout
@@ -1842,7 +1858,10 @@ components:
           type: boolean
         username:
           type: ["string", "null"]
-      required: [authenticated, username]
+        expiresAt:
+          type: string
+          format: date-time
+      required: [authenticated, username, expiresAt]
     AdminDashboard:
       type: object
       properties:

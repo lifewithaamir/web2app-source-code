@@ -1905,6 +1905,77 @@ export function useGetAdminSession<TData = Awaited<ReturnType<typeof getAdminSes
 
 
 
+export const getExtendAdminSessionUrl = () => {
+
+
+
+
+  return `/api/admin/session/extend`
+}
+
+/**
+ * @summary Add 15 minutes to the current admin session
+ */
+export const extendAdminSession = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminSession> => {
+
+  return customFetch<AdminSession>(getExtendAdminSessionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getExtendAdminSessionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof extendAdminSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof extendAdminSession>>, TError,void, TContext> => {
+
+const mutationKey = ['extendAdminSession'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof extendAdminSession>>, void> = () => {
+
+
+          return  extendAdminSession(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ExtendAdminSessionMutationResult = NonNullable<Awaited<ReturnType<typeof extendAdminSession>>>
+
+    export type ExtendAdminSessionMutationError = ErrorType<void>
+
+    /**
+ * @summary Add 15 minutes to the current admin session
+ */
+export const useExtendAdminSession = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof extendAdminSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof extendAdminSession>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getExtendAdminSessionMutationOptions(options));
+    }
+
 export const getAdminLogoutUrl = () => {
 
 

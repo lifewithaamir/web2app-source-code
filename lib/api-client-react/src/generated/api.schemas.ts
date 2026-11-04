@@ -428,6 +428,7 @@ export interface AdminSession {
   authenticated: boolean;
   /** @nullable */
   username: string | null;
+  expiresAt: string;
 }
 
 export interface AdminDashboard {

@@ -71,6 +71,7 @@ import {
 import {
   decryptSigningVaultBundle,
   encryptSigningVaultBundle,
+  isSigningBundleZip,
   normalizeCertificateSha256,
   requestPinHash,
   signingVaultPinHash,
@@ -1013,6 +1014,7 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
 
   let vaultPinHash: string;
   let encryptedKeyBundle: Buffer | null = null;
+  let permanentVaultObjectKey = build.vaultTicket.objectKey;
   try {
     vaultPinHash = signingVaultPinHash(pin);
     const [existingVault] = await db
@@ -1032,17 +1034,33 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
       });
       return;
     }
-    if (!existingVault) {
+    let existingVaultUsable = false;
+    if (existingVault && (await storedObjectExists(existingVault.objectKey))) {
+      const savedEncryptedBundle = await readStoredObjectBuffer(
+        existingVault.objectKey,
+        PLAY_STORE_SIGNING_SOURCE_LIMIT + 128,
+      );
+      try {
+        const savedBundle = decryptSigningVaultBundle(savedEncryptedBundle);
+        existingVaultUsable =
+          savedBundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
+          isSigningBundleZip(savedBundle);
+      } catch {
+        existingVaultUsable = false;
+      }
+    }
+    if (!existingVaultUsable) {
       const plainKeyBundle = await readStoredObjectBuffer(
         build.vaultTicket.objectKey,
         PLAY_STORE_SIGNING_SOURCE_LIMIT,
       );
       encryptedKeyBundle = encryptSigningVaultBundle(plainKeyBundle);
       await replaceStoredObject(
-        build.vaultTicket.objectKey,
+        existingVault?.objectKey ?? build.vaultTicket.objectKey,
         "application/octet-stream",
         encryptedKeyBundle,
       );
+      if (existingVault) permanentVaultObjectKey = existingVault.objectKey;
     }
   } catch (error) {
     logger.error({ err: error, appRequestId: build.app.id }, "Could not protect the Play Store signing-key bundle");
@@ -1053,7 +1071,6 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
   }
 
   let completedNow = false;
-  let permanentVaultObjectKey = build.vaultTicket.objectKey;
   try {
     await db.transaction(async (tx) => {
       const [existingVault] = await tx
@@ -1192,7 +1209,12 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
           ? null
           : build.app.playStoreSigningSourceObjectKey,
       playStorePackageError:
-        "The package could not be prepared. Check the private GitHub Actions run for details.",
+        typeof req.body?.errorMessage === "string" &&
+        /^Play Store package preparation failed during [A-Za-z0-9 _/-]+\. Check the private Actions run\.$/.test(
+          req.body.errorMessage,
+        )
+          ? req.body.errorMessage
+          : "The package could not be prepared. Check the private GitHub Actions run for details.",
       playStoreBuildTokenHash: null,
       playStoreSigningVaultUploadObjectKey: null,
       playStoreSigningVaultUploadTokenHash: null,

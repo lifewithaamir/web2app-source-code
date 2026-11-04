@@ -802,7 +802,6 @@ body {
 .logout-button { width:100%;padding:10px;display:flex;align-items:center;gap:9px;color:#6f818a;font-size:11px;font-weight:800;border-radius:9px; }
 .logout-button:hover { background:#dce9e8;color:#ad4d40; }
 .logout-error { display:block;margin:4px 10px;color:#a64f43;font-size:10px;line-height:1.4; }
-.inactivity-note { display:flex;align-items:center;gap:6px;color:#95a1a2;font-size:9px;margin:8px 7px; }
 .admin-main { min-width:0; }
 .admin-topbar { position:sticky;top:0;z-index:110;height:61px;border-bottom:1px solid #e2e5df;background:#f9f8f4;display:flex;align-items:center;justify-content:space-between;padding:0 34px;color:#64798a;font-size:11px; }
 .admin-top-label { font:500 9px 'DM Mono',monospace;letter-spacing:.1em;color:#91a0a0; }
@@ -1231,7 +1230,10 @@ td>small { display:block;margin-top:4px; }
 .playstore-package-recovery p { margin:5px 0 0;color:#70817d;font-size:10px;line-height:1.55; }
 .playstore-package-recovery-form { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px; }
 .playstore-package-recovery-form .application-id-field { min-width:0;margin:0; }
-.playstore-package-recovery-form .btn-quiet { min-height:42px;white-space:nowrap; }
+.playstore-package-recovery-form .btn-quiet { min-height:42px;white-space:nowrap;transition:background .18s,transform .18s,box-shadow .18s; }
+.playstore-package-recovery-form .btn-quiet:active:not(:disabled) { transform:scale(.97);background:#dcebf3;box-shadow:0 2px 6px rgba(38,67,92,.12); }
+.playstore-package-recovery-form .btn-quiet:focus-visible { outline:3px solid rgba(38,120,201,.28);outline-offset:2px; }
+.package-name-validation-error { display:block;margin-top:6px;color:#a4433e;font-size:10px;line-height:1.45; }
 .playstore-package-recovery .package-recovery-success { color:#267551; }
 .playstore-package-recovery .package-recovery-error { color:#a4433e; }
 .playstore-retention-note { margin:15px 0 10px; }
@@ -1322,6 +1324,13 @@ td>small { display:block;margin-top:4px; }
   cursor:pointer;
 }
 .admin-top-actions { display:flex;align-items:center;gap:14px; }
+.admin-session-controls { position:relative;display:flex;align-items:center;gap:8px;white-space:nowrap; }
+.admin-session-countdown { color:#778a91;font-size:9px;font-variant-numeric:tabular-nums; }
+.admin-session-extend { min-height:30px;padding:6px 10px;border:1px solid #c9ded8;border-radius:8px;background:#eff7f3;color:#36755e;font-family:inherit;font-size:10px;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s; }
+.admin-session-extend:hover { background:#e2f1e9;border-color:#a8cdbb; }
+.admin-session-extend:disabled { opacity:.6;cursor:wait; }
+.admin-session-feedback { position:absolute;top:calc(100% + 5px);right:0;z-index:2;padding:7px 10px;border:1px solid #c9ded8;border-radius:8px;background:#f2faf5;color:#36755e;font-size:10px;box-shadow:0 8px 22px rgba(25,50,55,.12); }
+.admin-session-feedback.is-error { border-color:#efd2cb;background:#fff5f2;color:#a84d35; }
 .admin-login-brand .site-language-picker { margin-left:auto; }
 .language-loading { min-height:100vh;background:#f8f6ef; }
 .language-load-error { min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;background:#f8f6ef;color:#435969; }
@@ -1333,9 +1342,13 @@ html[dir="rtl"] input[inputmode="numeric"],
 html[dir="rtl"] .font-mono { direction:ltr;text-align:left; }
 @media (max-width:700px) {
   .public-nav .site-language-picker { margin-top:8px;justify-content:flex-start; }
-  .admin-top-actions { gap:7px; }
+  .admin-top-actions { gap:6px; }
   .admin-top-actions .site-language-picker { padding:0 6px; }
   .admin-top-actions .site-language-picker select { min-width:72px;max-width:100px; }
+  .admin-top-actions .admin-live { display:none; }
+  .admin-session-controls { gap:4px; }
+  .admin-session-countdown { font-size:8px; }
+  .admin-session-extend { min-height:28px;padding:5px 7px;font-size:9px; }
 }
 .playstore-generate-dialog { max-width:560px;max-height:calc(100vh - 32px);overflow-y:auto; }
 .playstore-generate-dialog>p { color:#6f8087;font-size:12px;line-height:1.6; }

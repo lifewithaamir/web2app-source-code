@@ -268,6 +268,16 @@ async function createAppRequest(
     /^(?:[1-9]\d{0,5}|[A-Za-z]+[1-9]\d{0,5})$/,
     "each new request should have a separate internal sequence ID",
   );
+  assert.notEqual(
+    storedSequence.rows[0].sequence_id,
+    created.data.pin,
+    "the internal sequence ID must not be reused as the customer's PIN",
+  );
+  assert.equal(
+    Object.hasOwn(created.data, "sequenceId"),
+    false,
+    "the internal sequence ID must not be exposed in the customer response",
+  );
   assert.ok(Number.isInteger(created.data.queueNumber) && created.data.queueNumber >= 1);
   assert.ok(
     Number.isInteger(created.data.estimatedWaitMinutes) &&
@@ -606,6 +616,39 @@ async function runStorageHappyPath(driver) {
     adminCookie = rememberAdminSession(login.response);
     assert.ok(adminCookie, "admin login should create an admin session");
   }
+
+  const currentAdminSession = await requestJson("/api/admin/session", {
+    ip,
+    cookie: adminCookie,
+  });
+  assert.equal(currentAdminSession.response.status, 200);
+  const currentSessionExpiry = Date.parse(currentAdminSession.data.expiresAt);
+  const extendedAdminSession = await requestJson("/api/admin/session/extend", {
+    method: "POST",
+    ip,
+    cookie: adminCookie,
+  });
+  assert.equal(extendedAdminSession.response.status, 200);
+  const extendedSessionExpiry = Date.parse(extendedAdminSession.data.expiresAt);
+  assert.ok(
+    Math.abs(extendedSessionExpiry - currentSessionExpiry - 15 * 60 * 1000) < 2_000,
+    "one extension click should add exactly 15 minutes",
+  );
+  assert.ok(
+    extendedAdminSession.response.headers
+      .getSetCookie()
+      .some((value) => value.startsWith("web2app_admin_session=")),
+    "the extended session cookie should be refreshed",
+  );
+  const confirmedAdminSession = await requestJson("/api/admin/session", {
+    ip,
+    cookie: adminCookie,
+  });
+  assert.equal(confirmedAdminSession.response.status, 200);
+  assert.ok(
+    Date.parse(confirmedAdminSession.data.expiresAt) >= extendedSessionExpiry,
+    "normal admin requests must preserve an explicit session extension",
+  );
 
   const initialLoginOptions = await requestJson("/api/admin/login-options", {
     ip,
@@ -1056,6 +1099,151 @@ async function runPlayStoreProfileRetentionPath() {
   );
   s3Objects.delete(logoObjectKey);
   s3Objects.delete(packageObjectKey);
+}
+
+async function runPlayStoreRegenerationPreflightPath() {
+  const missingIp = `198.51.100.${nextIp++}`;
+  clientIps.push(missingIp);
+  trackRateLimitKeys(missingIp);
+  const missing = await createAppRequest(missingIp, "Missing Play Store signing source");
+  const missingApplicationId =
+    `com.webtoappcloud.test${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+  const missingObjectKey = `${randomUUID()}.zip`;
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET status = 'ready',
+            expires_at = NOW() - INTERVAL '1 second',
+            play_store_profile_expires_at = NOW() + INTERVAL '3 days',
+            play_store_status = 'ready',
+            play_store_application_id = $2,
+            play_store_version_name = '1.0.0',
+            play_store_version_code = 1,
+            play_store_package_generated_at = NOW() - INTERVAL '4 days',
+            play_store_package_object_key = $3
+      WHERE pin = $1`,
+    [missing.pin, missingApplicationId, missingObjectKey],
+  );
+  const dispatchCountBeforeMissingSource = globalThis.__capturedDispatches.length;
+  const missingSource = await requestJson(
+    `/api/admin/playstore-requests/${missing.pin}/generate`,
+    {
+      method: "POST",
+      body: {
+        applicationId: missingApplicationId,
+        versionName: "1.0.1",
+      },
+      ip: missingIp,
+      cookie: adminCookie,
+    },
+  );
+  assert.equal(missingSource.response.status, 409);
+  assert.match(missingSource.data.message, /No package build was started/);
+  const missingProfile = await pool.query(
+    `SELECT play_store_profile_expires_at
+       FROM web2app_app_requests
+      WHERE pin = $1`,
+    [missing.pin],
+  );
+  assert.ok(
+    new Date(missingProfile.rows[0].play_store_profile_expires_at).getTime() <
+      Date.now() + 13 * 24 * 60 * 60 * 1000,
+    "a failed preflight must not extend profile retention",
+  );
+  assert.equal(
+    globalThis.__capturedDispatches.length,
+    dispatchCountBeforeMissingSource,
+    "missing signing files must be detected before dispatching a long build",
+  );
+
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  const created = await createAppRequest(ip, "Play Store regeneration renewal");
+  const applicationId =
+    `com.webtoappcloud.test${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+  const packageObjectKey = `${randomUUID()}.zip`;
+  s3Objects.set(packageObjectKey, {
+    bytes: Buffer.from("PK\u0003\u0004 previous Play Store package"),
+    contentType: "application/zip",
+  });
+  objectKeys.add(packageObjectKey);
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET status = 'ready',
+            expires_at = NOW() - INTERVAL '1 second',
+            play_store_profile_expires_at = NOW() + INTERVAL '30 seconds',
+            play_store_status = 'ready',
+            play_store_application_id = $2,
+            play_store_version_name = '1.0.0',
+            play_store_version_code = 1,
+            play_store_package_generated_at = NOW() - INTERVAL '4 days',
+            play_store_package_object_key = $3
+      WHERE pin = $1`,
+    [created.pin, applicationId, packageObjectKey],
+  );
+
+  try {
+    const dispatchCountBeforeRenewal = globalThis.__capturedDispatches.length;
+    const regenerated = await requestJson(
+      `/api/admin/playstore-requests/${created.pin}/generate`,
+      {
+        method: "POST",
+        body: { applicationId, versionName: "1.0.1" },
+        ip,
+        cookie: adminCookie,
+      },
+    );
+    assert.equal(regenerated.response.status, 200);
+    assert.equal(regenerated.data.packageStatus, "building");
+    assert.ok(
+      new Date(regenerated.data.profileExpiresAt).getTime() >
+        Date.now() + 13 * 24 * 60 * 60 * 1000,
+      "starting a package build should renew profile retention for 14 days",
+    );
+    const saved = await pool.query(
+      `SELECT play_store_profile_expires_at, play_store_status,
+              play_store_package_object_key, play_store_signing_vault_upload_object_key
+         FROM web2app_app_requests
+        WHERE pin = $1`,
+      [created.pin],
+    );
+    assert.equal(saved.rows[0].play_store_status, "building");
+    assert.ok(
+      new Date(saved.rows[0].play_store_profile_expires_at).getTime() >
+        Date.now() + 13 * 24 * 60 * 60 * 1000,
+    );
+    assert.equal(
+      globalThis.__capturedDispatches.length,
+      dispatchCountBeforeRenewal + 1,
+      "a verified signing source should dispatch one Play Store build",
+    );
+    assert.equal(
+      globalThis.__capturedDispatches.at(-1).event_type,
+      "web2app_playstore",
+    );
+  } finally {
+    const generatedObjects = await pool.query(
+      `SELECT play_store_package_object_key,
+              play_store_signing_vault_upload_object_key
+         FROM web2app_app_requests
+        WHERE pin = $1`,
+      [created.pin],
+    );
+    for (const key of [
+      generatedObjects.rows[0]?.play_store_package_object_key,
+      generatedObjects.rows[0]?.play_store_signing_vault_upload_object_key,
+    ]) {
+      if (key) objectKeys.add(key);
+    }
+    await pool.query(
+      "DELETE FROM web2app_play_store_package_names WHERE application_id = $1",
+      [applicationId],
+    );
+    await pool.query(
+      "DELETE FROM web2app_play_store_package_versions WHERE application_id = $1",
+      [applicationId],
+    );
+  }
 }
 
 async function runPlayStorePackageExpiryPath() {
@@ -1730,6 +1918,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     const s3Build = await runStorageHappyPath("s3");
     await runAdminDeletePath(localBuild.pin);
     await runPlayStoreProfileRetentionPath();
+    await runPlayStoreRegenerationPreflightPath();
     await runPlayStorePackageExpiryPath();
     await runFailedBuildPath();
     await runRejectedUploadPath("local");

@@ -1,6 +1,6 @@
 import { scrypt as scryptCallback, randomBytes } from "node:crypto";
 import { promisify } from "node:util";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";
 import { db } from "@workspace/db";
 import {
@@ -91,10 +91,11 @@ export async function getAppForRequest(req: Request) {
   return session?.appRequest ?? null;
 }
 
-export async function requireAdmin(
+async function authenticateAdmin(
   req: Request,
   res: Response,
   next: NextFunction,
+  touchSession: boolean,
 ) {
   try {
     const token = readCookie(req, ADMIN_COOKIE_NAME);
@@ -108,22 +109,15 @@ export async function requireAdmin(
         id: adminSessionsTable.tokenHash,
         adminUserId: adminSessionsTable.adminUserId,
         username: adminUsersTable.username,
-        lastActivityAt: adminSessionsTable.lastActivityAt,
         expiresAt: adminSessionsTable.expiresAt,
       })
       .from(adminSessionsTable)
       .innerJoin(adminUsersTable, eq(adminSessionsTable.adminUserId, adminUsersTable.id))
       .where(
-        and(
-          eq(adminSessionsTable.tokenHash, tokenDigest(token)),
-          gt(adminSessionsTable.expiresAt, now),
-        ),
+        eq(adminSessionsTable.tokenHash, tokenDigest(token)),
       )
       .limit(1);
-    if (
-      !session ||
-      now.getTime() - session.lastActivityAt.getTime() > ADMIN_IDLE_MS
-    ) {
+    if (!session || session.expiresAt.getTime() <= now.getTime()) {
       if (session) {
         await db
           .delete(adminSessionsTable)
@@ -133,18 +127,57 @@ export async function requireAdmin(
       res.status(401).json({ message: "Admin session expired." });
       return;
     }
-    const nextExpiry = new Date(now.getTime() + ADMIN_IDLE_MS);
-    await db
-      .update(adminSessionsTable)
-      .set({ lastActivityAt: now, expiresAt: nextExpiry })
-      .where(eq(adminSessionsTable.tokenHash, session.id));
+    let sessionExpiresAt = session.expiresAt;
+    if (touchSession) {
+      const [refreshedSession] = await db
+        .update(adminSessionsTable)
+        .set({
+          lastActivityAt: now,
+          expiresAt: sql`GREATEST(${adminSessionsTable.expiresAt}, ${now} + interval '15 minutes')`,
+        })
+        .where(
+          and(
+            eq(adminSessionsTable.tokenHash, session.id),
+            gt(adminSessionsTable.expiresAt, now),
+          ),
+        )
+        .returning({ expiresAt: adminSessionsTable.expiresAt });
+      if (!refreshedSession) {
+        res.clearCookie(ADMIN_COOKIE_NAME, sessionCookieOptions(0));
+        res.status(401).json({ message: "Admin session expired." });
+        return;
+      }
+      sessionExpiresAt = refreshedSession.expiresAt;
+      res.cookie(
+        ADMIN_COOKIE_NAME,
+        token,
+        sessionCookieOptions(sessionExpiresAt.getTime() - now.getTime()),
+      );
+    }
     res.locals.admin = {
       id: session.adminUserId,
       username: session.username,
       tokenHash: session.id,
+      expiresAt: sessionExpiresAt,
     };
     next();
   } catch (error) {
     next(error);
   }
+}
+
+export async function requireAdmin(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  await authenticateAdmin(req, res, next, true);
+}
+
+export async function requireAdminWithoutTouch(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  await authenticateAdmin(req, res, next, false);
 }

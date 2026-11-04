@@ -24,3 +24,21 @@ await build({
   packages: "external",
   logLevel: "silent",
 });
+
+await build({
+  entryPoints: [path.join(sourceDirectory, "request-id.ts")],
+  outfile: path.join(outputDirectory, "request-id.mjs"),
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  external: ["*.node", "pg-native"],
+  banner: {
+    js: `import { createRequire as __bannerCreateRequire } from "node:module";
+import __bannerPath from "node:path";
+import __bannerUrl from "node:url";
+globalThis.require = __bannerCreateRequire(import.meta.url);
+globalThis.__filename = __bannerUrl.fileURLToPath(import.meta.url);
+globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
+  },
+  logLevel: "silent",
+});

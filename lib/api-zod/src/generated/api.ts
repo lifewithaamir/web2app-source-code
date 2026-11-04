@@ -389,7 +389,8 @@ export const AdminLoginBody = zod.object({
 
 export const AdminLoginResponse = zod.object({
   "authenticated": zod.boolean(),
-  "username": zod.string().nullable()
+  "username": zod.string().nullable(),
+  "expiresAt": zod.coerce.date()
 })
 
 
@@ -470,7 +471,18 @@ export const ReplaceAdminTotpResponse = zod.object({
  */
 export const GetAdminSessionResponse = zod.object({
   "authenticated": zod.boolean(),
-  "username": zod.string().nullable()
+  "username": zod.string().nullable(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Add 15 minutes to the current admin session
+ */
+export const ExtendAdminSessionResponse = zod.object({
+  "authenticated": zod.boolean(),
+  "username": zod.string().nullable(),
+  "expiresAt": zod.coerce.date()
 })
 
 

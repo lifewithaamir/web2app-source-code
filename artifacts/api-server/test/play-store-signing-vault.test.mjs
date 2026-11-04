@@ -22,6 +22,12 @@ test("signing-vault bundles are encrypted, authenticated, and recoverable", () =
   }
 });
 
+test("signing-source preflight recognizes ZIP bundles without accepting arbitrary bytes", () => {
+  assert.equal(vault.isSigningBundleZip(Buffer.from("PK\u0003\u0004bundle")), true);
+  assert.equal(vault.isSigningBundleZip(Buffer.from("not a ZIP")), false);
+  assert.equal(vault.isSigningBundleZip(Buffer.alloc(0)), false);
+});
+
 test("signing-vault encryption fails closed when its dedicated key is absent or malformed", () => {
   const previous = process.env.PLAY_STORE_SIGNING_VAULT_KEY;
   try {

@@ -22,6 +22,7 @@ jobs:
 
     steps:
       - name: Mask private callback URLs
+        id: mask_urls
         run: |
           echo "::add-mask::$PACKAGE_UPLOAD_URL"
           echo "::add-mask::$BUILD_COMPLETE_URL"
@@ -30,38 +31,46 @@ jobs:
           echo "::add-mask::$VAULT_UPLOAD_URL"
 
       - name: Check out app source
+        id: checkout
         uses: actions/checkout@v4
 
       - name: Set up pnpm
+        id: pnpm_setup
         uses: pnpm/action-setup@v4
         with:
           version: 10.26.1
           run_install: false
 
       - name: Set up Node.js
+        id: node_setup
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
 
       - name: Install dependencies
+        id: dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Apply saved app profile
+        id: apply_profile
         env:
           WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
         run: node artifacts/mobile/scripts/apply-cloud-build-config.mjs
 
       - name: Create Play Store feature graphic
+        id: feature_graphic
         env:
           WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
         run: node artifacts/mobile/scripts/create-playstore-feature-graphic.mjs
 
       - name: Generate Android project
+        id: prebuild
         working-directory: artifacts/mobile
         run: pnpm exec expo prebuild --platform android --no-install
 
       - name: Set up Java
+        id: java_setup
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -128,6 +137,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Configure Android release signing
+        id: configure_signing
         working-directory: artifacts/mobile
         env:
           ANDROID_KEYSTORE_FILE: play-store-upload-key.p12
@@ -137,6 +147,7 @@ jobs:
         run: node scripts/configure-android-ci.js
 
       - name: Build signed Android App Bundle
+        id: build_bundle
         working-directory: artifacts/mobile/android
         env:
           ANDROID_KEYSTORE_FILE: play-store-upload-key.p12
@@ -243,8 +254,8 @@ jobs:
           - Check that the site's content and privacy disclosures meet Google Play policies.
 
           The package is prepared for administrator review. It is not uploaded or published
-          automatically. The saved app profile and package are retained for up to 14 days
-          from the original request, subject to the configured storage-cap cleanup.
+          automatically. Starting a package build renews the saved app profile's 14-day
+          retention window. The ZIP has a separate, shorter expiry.
           EOF
           sed -i \
             -e "s|@AAB_NAME@|$AAB_NAME|g" \
@@ -263,6 +274,7 @@ jobs:
           echo "path=$PACKAGE" >> "$GITHUB_OUTPUT"
 
       - name: Upload Play Store package to private storage
+        id: upload_package
         run: |
           curl --fail-with-body --show-error --retry 3 \
             --request PUT \
@@ -271,6 +283,7 @@ jobs:
             "$PACKAGE_UPLOAD_URL"
 
       - name: Upload signing-key recovery bundle to private storage
+        id: upload_vault
         working-directory: generated-playstore-package
         run: |
           set -euo pipefail
@@ -289,6 +302,7 @@ jobs:
             "$VAULT_UPLOAD_URL"
 
       - name: Mark Play Store package ready
+        id: complete
         run: |
           CALLBACK_URL="$BUILD_COMPLETE_URL" \
           CALLBACK_BODY="{\"certificateSha256\":\"${{ steps.signing.outputs.certificate_sha256 }}\"}" \
@@ -296,7 +310,49 @@ jobs:
 
       - name: Mark Play Store package failed
         if: failure()
+        env:
+          RESULT_MASK_URLS: ${{ steps.mask_urls.outcome }}
+          RESULT_CHECKOUT: ${{ steps.checkout.outcome }}
+          RESULT_PNPM_SETUP: ${{ steps.pnpm_setup.outcome }}
+          RESULT_NODE_SETUP: ${{ steps.node_setup.outcome }}
+          RESULT_DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          RESULT_APPLY_PROFILE: ${{ steps.apply_profile.outcome }}
+          RESULT_FEATURE_GRAPHIC: ${{ steps.feature_graphic.outcome }}
+          RESULT_PREBUILD: ${{ steps.prebuild.outcome }}
+          RESULT_JAVA_SETUP: ${{ steps.java_setup.outcome }}
+          RESULT_SIGNING: ${{ steps.signing.outcome }}
+          RESULT_CONFIGURE_SIGNING: ${{ steps.configure_signing.outcome }}
+          RESULT_BUILD_BUNDLE: ${{ steps.build_bundle.outcome }}
+          RESULT_PACKAGE: ${{ steps.package.outcome }}
+          RESULT_UPLOAD_PACKAGE: ${{ steps.upload_package.outcome }}
+          RESULT_UPLOAD_VAULT: ${{ steps.upload_vault.outcome }}
+          RESULT_COMPLETE: ${{ steps.complete.outcome }}
         run: |
+          FAILED_STEP="$(
+            node <<'NODE'
+            const ordered = [
+              ["RESULT_MASK_URLS", "callback URL setup"],
+              ["RESULT_CHECKOUT", "app source checkout"],
+              ["RESULT_PNPM_SETUP", "pnpm setup"],
+              ["RESULT_NODE_SETUP", "Node setup"],
+              ["RESULT_DEPENDENCIES", "dependency installation"],
+              ["RESULT_APPLY_PROFILE", "saved app profile"],
+              ["RESULT_FEATURE_GRAPHIC", "feature graphic generation"],
+              ["RESULT_PREBUILD", "Android project generation"],
+              ["RESULT_JAVA_SETUP", "Java setup"],
+              ["RESULT_SIGNING", "signing key preparation"],
+              ["RESULT_CONFIGURE_SIGNING", "release signing configuration"],
+              ["RESULT_BUILD_BUNDLE", "Android App Bundle build"],
+              ["RESULT_PACKAGE", "package assembly"],
+              ["RESULT_UPLOAD_PACKAGE", "Play Store ZIP upload"],
+              ["RESULT_UPLOAD_VAULT", "signing key vault upload"],
+              ["RESULT_COMPLETE", "completion callback"],
+            ];
+            const failure = ordered.find(([key]) => process.env[key] === "failure");
+            process.stdout.write(failure?.[1] ?? "an unknown workflow step");
+            NODE
+          )"
+          CALLBACK_BODY="$(printf '{"errorMessage":"Play Store package preparation failed during %s. Check the private Actions run."}' "$FAILED_STEP")"
           CALLBACK_URL="$BUILD_FAILED_URL" \
-          CALLBACK_BODY='{"errorMessage":"The Play Store package could not be completed. Review the private Actions run."}' \
+          CALLBACK_BODY="$CALLBACK_BODY" \
             bash .github/scripts/retry-api-callback.sh

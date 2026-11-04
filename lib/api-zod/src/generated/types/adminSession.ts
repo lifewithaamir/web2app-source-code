@@ -10,4 +10,5 @@ export interface AdminSession {
   authenticated: boolean;
   /** @nullable */
   username: string | null;
+  expiresAt: Date;
 }

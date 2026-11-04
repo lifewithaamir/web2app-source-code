@@ -14,6 +14,7 @@ import {
   DeleteAdminAppParams,
   DeleteContactResponse,
   DeletePaymentMethodResponse,
+  ExtendAdminSessionResponse,
   GetAdminDashboardResponse,
   GetAdminSessionResponse,
   GetAdminTotpSecurityResponse,
@@ -73,7 +74,9 @@ import {
   ADMIN_COOKIE_NAME,
   ADMIN_IDLE_MS,
   ensureAdminSessionUser,
+  readCookie,
   requireAdmin,
+  requireAdminWithoutTouch,
 } from "../lib/auth";
 import {
   allowRequest,
@@ -116,6 +119,7 @@ import {
   compareVersionNames,
   decryptSigningVaultBundle,
   encryptSigningVaultBundle,
+  isSigningBundleZip,
   normalizeCertificateSha256,
   signingVaultPinHash,
 } from "../lib/play-store-signing-vault";
@@ -135,6 +139,8 @@ const queueAlias = sql.identifier("queue_requests");
 const appsTableIdentifier = sql.identifier("web2app_app_requests");
 const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
 const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
+const PLAY_STORE_PROFILE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+const PLAY_STORE_BUILD_UPLOAD_TTL_MS = 6 * 60 * 60 * 1000;
 const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
 
 router.get("/admin/login-options", async (req, res) => {
@@ -421,9 +427,63 @@ router.post("/admin/totp/replace", requireAdmin, async (req, res) => {
 });
 
 router.get("/admin/session", requireAdmin, (_req, res) => {
-  const admin = res.locals.admin as { username: string };
-  res.json(GetAdminSessionResponse.parse({ authenticated: true, username: admin.username }));
+  const admin = res.locals.admin as {
+    username: string;
+    expiresAt: Date;
+  };
+  res.setHeader("Cache-Control", "no-store");
+  res.json(
+    GetAdminSessionResponse.parse({
+      authenticated: true,
+      username: admin.username,
+      expiresAt: admin.expiresAt,
+    }),
+  );
 });
+
+router.post(
+  "/admin/session/extend",
+  requireAdminWithoutTouch,
+  async (req, res): Promise<void> => {
+    const admin = res.locals.admin as {
+      username: string;
+      tokenHash: string;
+    };
+    const now = new Date();
+    const [session] = await db
+      .update(adminSessionsTable)
+      .set({
+        lastActivityAt: now,
+        expiresAt: sql`${adminSessionsTable.expiresAt} + interval '15 minutes'`,
+      })
+      .where(
+        and(
+          eq(adminSessionsTable.tokenHash, admin.tokenHash),
+          gt(adminSessionsTable.expiresAt, now),
+        ),
+      )
+      .returning({ expiresAt: adminSessionsTable.expiresAt });
+    const token = readCookie(req, ADMIN_COOKIE_NAME);
+    if (!session || !token) {
+      res.clearCookie(ADMIN_COOKIE_NAME, sessionCookieOptions(0));
+      res.status(401).json({ message: "Admin session expired." });
+      return;
+    }
+    res.cookie(
+      ADMIN_COOKIE_NAME,
+      token,
+      sessionCookieOptions(Math.max(0, session.expiresAt.getTime() - Date.now())),
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.json(
+      ExtendAdminSessionResponse.parse({
+        authenticated: true,
+        username: admin.username,
+        expiresAt: session.expiresAt,
+      }),
+    );
+  },
+);
 
 router.post("/admin/logout", requireAdmin, async (_req, res) => {
   const admin = res.locals.admin as { tokenHash: string };
@@ -1150,23 +1210,110 @@ router.post(
       .from(playStoreSigningVaultTable)
       .where(eq(playStoreSigningVaultTable.pinHash, vaultPinHash))
       .limit(1);
-    const signingSourceObjectKey =
-      app.playStoreSigningSourceObjectKey ??
-      (vault ? null : app.playStorePackageObjectKey);
-    if (
-      hadPreviousPackage &&
-      !vault &&
-      !app.playStoreSigningSourceObjectKey &&
-      !app.playStorePackageObjectKey
-    ) {
-      res.status(409).json({
-        message: "The previous signing key is not saved. Upload the same .p12 or .pfx key used for the existing Play Store app.",
+    let signingSourceObjectKey: string | null = null;
+    let signingSourceEncrypted = false;
+    let vaultBundleAvailable = false;
+    try {
+      if (app.logoObjectKey && !(await storedObjectExists(app.logoObjectKey))) {
+        res.status(409).json({
+          message: "The saved app logo is no longer available. No package build was started.",
+        });
+        return;
+      }
+
+      const sourceCandidates = [
+        app.playStoreSigningSourceObjectKey
+          ? {
+              objectKey: app.playStoreSigningSourceObjectKey,
+              encrypted: app.playStoreSigningSourceEncrypted,
+              maxBytes: app.playStoreSigningSourceEncrypted
+                ? PLAY_STORE_SIGNING_SOURCE_LIMIT + 128
+                : app.playStoreSigningSourceObjectKey === app.playStorePackageObjectKey
+                  ? PLAY_STORE_PACKAGE_LIMIT
+                  : PLAY_STORE_SIGNING_SOURCE_LIMIT,
+            }
+          : null,
+        app.playStorePackageObjectKey &&
+        app.playStorePackageObjectKey !== app.playStoreSigningSourceObjectKey
+          ? {
+              objectKey: app.playStorePackageObjectKey,
+              encrypted: false,
+              maxBytes: PLAY_STORE_PACKAGE_LIMIT,
+            }
+          : null,
+      ].filter(
+        (
+          candidate,
+        ): candidate is {
+          objectKey: string;
+          encrypted: boolean;
+          maxBytes: number;
+        } => Boolean(candidate),
+      );
+
+      for (const candidate of sourceCandidates) {
+        if (!(await storedObjectExists(candidate.objectKey))) continue;
+        let usable = false;
+        if (candidate.encrypted) {
+          const encrypted = await readStoredObjectBuffer(
+            candidate.objectKey,
+            candidate.maxBytes,
+          );
+          try {
+            const bundle = decryptSigningVaultBundle(encrypted);
+            usable =
+              bundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
+              isSigningBundleZip(bundle);
+          } catch {
+            usable = false;
+          }
+        } else {
+          usable =
+            (await verifyStoredObject(candidate.objectKey, candidate.maxBytes, true)) &&
+            (await verifyStoredObjectSignature(
+              candidate.objectKey,
+              PLAY_STORE_PACKAGE_MIME,
+            ));
+        }
+        if (usable) {
+          signingSourceObjectKey = candidate.objectKey;
+          signingSourceEncrypted = candidate.encrypted;
+          break;
+        }
+      }
+
+      if (vault && (await storedObjectExists(vault.objectKey))) {
+        const encrypted = await readStoredObjectBuffer(
+          vault.objectKey,
+          PLAY_STORE_SIGNING_SOURCE_LIMIT + 128,
+        );
+        try {
+          const bundle = decryptSigningVaultBundle(encrypted);
+          vaultBundleAvailable =
+            bundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
+            isSigningBundleZip(bundle);
+        } catch {
+          vaultBundleAvailable = false;
+        }
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: app.id },
+        "Could not verify saved Play Store build files before dispatch",
+      );
+      res.status(503).json({
+        message: "Saved app files could not be checked right now. No package build was started; retry shortly.",
       });
       return;
     }
-    if (signingSourceObjectKey && !(await storedObjectExists(signingSourceObjectKey))) {
+
+    if (
+      (hadPreviousPackage || app.playStoreSigningSourceObjectKey || vault) &&
+      !signingSourceObjectKey &&
+      !vaultBundleAvailable
+    ) {
       res.status(409).json({
-        message: "The saved signing key is missing. Upload the same .p12 or .pfx key used for the existing Play Store app.",
+        message: "The saved signing key could not be verified. No package build was started. Upload the original .p12 or .pfx key used for this app.",
       });
       return;
     }
@@ -1177,7 +1324,10 @@ router.post(
     const vaultUploadToken = randomBytes(32).toString("hex");
     const vaultUploadTokenHash = tokenDigest(vaultUploadToken);
     const vaultUploadObjectKey = createObjectKey(PLAY_STORE_PACKAGE_MIME);
-    const uploadExpiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const uploadExpiresAt = new Date(Date.now() + PLAY_STORE_BUILD_UPLOAD_TTL_MS);
+    const renewedProfileExpiresAt = new Date(
+      Date.now() + PLAY_STORE_PROFILE_RETENTION_MS,
+    );
     const initialVersionCode = hadPreviousPackage ? 2 : 1;
     const startResult = await db.transaction(async (tx) => {
       const [insertedReservation] = await tx
@@ -1218,10 +1368,7 @@ router.post(
           playStorePreviousPackageObjectKey: app.playStorePackageObjectKey,
           playStorePreviousApplicationId: app.playStoreApplicationId,
           playStoreSigningSourceObjectKey: signingSourceObjectKey,
-          playStoreSigningSourceEncrypted:
-            signingSourceObjectKey === app.playStoreSigningSourceObjectKey
-              ? app.playStoreSigningSourceEncrypted
-              : false,
+          playStoreSigningSourceEncrypted: signingSourceEncrypted,
           playStoreSigningVaultUploadObjectKey: vaultUploadObjectKey,
           playStoreSigningVaultUploadTokenHash: vaultUploadTokenHash,
           playStorePackageObjectKey: objectKey,
@@ -1229,6 +1376,7 @@ router.post(
           playStoreBuildTokenHash: tokenHash,
           playStoreBuildVersionName: input.versionName,
           playStoreBuildVersionCode: version?.versionCode ?? initialVersionCode,
+          playStoreProfileExpiresAt: renewedProfileExpiresAt,
         })
         .where(
           and(

@@ -12,7 +12,7 @@ import {
   useCheckAppRequestEligibility,
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
-  useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useGetAdminDashboard, useListAdminApps,
+  useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useExtendAdminSession, useGetAdminDashboard, useListAdminApps,
   useUpdateAdminApp, useDeleteAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
   getGetCurrentAppStatusQueryKey, getGetPublicImpactStatsQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
@@ -23,7 +23,7 @@ import {
      useReleaseAdminPlayStorePackageName,
      useRequestAdminPlayStoreSigningSourceUpload,
      useCompleteAdminPlayStoreSigningSourceUpload,
-  getGetAdminDashboardQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
+  getGetAdminDashboardQueryKey, getGetAdminSessionQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
 } from '@workspace/api-client-react';
 import type { AdminApp, AppRequestEligibility, AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
 import {
@@ -1045,7 +1045,7 @@ function CreatePage() {
           ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{complete.queueNumber}</strong></div><div className="queue-estimate-copy"><b>Estimated wait: about {complete.estimatedWaitMinutes} minutes</b><p>Actual times can vary. Tap “I have a PIN” below to check progress and download your APK when it’s ready.</p></div></>
           : <><Clock size={17}/><div><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status or contact support if it remains failed.</p></div></>}
       </div>
-      <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days so we can prepare a Google Play package if you ask. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
+      <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days after your request. Starting a Google Play package build renews that 14-day period. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
       <div className="success-actions">
         {publishingHref&&<a className="btn-quiet playstore-publishing-cta" href={publishingHref} target="_blank" rel="noreferrer noopener" data-testid="link-created-playstore-contact"><GooglePlayMark/><WhatsAppMark/> Ask about Google Play publishing <ExternalLink size={14}/></a>}
         <Link className="btn-primary" href="/status" data-testid="link-view-status">I have a PIN <ArrowRight size={16}/></Link>
@@ -1153,7 +1153,7 @@ function CreatePage() {
           ? <><RefreshCw size={15} className="spin" aria-hidden="true"/>{eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':submit.isPending?'Sending your request…':'Preparing your request…'}</>
           : <>Request my app <ArrowRight size={17}/></>}
       </button>
-       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. App profiles are retained for up to 14 days for optional Google Play preparation.</p>
+       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. App profiles are retained for up to 14 days; starting a Google Play package build renews that period.</p>
        <p className="request-limit-privacy" data-testid="notice-request-limit-privacy">{t(ENGLISH_MESSAGES.requestLimitPrivacyNotice)}</p>
         </form></div></div>
   </main></PublicFrame>;
@@ -1318,7 +1318,7 @@ function StatusPage() {
       </section>}
       <section className="playstore-offer-card" data-testid="section-playstore-offer">
         <div className="playstore-offer-icon"><GooglePlayMark/></div>
-        <div className="playstore-offer-copy"><div className="eyebrow">OPTIONAL GOOGLE PLAY PUBLISHING</div><h3>Would you like us to publish your app on Google Play?</h3><p>Contact us on WhatsApp and share your PIN. We can prepare the Play Store package and help publish it through your developer account. Your profile and logo are kept for up to 14 days from the request; customer PIN and APK access expire separately.</p></div>
+        <div className="playstore-offer-copy"><div className="eyebrow">OPTIONAL GOOGLE PLAY PUBLISHING</div><h3>Would you like us to publish your app on Google Play?</h3><p>Contact us on WhatsApp and share your PIN. We can prepare the Play Store package and help publish it through your developer account. Your profile and logo are kept for up to 14 days after your request; starting a package build renews that period. Customer PIN and APK access expire separately.</p></div>
         {playStoreContacts.length>0?<div className="playstore-offer-actions">{playStoreContacts.map((contact,index)=><a key={`${contact.phoneNumber}-${index}`} className="btn-quiet playstore-publishing-cta" href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(playStoreMessage(contact.messageTemplate))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-status-playstore-contact-${index}`}><GooglePlayMark/><WhatsAppMark/> Contact for publishing <ExternalLink size={14}/></a>)}</div>:<small className="field-help">Publishing contact is not configured yet.</small>}
       </section>
       {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/> Download started in your browser. Check its Downloads panel for progress.</p>}
@@ -1358,9 +1358,92 @@ function AdminGate({children}: {children:ReactNode}) {
   if(!session.data?.authenticated)return null;
   return <>{children}</>;
 }
+const ADMIN_SESSION_IDLE_MS=15*60*1000;
+function adminSessionExpiryMillis(value:string|Date|undefined):number|null {
+  const timestamp=value instanceof Date?value.getTime():typeof value==='string'?Date.parse(value):Number.NaN;
+  return Number.isFinite(timestamp)?timestamp:null;
+}
+function formatAdminSessionTime(remainingMs:number):string {
+  const totalSeconds=Math.max(0,Math.ceil(remainingMs/1000));
+  const hours=Math.floor(totalSeconds/3600);
+  const minutes=Math.floor((totalSeconds%3600)/60);
+  const seconds=totalSeconds%60;
+  return hours>0?`${hours}h ${String(minutes).padStart(2,'0')}m`:`${minutes}:${String(seconds).padStart(2,'0')}`;
+}
+function AdminSessionControls({onExpired}:{onExpired:()=>void}) {
+  const session=useGetAdminSession();
+  const extension=useExtendAdminSession();
+  const logout=useAdminLogout();
+  const queryClient=useQueryClient();
+  const [deadline,setDeadline]=useState<number|null>(null);
+  const [now,setNow]=useState(Date.now());
+  const [notice,setNotice]=useState('');
+  const serverDeadlineRef=useRef<number|null>(null);
+  const onExpiredRef=useRef(onExpired);onExpiredRef.current=onExpired;
+  const logoutRef=useRef(logout.mutate);logoutRef.current=logout.mutate;
+  useEffect(()=>{
+    const timestamp=adminSessionExpiryMillis(session.data?.expiresAt);
+    if(!session.data?.authenticated||timestamp===null)return;
+    serverDeadlineRef.current=Math.max(serverDeadlineRef.current??0,timestamp);
+    setDeadline(current=>Math.max(current??0,timestamp));
+  },[session.data?.authenticated,session.data?.expiresAt]);
+  useEffect(()=>{
+    if(!session.data?.authenticated)return;
+    const reset=()=>{
+      setDeadline(Math.max(Date.now()+ADMIN_SESSION_IDLE_MS,serverDeadlineRef.current??0));
+    };
+    const events=['pointerdown','keydown','touchstart','scroll'];
+    events.forEach(event=>window.addEventListener(event,reset,{passive:true}));
+    reset();
+    return()=>events.forEach(event=>window.removeEventListener(event,reset));
+  },[session.data?.authenticated]);
+  useEffect(()=>{
+    if(!session.data?.authenticated||deadline===null)return;
+    const timer=window.setTimeout(()=>{
+      logoutRef.current(undefined,{onSettled:()=>onExpiredRef.current()});
+    },Math.max(0,deadline-Date.now()));
+    return()=>window.clearTimeout(timer);
+  },[deadline,session.data?.authenticated]);
+  useEffect(()=>{
+    if(!session.data?.authenticated)return;
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return()=>window.clearInterval(timer);
+  },[session.data?.authenticated]);
+  useEffect(()=>{
+    if(!notice)return;
+    const timer=window.setTimeout(()=>setNotice(''),4000);
+    return()=>window.clearTimeout(timer);
+  },[notice]);
+  const addTime=()=>{
+    setNotice('');
+    extension.mutate(undefined,{
+      onSuccess:data=>{
+        const timestamp=adminSessionExpiryMillis(data.expiresAt);
+        if(timestamp===null){setNotice('Could not confirm the new session time.');return;}
+        serverDeadlineRef.current=timestamp;
+        setDeadline(timestamp);
+        queryClient.setQueryData(getGetAdminSessionQueryKey(),data);
+        setNotice('15 minutes added to this session.');
+      },
+      onError:error=>{
+        if(isUnauthorizedApiError(error)){onExpiredRef.current();return;}
+        setNotice('Could not extend the session. Please retry.');
+      },
+    });
+  };
+  if(!session.data?.authenticated)return null;
+  const remainingMs=deadline===null?ADMIN_SESSION_IDLE_MS:Math.max(0,deadline-now);
+  const noticeIsError=notice.startsWith('Could not');
+  return <div className="admin-session-controls">
+    <span className="admin-session-countdown" aria-label={`Automatic sign-out in ${formatAdminSessionTime(remainingMs)}`}>Auto logout in {formatAdminSessionTime(remainingMs)}</span>
+    <button className="admin-session-extend" onClick={addTime} disabled={extension.isPending} aria-label="Add 15 minutes to this admin session" data-testid="button-extend-admin-session">
+      {extension.isPending?'Adding…':'Add 15 min'}
+    </button>
+    {notice&&<span className={`admin-session-feedback${noticeIsError?' is-error':''}`} role={noticeIsError?'alert':'status'}>{notice}</span>}
+  </div>;
+}
 function AdminShell({children,active}:{children:ReactNode;active:string}) {
   const session=useGetAdminSession();const logout=useAdminLogout();const [,go]=useLocation();const queryClient=useQueryClient();
-  const logoutRef=useRef(logout.mutate);logoutRef.current=logout.mutate;
   const finishLogout=()=>{
     clearAdminQueryCache(queryClient);
     go('/admin/login');
@@ -1378,18 +1461,6 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     });
     return unsubscribe;
   },[queryClient,go]);
-  useEffect(()=>{
-    if(!session.data?.authenticated)return;
-    let timer:ReturnType<typeof setTimeout>;
-    const expire=()=>{
-      logoutRef.current(undefined,{onSettled:()=>{finishExpiredSessionRef.current();}});
-    };
-    const reset=()=>{clearTimeout(timer);timer=setTimeout(expire,15*60*1000);};
-    const events=['pointerdown','keydown','touchstart','scroll'];
-    events.forEach(event=>window.addEventListener(event,reset,{passive:true}));
-    reset();
-    return()=>{clearTimeout(timer);events.forEach(event=>window.removeEventListener(event,reset));};
-  },[session.data?.authenticated]);
    const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='playstore'?'Play Store packages':active==='logs'?'System Logs':active==='storage'?'Storage usage':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
   return <LocalizedTree><div className="admin-layout"><aside className="admin-sidebar"><Brand external/><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav">
@@ -1401,8 +1472,8 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     <Link href="/admin/settings" className={active==='settings'?'active':''} data-testid="link-admin-settings"><Settings2 size={18}/> Settings</Link>
      <Link href="/admin/video-settings" className={active==='video'?'active':''} data-testid="link-admin-video-settings"><Play size={18}/> Site settings & offers</Link>
     <Link href="/admin/google-ads" className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
-   </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:finishLogout,onError:(error)=>{if(isUnauthorizedApiError(error))finishExpiredSession();}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button>{logout.isError&&!isUnauthorizedApiError(logout.error)&&<small className="logout-error" role="alert" data-testid="state-admin-logout-error">Sign out failed. Check your connection and try again.</small>}<small className="inactivity-note"><ShieldCheck size={13}/> 15-minute inactivity timeout</small></div></aside>
-       <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
+    </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:finishLogout,onError:(error)=>{if(isUnauthorizedApiError(error))finishExpiredSession();}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button>{logout.isError&&!isUnauthorizedApiError(logout.error)&&<small className="logout-error" role="alert" data-testid="state-admin-logout-error">Sign out failed. Check your connection and try again.</small>}</div></aside>
+        <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><AdminSessionControls onExpired={finishExpiredSession}/><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -1855,7 +1926,7 @@ function AdminApps() {
         <span className="admin-request-tab-title"><span>Build queue</span>{queueCountQuery.data&&<span className="admin-request-queue-count" data-testid="badge-admin-build-queue" aria-label={`${queueCountQuery.data.total} active build requests`}>{queueCountQuery.data.total}</span>}</span><small>Waiting and building · oldest first</small>
       </button>
       <Link href="/admin/playstore" className="admin-request-tab" data-testid="link-tab-playstore-packages">
-        <span>Play Store packages</span><small>Profiles retained for 14 days</small>
+        <span>Play Store packages</span><small>14 days, renewed when a package build starts</small>
       </Link>
     </div>
     <section className="download-policy-card card-surface" data-testid="section-global-download-policy">
@@ -1985,15 +2056,27 @@ function AdminPlayStorePackageNameRecovery() {
   const [confirmationName, setConfirmationName] = useState('');
   const [releaseMessage, setReleaseMessage] = useState('');
   const [releaseError, setReleaseError] = useState('');
+  const [packageNameValidationError, setPackageNameValidationError] = useState('');
+  const packageNameInputRef = useRef<HTMLInputElement>(null);
   const releasePackageName = useReleaseAdminPlayStorePackageName();
   const normalizedApplicationId = applicationId.trim().toLowerCase();
   const validPackageName = PLAY_STORE_PACKAGE_NAME_PATTERN.test(normalizedApplicationId);
 
   const requestRelease = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!validPackageName) return;
     setReleaseMessage('');
     setReleaseError('');
+    if (!normalizedApplicationId) {
+      setPackageNameValidationError('Enter the Google Play package name first.');
+      packageNameInputRef.current?.focus();
+      return;
+    }
+    if (!validPackageName) {
+      setPackageNameValidationError('Enter a valid package name, such as com.example.app.');
+      packageNameInputRef.current?.focus();
+      return;
+    }
+    setPackageNameValidationError('');
     setConfirmationName(normalizedApplicationId);
   };
 
@@ -2044,8 +2127,10 @@ function AdminPlayStorePackageNameRecovery() {
             className="field"
             type="text"
             value={applicationId}
+            ref={packageNameInputRef}
             onChange={(event) => {
               setApplicationId(event.target.value);
+              setPackageNameValidationError('');
               setReleaseMessage('');
               setReleaseError('');
             }}
@@ -2053,11 +2138,15 @@ function AdminPlayStorePackageNameRecovery() {
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
+            aria-required="true"
+            aria-invalid={Boolean(packageNameValidationError)}
+            aria-describedby={packageNameValidationError ? 'release-package-name-validation-error' : undefined}
             data-testid="input-package-name-release"
           />
+          {packageNameValidationError && <small className="package-name-validation-error" id="release-package-name-validation-error" role="alert" data-testid="state-release-package-name-validation-error">{packageNameValidationError}</small>}
         </label>
-        <button className="btn-quiet" type="submit" disabled={!validPackageName || releasePackageName.isPending} data-testid="button-release-package-name">
-          Release package name
+        <button className="btn-quiet" type="submit" disabled={releasePackageName.isPending} data-testid="button-release-package-name">
+          Release package name <ArrowRight size={15}/>
         </button>
       </form>
       {releaseMessage && <p className="package-recovery-success" role="status">{releaseMessage}</p>}
@@ -2079,8 +2168,8 @@ function AdminPlayStorePackageNameRecovery() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={releasePackageName.isPending}>Cancel</AlertDialogCancel>
-          <button className="btn-primary" type="button" onClick={() => void confirmRelease()} disabled={releasePackageName.isPending} data-testid="button-confirm-release-package-name">
-            {releasePackageName.isPending ? 'Releasing…' : 'Make available'}
+          <button className="btn-primary" type="button" onClick={() => void confirmRelease()} disabled={releasePackageName.isPending} aria-busy={releasePackageName.isPending} data-testid="button-confirm-release-package-name">
+            {releasePackageName.isPending ? <><RefreshCw size={14} className="spin"/> Releasing…</> : <>Make available <ArrowRight size={15}/></>}
           </button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -2224,7 +2313,7 @@ function AdminPlayStoreRequests() {
             {!profileRetained
               ? <button className="btn-primary" type="button" disabled data-testid={`button-profile-expired-${app.pin}`}>Profile expired</button>
               : app.packageStatus==='ready'
-                ? <><a className="btn-primary" href={packageHref(app.pin)} download data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a><button className="btn-quiet" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Regenerate ZIP <RefreshCw size={14}/></button></>
+                ? <><a className="btn-primary" href={packageHref(app.pin)} target="_blank" rel="noreferrer noopener" data-testid={`button-download-playstore-${app.pin}`}><ArrowDownToLine size={15}/> Download ZIP</a><button className="btn-quiet" type="button" onClick={openGenerator} data-testid={`button-regenerate-playstore-${app.pin}`}>Regenerate ZIP <RefreshCw size={14}/></button></>
                 : app.packageStatus==='building'
                   ? <span className="playstore-building-state"><RefreshCw size={14} className="spin"/> Package is building…</span>
                   : <button className="btn-primary" type="button" onClick={openGenerator} data-testid={app.packageGeneratedAt?`button-regenerate-playstore-${app.pin}`:`button-generate-playstore-${app.pin}`}>{app.packageGeneratedAt?'Regenerate ZIP':app.packageStatus==='failed'?'Retry package':'Generate Play Store ZIP'} <ArrowRight size={15}/></button>}

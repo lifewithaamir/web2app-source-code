@@ -68,6 +68,16 @@ export function decryptSigningVaultBundle(envelope: Buffer): Buffer {
   ]);
 }
 
+export function isSigningBundleZip(bytes: Buffer): boolean {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04
+  );
+}
+
 export function normalizeCertificateSha256(value: string): string | null {
   const normalized = value.replace(/:/g, "").toLowerCase();
   return /^[a-f0-9]{64}$/.test(normalized) ? normalized : null;
