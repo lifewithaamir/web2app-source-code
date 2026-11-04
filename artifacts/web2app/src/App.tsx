@@ -614,6 +614,9 @@ function errorMessage(error: unknown) {
 function isUnauthorizedApiError(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && error.status === 401;
 }
+function isForbiddenApiError(error: unknown) {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 403;
+}
 function isProtectedAdminQuery(queryKey: readonly unknown[]) {
   const path = queryKey[0];
   return typeof path === 'string'
@@ -1176,6 +1179,14 @@ function StatusPage() {
   const [downloadError,setDownloadError] = useState<string | null>(null);
   const current = useGetCurrentAppStatus({query:{enabled:pinVerified,queryKey:getGetCurrentAppStatusQueryKey(),refetchInterval:15_000}});
   const status=pinVerified ? current.data : undefined;
+  useEffect(() => {
+    if (!pinVerified) return;
+    const refreshAccess = () => {
+      void current.refetch();
+    };
+    window.addEventListener('focus', refreshAccess);
+    return () => window.removeEventListener('focus', refreshAccess);
+  }, [pinVerified, current.refetch]);
   usePageMeta(
     status ? `Download App #${status.pin} — WebToApp Cloud` : 'Build Status — WebToApp Cloud',
     status
@@ -1236,6 +1247,9 @@ function StatusPage() {
       setDownloadStarted(true);
       window.location.assign(`${API_BASE_URL}/api/apps/current/download`);
     } catch (error) {
+      if (isForbiddenApiError(error)) {
+        await current.refetch();
+      }
       setDownloadError(errorMessage(error));
     }
   };

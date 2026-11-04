@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => ({
     data: { available: true },
     error: null,
   })),
+  currentStatusRefetch: vi.fn(() => Promise.resolve({ data: mocks.currentStatus })),
   adminLogin: vi.fn(),
   adminLogout: vi.fn(),
   redirectToPublicHomepage: vi.fn(),
@@ -281,7 +282,7 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     })),
     useGetCurrentAppStatus: vi.fn(() => ({
       data: mocks.currentStatus,
-      refetch: vi.fn(() => Promise.resolve({ data: mocks.currentStatus })),
+      refetch: mocks.currentStatusRefetch,
     })),
     useDownloadCurrentApp: vi.fn(() => ({
       isFetching: false,
@@ -427,6 +428,7 @@ beforeEach(() => {
   mocks.updateContact.mockClear();
   mocks.updateSiteSettings.mockClear();
   mocks.downloadRequest.mockClear();
+  mocks.currentStatusRefetch.mockClear();
   mocks.uploadUrlRequest.mockReset();
   mocks.clipboardWrite.mockResolvedValue(undefined);
   goTo('/create');
@@ -1150,6 +1152,65 @@ describe('customer PIN return flow', () => {
     expect(await screen.findByTestId('form-status-access')).toBeTruthy();
     expect(mocks.logoutRequest.mock.calls.length).toBe(previousLogoutCalls + 1);
     expect((screen.getByTestId('input-pin') as HTMLInputElement).value).toBe('');
+  });
+
+  it('refreshes an open status page on focus when download access changes', async () => {
+    mocks.nextStatus = readyUnlockedBuild;
+    goTo('/status');
+    const { rerender } = render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-pin'), { target: { value: '482913' } });
+    fireEvent.change(screen.getByTestId('input-status-captcha'), {
+      target: { value: '1234' },
+    });
+    fireEvent.click(screen.getByTestId('button-access-status'));
+    expect(await screen.findByTestId('button-download-app')).toBeTruthy();
+
+    mocks.currentStatus = { ...readyUnlockedBuild, isUnlocked: false };
+    mocks.config.downloadFeeRequired = true;
+    mocks.config.paymentMethods = [{
+      currencyName: 'Mobile wallet',
+      extraDetails: 'Send the fee using this account.',
+      qrUrl: null,
+    }];
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(mocks.currentStatusRefetch).toHaveBeenCalled());
+    rerender(<App />);
+    expect(screen.queryByTestId('button-download-app')).toBeNull();
+    expect(screen.getByTestId('section-payment-instructions')).toBeTruthy();
+    expect(screen.getByTestId('notice-download-fee').textContent).toContain(
+      'one-time $5.00',
+    );
+  });
+
+  it('refreshes status after the server denies a download because access was locked', async () => {
+    mocks.nextStatus = readyUnlockedBuild;
+    goTo('/status');
+    mocks.downloadAvailabilityRequest.mockResolvedValueOnce({
+      data: undefined,
+      error: Object.assign(new Error('This download is not available yet.'), { status: 403 }),
+    });
+    const { rerender } = render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-pin'), { target: { value: '482913' } });
+    fireEvent.change(screen.getByTestId('input-status-captcha'), {
+      target: { value: '1234' },
+    });
+    fireEvent.click(screen.getByTestId('button-access-status'));
+    expect(await screen.findByTestId('button-download-app')).toBeTruthy();
+
+    mocks.currentStatus = { ...readyUnlockedBuild, isUnlocked: false };
+    mocks.config.downloadFeeRequired = true;
+    fireEvent.click(screen.getByTestId('button-download-app'));
+
+    await waitFor(() => expect(mocks.currentStatusRefetch).toHaveBeenCalled());
+    rerender(<App />);
+    expect(screen.queryByTestId('button-download-app')).toBeNull();
+    expect(screen.getByTestId('section-payment-instructions')).toBeTruthy();
+    expect(screen.getByTestId('state-error').textContent).toContain(
+      'This download is not available yet.',
+    );
   });
 
   it('shows a friendly APK error without exposing the HTTP status', async () => {
