@@ -5,6 +5,7 @@ import {
   createHmac,
   randomBytes,
 } from "node:crypto";
+import { keyedDigest } from "./security";
 
 const ENVELOPE_MAGIC = Buffer.from("W2A-SIGNING-VAULT-V1\n", "utf8");
 
@@ -19,12 +20,12 @@ function vaultKey(): Buffer {
 }
 
 export function requestPinHash(pin: string): string {
-  return createHash("sha256").update(pin.toUpperCase()).digest("hex");
+  return keyedDigest(`webtoappcloud:request-pin-registry:v1:${pin.trim()}`);
 }
 
 export function signingVaultPinHash(pin: string): string {
   return createHmac("sha256", vaultKey())
-    .update(`webtoappcloud:signing-vault-pin:v1:${pin.toUpperCase()}`)
+    .update(`webtoappcloud:signing-vault-pin:v1:${pin.trim()}`)
     .digest("hex");
 }
 

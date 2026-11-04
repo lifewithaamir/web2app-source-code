@@ -98,8 +98,8 @@ export const appRequestsTable = pgTable(
 );
 
 // PIN hashes are permanent, so an expired or manually deleted request PIN is
-// never issued to a different customer. New PINs have enough random entropy
-// that an unkeyed SHA-256 digest is not practical to reverse.
+// never issued to a different customer. PIN hashes are keyed because six-character
+// PINs have a small enough search space to brute-force if stored as plain SHA-256.
 export const requestPinRegistryTable = pgTable(
   "web2app_request_pin_registry",
   {
@@ -108,6 +108,11 @@ export const requestPinRegistryTable = pgTable(
   },
   (table) => [index("web2app_request_pin_registry_created_idx").on(table.createdAt)],
 );
+
+export const requestPinGeneratorTable = pgTable("web2app_request_pin_generator", {
+  id: integer("id").primaryKey().default(1),
+  phase: varchar("phase", { length: 16 }).notNull().default("digits"),
+});
 
 // This vault intentionally has no foreign key to appRequestsTable: signing
 // keys remain recoverable after request/profile cleanup or manual deletion.

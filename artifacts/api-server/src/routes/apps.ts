@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { and, count, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter, type Response } from "express";
 import {
@@ -16,6 +16,7 @@ import {
   appRequestsTable,
   appSessionsTable,
   playStoreSigningVaultTable,
+  requestPinGeneratorTable,
   requestPinRegistryTable,
   uploadTicketsTable,
 } from "@workspace/db/schema";
@@ -184,15 +185,73 @@ async function attachUploadedLogo(objectKey: string | null | undefined): Promise
   return true;
 }
 
-const REQUEST_PIN_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-const REQUEST_PIN_FIRST_DIGITS = "23456789";
+const REQUEST_PIN_LENGTH = 6;
+const REQUEST_PIN_ATTEMPTS_PER_PHASE = 512;
+const REQUEST_PIN_PHASES = ["digits", "uppercase", "mixed", "symbols"] as const;
+type RequestPinPhase = (typeof REQUEST_PIN_PHASES)[number];
 
-function newPin(): string {
-  const bytes = randomBytes(12);
-  return (
-    REQUEST_PIN_FIRST_DIGITS[bytes[0] & 7] +
-    Array.from(bytes.subarray(1), (byte) => REQUEST_PIN_ALPHABET[byte & 31]).join("")
-  );
+const REQUEST_PIN_DIGITS = "0123456789";
+const REQUEST_PIN_UPPERCASE = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const REQUEST_PIN_MIXED = `${REQUEST_PIN_UPPERCASE}abcdefghijklmnopqrstuvwxyz`;
+const REQUEST_PIN_SYMBOLS = `${REQUEST_PIN_MIXED}_-~`;
+
+function newPin(phase: RequestPinPhase): string {
+  const alphabet =
+    phase === "digits"
+      ? REQUEST_PIN_DIGITS
+      : phase === "uppercase"
+        ? REQUEST_PIN_UPPERCASE
+        : phase === "mixed"
+          ? REQUEST_PIN_MIXED
+          : REQUEST_PIN_SYMBOLS;
+  for (;;) {
+    const pin = Array.from(
+      { length: REQUEST_PIN_LENGTH },
+      () => alphabet[randomInt(0, alphabet.length)],
+    ).join("");
+    if (
+      phase === "digits" ||
+      (phase === "uppercase" && /[A-Z]/.test(pin)) ||
+      (phase === "mixed" && /[a-z]/.test(pin)) ||
+      (phase === "symbols" && /[_~\-]/.test(pin))
+    ) {
+      return pin;
+    }
+  }
+}
+
+async function getRequestPinPhase(): Promise<RequestPinPhase> {
+  await db
+    .insert(requestPinGeneratorTable)
+    .values({ id: 1, phase: "digits" })
+    .onConflictDoNothing();
+  const [generator] = await db
+    .select({ phase: requestPinGeneratorTable.phase })
+    .from(requestPinGeneratorTable)
+    .where(eq(requestPinGeneratorTable.id, 1))
+    .limit(1);
+  if (
+    !generator ||
+    !REQUEST_PIN_PHASES.includes(generator.phase as RequestPinPhase)
+  ) {
+    throw new Error("The request PIN generator is missing or has an invalid phase.");
+  }
+  return generator.phase as RequestPinPhase;
+}
+
+async function advanceRequestPinPhase(phase: RequestPinPhase): Promise<void> {
+  const phaseIndex = REQUEST_PIN_PHASES.indexOf(phase);
+  const nextPhase = REQUEST_PIN_PHASES[phaseIndex + 1];
+  if (!nextPhase) return;
+  await db
+    .update(requestPinGeneratorTable)
+    .set({ phase: nextPhase })
+    .where(
+      and(
+        eq(requestPinGeneratorTable.id, 1),
+        eq(requestPinGeneratorTable.phase, phase),
+      ),
+    );
 }
 
 async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promise<number> {
@@ -347,38 +406,58 @@ router.post("/apps", async (req, res) => {
     Date.now() + PLAY_STORE_PROFILE_RETENTION_MS,
   );
   let created: typeof appRequestsTable.$inferSelect | undefined;
-  for (let attempt = 0; attempt < 12 && !created; attempt += 1) {
-    const pin = newPin();
-    try {
-      const app = await db.transaction(async (tx) => {
-        const [reservation] = await tx
-          .insert(requestPinRegistryTable)
-          .values({ pinHash: requestPinHash(pin) })
-          .onConflictDoNothing()
-          .returning({ pinHash: requestPinRegistryTable.pinHash });
-        if (!reservation) return undefined;
-        const [inserted] = await tx
-          .insert(appRequestsTable)
-          .values({
-            pin,
-            appName,
-            websiteUrl,
-            themeColor: input.themeColor,
-            logoRatio: input.logoRatio,
-            logoObjectKey: input.logoObjectKey ?? null,
-            selectedLanguages: input.selectedLanguages,
-            defaultLanguage: input.defaultLanguage,
-            status: "building",
-            expiresAt,
-            playStoreProfileExpiresAt,
-          })
-          .returning();
-        return inserted;
-      });
-      created = app;
-    } catch (error) {
-      if ((error as { code?: string }).code !== "23505") throw error;
+  const initialPinPhase = await getRequestPinPhase();
+  const initialPhaseIndex = REQUEST_PIN_PHASES.indexOf(initialPinPhase);
+  for (
+    let phaseIndex = initialPhaseIndex;
+    phaseIndex < REQUEST_PIN_PHASES.length && !created;
+    phaseIndex += 1
+  ) {
+    const phase = REQUEST_PIN_PHASES[phaseIndex];
+    for (
+      let attempt = 0;
+      attempt < REQUEST_PIN_ATTEMPTS_PER_PHASE && !created;
+      attempt += 1
+    ) {
+      const pin = newPin(phase);
+      try {
+        const app = await db.transaction(async (tx) => {
+          const [reservation] = await tx
+            .insert(requestPinRegistryTable)
+            .values({ pinHash: requestPinHash(pin) })
+            .onConflictDoNothing()
+            .returning({ pinHash: requestPinRegistryTable.pinHash });
+          if (!reservation) return undefined;
+          const [existingRequest] = await tx
+            .select({ id: appRequestsTable.id })
+            .from(appRequestsTable)
+            .where(eq(appRequestsTable.pin, pin))
+            .limit(1);
+          if (existingRequest) return undefined;
+          const [inserted] = await tx
+            .insert(appRequestsTable)
+            .values({
+              pin,
+              appName,
+              websiteUrl,
+              themeColor: input.themeColor,
+              logoRatio: input.logoRatio,
+              logoObjectKey: input.logoObjectKey ?? null,
+              selectedLanguages: input.selectedLanguages,
+              defaultLanguage: input.defaultLanguage,
+              status: "building",
+              expiresAt,
+              playStoreProfileExpiresAt,
+            })
+            .returning();
+          return inserted;
+        });
+        created = app;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "23505") throw error;
+      }
     }
+    if (!created) await advanceRequestPinPhase(phase);
   }
   if (!created) {
     if (cooldownReserved) {
