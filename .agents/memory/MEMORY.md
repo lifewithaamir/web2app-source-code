@@ -1,6 +1,6 @@
 - [Orval Zod exports](orval-zod-exports.md) — after codegen, keep the Zod barrel from star-exporting duplicate generated params.
 - [Pino test bundles](pino-test-bundles.md) — esbuild's Pino plugin adds worker entrypoints; keep generated output names distinct in test bundles.
-- [Build ETA calibration](build-eta-calibration.md) — keep the customer-facing GitHub Actions duration approximate and configurable; calibrate against customer-triggered runs when available.
+- [Build ETA calibration](build-eta-calibration.md) — use a configurable 60-minute baseline per active queue position; recalibrate from completed customer builds.
 - [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.
 - [Product and APK preview scope](product-preview-scope.md) — the customer-facing product is one website; its phone mockup is illustrative, while Expo source builds the actual APK.
 - [PWA install detection](pwa-install-detection.md) — offer native install where available, but a regular browser tab cannot universally detect an installed PWA.
@@ -18,7 +18,7 @@
 - [GitHub dispatch payload limit](github-dispatch-payload-limit.md) — keep repository_dispatch client payloads under 10 top-level properties; nest app config and callbacks.
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
 - [Northflank workspace builds](northflank-workspace-builds.md) — scope production builds to web/API and resolve React peer-type splits locally; don't downgrade shared types.
-- [Database portability](database-portability.md) — use DATABASE_URL, prepare external schemas safely, normalize computed timestamps, and leave Replit DB changes to Publish.
+- [Database portability](database-portability.md) — prepare external schemas safely; Replit-managed production data is not a mirror of Northflank production.
 - [Integration test database safety](integration-test-db-safety.md) — run API integration tests on isolated databases because failed requests can leak into the admin queue.
 - [Build callback recovery](build-callback-recovery.md) — keep customer builds in progress through short API restarts; retry callback delivery after eight minutes without rebuilding the APK.
 - [Play Store build cancellation](playstore-build-cancellation.md) — cancel only an exactly matched GitHub run; preserve the prior ZIP, permanent key vault, and monotonic version counter.

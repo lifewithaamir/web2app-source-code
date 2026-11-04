@@ -233,12 +233,14 @@ async function advanceRequestPinPhase(phase: RequestPinPhase): Promise<void> {
 }
 
 async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promise<number> {
+  const now = new Date();
   const [result] = await db
     .select({ value: count() })
     .from(appRequestsTable)
     .where(
       and(
         inArray(appRequestsTable.status, ["queued", "building"]),
+        gt(appRequestsTable.expiresAt, now),
         or(
           lt(appRequestsTable.createdAt, app.createdAt),
           and(
@@ -253,6 +255,16 @@ async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promis
 
 async function appStatus(app: typeof appRequestsTable.$inferSelect) {
   const downloadFeeRequired = await isDownloadFeeRequired();
+  const isActive = app.status === "queued" || app.status === "building";
+  const queueNumber = isActive ? await getQueueNumber(app) : null;
+  const estimatedWaitMinutes =
+    queueNumber === null ? null : estimateQueueWaitMinutes(queueNumber);
+  const estimatedReadyAt =
+    estimatedWaitMinutes === null
+      ? null
+      : new Date(
+          app.createdAt.getTime() + estimatedWaitMinutes * 60_000,
+        ).toISOString();
   return GetCurrentAppStatusResponse.parse({
     pin: app.pin,
     appName: app.appName,
@@ -261,6 +273,9 @@ async function appStatus(app: typeof appRequestsTable.$inferSelect) {
     isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
     expiresAt: app.expiresAt.toISOString(),
     createdAt: app.createdAt.toISOString(),
+    queueNumber,
+    estimatedWaitMinutes,
+    estimatedReadyAt,
     downloadCount: app.successfulDownloadCount,
     errorMessage: app.buildError,
   });
@@ -525,6 +540,12 @@ router.post("/apps", async (req, res) => {
   const queueNumber = status === "failed" ? null : await getQueueNumber(created);
   const estimatedWaitMinutes =
     queueNumber === null ? null : estimateQueueWaitMinutes(queueNumber);
+  const estimatedReadyAt =
+    estimatedWaitMinutes === null
+      ? null
+      : new Date(
+          created.createdAt.getTime() + estimatedWaitMinutes * 60_000,
+        ).toISOString();
 
   try {
     await incrementPublicMetric("appRequests");
@@ -537,8 +558,10 @@ router.post("/apps", async (req, res) => {
       pin: created.pin,
       status,
       expiresAt: expiresAt.toISOString(),
+      createdAt: created.createdAt.toISOString(),
       queueNumber,
       estimatedWaitMinutes,
+      estimatedReadyAt,
     }),
   );
 });

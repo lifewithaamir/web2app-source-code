@@ -16,6 +16,7 @@ export interface AppRequestCreated {
   pin: string;
   status: BuildStatus;
   expiresAt: Date;
+  createdAt: Date;
   /**
      * @minimum 1
      * @nullable
@@ -26,4 +27,6 @@ export interface AppRequestCreated {
      * @nullable
      */
   estimatedWaitMinutes: number | null;
+  /** @nullable */
+  estimatedReadyAt: Date | null;
 }

@@ -279,6 +279,8 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
           pin: '482913',
           status: 'building',
           expiresAt: '2026-10-28T12:00:00.000Z',
+          createdAt: '2026-10-28T11:00:00.000Z',
+          estimatedReadyAt: '2026-10-28T11:50:00.000Z',
           queueNumber: 2,
           estimatedWaitMinutes: 50,
         });

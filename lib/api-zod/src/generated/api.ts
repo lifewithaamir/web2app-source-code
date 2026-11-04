@@ -263,8 +263,10 @@ export const CreateAppRequestResponse = zod.object({
   "pin": zod.string().min(createAppRequestResponsePinMin).max(createAppRequestResponsePinMax).regex(createAppRequestResponsePinRegExp),
   "status": zod.enum(['queued', 'building', 'ready', 'failed']),
   "expiresAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date(),
   "queueNumber": zod.number().min(1).multipleOf(createAppRequestResponseQueueNumberMultipleOf).nullable(),
-  "estimatedWaitMinutes": zod.number().min(1).multipleOf(createAppRequestResponseEstimatedWaitMinutesMultipleOf).nullable()
+  "estimatedWaitMinutes": zod.number().min(1).multipleOf(createAppRequestResponseEstimatedWaitMinutesMultipleOf).nullable(),
+  "estimatedReadyAt": zod.coerce.date().nullable()
 })
 
 
@@ -308,6 +310,10 @@ export const AccessAppStatusBody = zod.object({
   "captchaAnswer": zod.string().regex(accessAppStatusBodyCaptchaAnswerRegExp)
 })
 
+export const accessAppStatusResponseQueueNumberMultipleOf = 1;
+
+export const accessAppStatusResponseEstimatedWaitMinutesMultipleOf = 1;
+
 export const accessAppStatusResponseDownloadCountMin = 0;
 export const accessAppStatusResponseDownloadCountMultipleOf = 1;
 
@@ -321,6 +327,9 @@ export const AccessAppStatusResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
+  "queueNumber": zod.number().min(1).multipleOf(accessAppStatusResponseQueueNumberMultipleOf).nullable(),
+  "estimatedWaitMinutes": zod.number().min(1).multipleOf(accessAppStatusResponseEstimatedWaitMinutesMultipleOf).nullable(),
+  "estimatedReadyAt": zod.coerce.date().nullable(),
   "downloadCount": zod.number().min(accessAppStatusResponseDownloadCountMin).multipleOf(accessAppStatusResponseDownloadCountMultipleOf),
   "errorMessage": zod.string().nullish()
 })
@@ -335,6 +344,10 @@ export const LogoutAppSessionResponse = zod.void()
 /**
  * @summary Get the status of the app associated with the current access cookie
  */
+export const getCurrentAppStatusResponseQueueNumberMultipleOf = 1;
+
+export const getCurrentAppStatusResponseEstimatedWaitMinutesMultipleOf = 1;
+
 export const getCurrentAppStatusResponseDownloadCountMin = 0;
 export const getCurrentAppStatusResponseDownloadCountMultipleOf = 1;
 
@@ -348,6 +361,9 @@ export const GetCurrentAppStatusResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
+  "queueNumber": zod.number().min(1).multipleOf(getCurrentAppStatusResponseQueueNumberMultipleOf).nullable(),
+  "estimatedWaitMinutes": zod.number().min(1).multipleOf(getCurrentAppStatusResponseEstimatedWaitMinutesMultipleOf).nullable(),
+  "estimatedReadyAt": zod.coerce.date().nullable(),
   "downloadCount": zod.number().min(getCurrentAppStatusResponseDownloadCountMin).multipleOf(getCurrentAppStatusResponseDownloadCountMultipleOf),
   "errorMessage": zod.string().nullish()
 })

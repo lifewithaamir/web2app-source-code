@@ -27,6 +27,12 @@ Computed timestamp expressions written with Drizzle `sql<Date>` can still arrive
 
 **How to apply:** Apply an explicit Drizzle `.mapWith()` decoder or a runtime-safe timestamp normalizer to computed SQL timestamps, especially `COALESCE` and interval expressions.
 
+The Replit-managed production database is not the external Northflank production database. It can have an older schema and omit live Northflank records, so it is not evidence about current Northflank requests or visitor activity.
+
+**Why:** A live Northflank request was absent from Replit's production SQL view, whose app-request schema was also older than the deployed service's schema.
+
+**How to apply:** Use Replit production SQL only for Replit-managed data. For Northflank live state, use an authorized Northflank database/log connection or the app's protected endpoints; do not bypass CAPTCHA or report mirror data as live evidence.
+
 When a bound JavaScript `Date` is used in interval arithmetic inside `GREATEST` or `LEAST`, cast the parameter explicitly to `timestamptz` before adding the interval.
 
 **Why:** Northflank production logs showed PostgreSQL resolving the bound date as an interval, causing `GREATEST` to compare a timestamp with an interval and fail every protected admin request.

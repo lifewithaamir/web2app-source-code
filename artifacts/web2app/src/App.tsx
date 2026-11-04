@@ -684,7 +684,7 @@ function Home() {
   const fee=cfg.data?.downloadFeeUsd;
   const publishing=cfg.data?.playStoreOfferUsd;
   const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
-  const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 25;
+  const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 60;
   const faq=[
     ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
     ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
@@ -863,7 +863,7 @@ function CreatePage() {
   const [requestEligibility,setRequestEligibility]=useState<AppRequestEligibility|null>(null);
   const [eligibilityLoading,setEligibilityLoading]=useState(true);
   const [eligibilityChecking,setEligibilityChecking]=useState(false);
-  const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
+  const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string;estimatedReadyAt:string|null;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
   const [requestSubmissionActive,setRequestSubmissionActive] = useState(false);
   const selectedTheme=themes.find(theme=>theme.id===themeId)??themes[0];
    const previewAppName=name.trim()||'Your app name';
@@ -1015,6 +1015,8 @@ function CreatePage() {
           setComplete({
             pin: created.pin,
             expiresAt: created.expiresAt,
+            createdAt: created.createdAt,
+            estimatedReadyAt: created.estimatedReadyAt,
             status: created.status,
             queueNumber: created.queueNumber,
             estimatedWaitMinutes: created.estimatedWaitMinutes,
@@ -1049,7 +1051,7 @@ function CreatePage() {
       <div className="success-expiry">Customer build access until {new Date(complete.expiresAt).toLocaleDateString()}</div>
       <div className={`build-guidance ${isQueued?'queue-confirmation':''}`} data-testid="notice-build-estimate">
         {isQueued
-          ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{complete.queueNumber}</strong></div><div className="queue-estimate-copy"><b>Estimated wait: about {complete.estimatedWaitMinutes} minutes</b><p>Actual times can vary. Tap “I have a PIN” below to check progress and download your APK when it’s ready.</p></div></>
+          ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{complete.queueNumber}</strong></div><div className="queue-estimate-copy"><b>Estimated wait: about {complete.estimatedWaitMinutes} minutes</b><p>Request received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. Estimated ready around {complete.estimatedReadyAt?new Date(complete.estimatedReadyAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'an approximate time'}.</p><p>{complete.queueNumber!==null&&complete.queueNumber>1?`The queue is busy, with ${complete.queueNumber-1} earlier active request${complete.queueNumber===2?'':'s'} included in this estimate. Your request will continue—please don’t submit it again.`:'Times can vary.'} Return around the estimate and choose “I have a PIN” to check progress and download when ready.</p></div></>
           : <><Clock size={17}/><div><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status or contact support if it remains failed.</p></div></>}
       </div>
       <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days after your request. Starting a Google Play package build renews that 14-day period. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
@@ -1173,7 +1175,7 @@ function CreatePage() {
           ? <><RefreshCw size={15} className="spin" aria-hidden="true"/>{eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':submit.isPending?'Sending your request…':'Preparing your request…'}</>
           : <>Request my app <ArrowRight size={17}/></>}
       </button>
-       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 25} minutes, not a guarantee. App profiles are retained for up to 14 days; starting a Google Play package build renews that period.</p>
+       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 60} minutes, not a guarantee. App profiles are retained for up to 14 days; starting a Google Play package build renews that period.</p>
        <p className="request-limit-privacy" data-testid="notice-request-limit-privacy">{t(ENGLISH_MESSAGES.requestLimitPrivacyNotice)}</p>
         </form></div></div>
   </main></PublicFrame>;
@@ -1285,8 +1287,14 @@ function StatusPage() {
   };
   const unlockContacts=config.data?.contacts.filter(contact=>contact.category==='unlock_download')||[];
    const downloadFeeUsd=config.data?.downloadFeeUsd ?? 5;
-  const estimateMinutes=config.data?.buildEstimateMinutes ?? 25;
-  const estimatedReadyAt=status?new Date(new Date(status.createdAt).getTime()+estimateMinutes*60_000):null;
+  const estimateMinutes=config.data?.buildEstimateMinutes ?? 60;
+  const statusQueueNumber=status?.queueNumber??null;
+  const estimatedWaitMinutes=status?.estimatedWaitMinutes??(statusQueueNumber??1)*estimateMinutes;
+  const estimatedReadyAt=status
+    ? status.estimatedReadyAt
+      ? new Date(status.estimatedReadyAt)
+      : new Date(new Date(status.createdAt).getTime()+estimatedWaitMinutes*60_000)
+    : null;
    const canContactUnlockSupport=status?.status==='ready'||status?.status==='failed';
    const unlockMessage=status?.status==='failed'
      ? 'This build did not complete, so no payment is due for it. Contact support if you need help with this PIN.'
@@ -1326,7 +1334,7 @@ function StatusPage() {
       <div className="result-top"><div className="status-app-heading"><img className="status-brand-logo" src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="WebToApp Cloud logo" data-testid="img-status-brand-logo"/><div><div className="eyebrow">BUILD STATUS</div><h2 data-testid="text-status-app-name">{status.appName}</h2></div></div><span className={`status-pill status-${status.status}`} data-testid="status-build">{status.status==='ready'?<Check size={13}/>:<span className="status-dot"/>}{status.status}</span></div>
       <a href={status.websiteUrl} target="_blank" rel="noreferrer" className="site-link" data-testid="link-status-website">{status.websiteUrl}<ExternalLink size={14}/></a>
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
-      {status.status==='building'&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</b><p>This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary, so you can leave and check again with your PIN.</p></>:<><b>This build is taking longer than the estimate</b><p>Recent builds take about {estimateMinutes} minutes, but that is not a guarantee. Your PIN remains valid for 73 hours; check again shortly.</p></>}</div></div>}
+      {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} ({estimatedReadyAt.toLocaleDateString([], {month:'short',day:'numeric'})}) · about {Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))} minutes left</b><p>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. {statusQueueNumber!==null?`Queue position #${statusQueueNumber}. `:''}{statusQueueNumber!==null&&statusQueueNumber>1?`The queue is busy, with ${statusQueueNumber-1} earlier active request${statusQueueNumber===2?'':'s'} included in the estimate. `:''}This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary. Keep this PIN and check again after the estimated time; there is no need to submit another request.</p></>:<><b>This build is taking longer than the estimate</b><p>The estimate has passed, but your request is still active. Received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. Your PIN remains valid for 73 hours; check again shortly. Do not submit a duplicate request.</p></>}</div></div>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.status==='failed'?'We could not complete this build. Please contact support and share your PIN.':errorMessage(status.errorMessage)}</div>}
         <div className={`unlock-panel ${status.status==='ready'&&status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">
           <div className="unlock-panel-copy">
@@ -1353,7 +1361,7 @@ function StatusPage() {
         {playStoreContacts.length>0?<div className="playstore-offer-actions">{playStoreContacts.map((contact,index)=><a key={`${contact.phoneNumber}-${index}`} className="btn-quiet playstore-publishing-cta" href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(playStoreMessage(contact.messageTemplate))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-status-playstore-contact-${index}`}><GooglePlayMark/><WhatsAppMark/> Contact for publishing <ExternalLink size={14}/></a>)}</div>:<small className="field-help">Publishing contact is not configured yet.</small>}
       </section>
       {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/> Download started in your browser. Check its Downloads panel for progress.</p>}
-      <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Created {new Date(status.createdAt).toLocaleDateString()}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span><span data-testid="text-download-count">Successful downloads <b>{status.downloadCount}</b></span></div>
+      <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span><span data-testid="text-download-count">Successful downloads <b>{status.downloadCount}</b></span></div>
       <button className="text-button" onClick={checkAnotherPin} data-testid="button-check-another">Check another PIN</button>
     </section>}
    </main></PublicFrame>;
@@ -2033,6 +2041,8 @@ function AdminApps() {
   const queueCountParams={page:1,pageSize:1,queueOnly:true};
   const queueCountQuery=useListAdminApps(queueCountParams,{query:{queryKey:getListAdminAppsQueryKey(queueCountParams),refetchInterval:15_000}});
   const query=useListAdminApps(listParams,{query:{queryKey:getListAdminAppsQueryKey(listParams),refetchInterval:15_000}});
+  const publicConfig=useGetPublicConfig();
+  const buildEstimateMinutes=publicConfig.data?.buildEstimateMinutes??60;
   const downloadPolicy=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
   const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const qc=useQueryClient();const result=query.data;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
@@ -2130,13 +2140,13 @@ function AdminApps() {
     <div className="table-card card-surface">
       {query.isLoading?<div className="table-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:!result?.items.length?
         <div className="empty-state"><div className="empty-icon"><AppWindow/></div><h3>{pinFilter?'No matching request':queueOnly?'The build queue is empty':'No requests here yet'}</h3><p>{pinFilter?`No app request matches PIN ${pinFilter}.`:queueOnly?'There are no active builds waiting or running right now.':'When customers request an app, their build details will appear here.'}</p></div>:
-         <div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>CREATED</th><th>DOWNLOAD ACCESS</th><th>APK DOWNLOADS</th><th>PLAY STORE</th><th>ACTIONS</th></tr></thead>
+         <div className="table-scroll"><table><thead><tr>{queueOnly&&<th>QUEUE</th>}<th>APP</th><th>WEBSITE</th><th>STATUS</th><th>REQUEST / EST. READY</th><th>DOWNLOAD ACCESS</th><th>APK DOWNLOADS</th><th>PLAY STORE</th><th>ACTIONS</th></tr></thead>
           <tbody>{result.items.map(app=><tr key={app.pin} data-testid={`row-app-${app.pin}`}>
             {queueOnly&&<td className="font-mono" data-testid={`text-queue-number-${app.pin}`}>{app.queueNumber===null||app.queueNumber===undefined?'—':`#${app.queueNumber}`}</td>}
             <td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small></td>
             <td><a href={app.websiteUrl} target="_blank" rel="noreferrer" className="table-link">{app.websiteUrl}<ExternalLink size={12}/></a></td>
             <td><span className={`status-pill status-${app.status}`}>{app.status}</span></td>
-            <td>{new Date(app.createdAt).toLocaleDateString()}</td>
+            <td><span>{new Date(app.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.queueNumber!==null&&app.queueNumber!==undefined?`${app.status==='building'?'Active request':'Waiting request'} · ${Math.max(0,Math.floor((Date.now()-Date.parse(app.createdAt))/60_000))} min · queue #${app.queueNumber} · est. ready ${new Date(Date.parse(app.createdAt)+app.queueNumber*buildEstimateMinutes*60_000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}`:'Queue estimate unavailable'}</small>}</td>
             <td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td>
              <td><span className="app-download-count" data-testid={`text-app-download-count-${app.pin}`}>{(app.downloadCount ?? 0).toLocaleString()}</span></td>
             <td>{Date.parse(app.profileExpiresAt)<=Date.now()

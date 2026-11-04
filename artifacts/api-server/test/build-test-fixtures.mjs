@@ -16,6 +16,7 @@ await build({
     path.join(sourceDirectory, "request-id-format.ts"),
     path.join(sourceDirectory, "request-pin-generation.ts"),
     path.join(sourceDirectory, "builds.ts"),
+    path.join(sourceDirectory, "build-estimate.ts"),
   ],
   outdir: outputDirectory,
   entryNames: "[name]",

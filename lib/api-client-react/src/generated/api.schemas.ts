@@ -329,6 +329,7 @@ export interface AppRequestCreated {
   pin: string;
   status: BuildStatus;
   expiresAt: string;
+  createdAt: string;
   /**
      * @minimum 1
      * @nullable
@@ -339,6 +340,8 @@ export interface AppRequestCreated {
      * @nullable
      */
   estimatedWaitMinutes: number | null;
+  /** @nullable */
+  estimatedReadyAt: string | null;
 }
 
 export interface AppAccessInput {
@@ -361,6 +364,18 @@ export interface AppStatus {
   isUnlocked: boolean;
   expiresAt: string;
   createdAt: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  queueNumber: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  estimatedWaitMinutes: number | null;
+  /** @nullable */
+  estimatedReadyAt: string | null;
   /** @minimum 0 */
   downloadCount: number;
   /** @nullable */

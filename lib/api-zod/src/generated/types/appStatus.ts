@@ -15,6 +15,18 @@ export interface AppStatus {
   isUnlocked: boolean;
   expiresAt: Date;
   createdAt: Date;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  queueNumber: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  estimatedWaitMinutes: number | null;
+  /** @nullable */
+  estimatedReadyAt: Date | null;
   /** @minimum 0 */
   downloadCount: number;
   /** @nullable */

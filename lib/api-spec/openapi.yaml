@@ -1821,6 +1821,9 @@ components:
         expiresAt:
           type: string
           format: date-time
+        createdAt:
+          type: string
+          format: date-time
         queueNumber:
           type: ["number", "null"]
           minimum: 1
@@ -1829,7 +1832,10 @@ components:
           type: ["number", "null"]
           minimum: 1
           multipleOf: 1
-      required: [pin, status, expiresAt, queueNumber, estimatedWaitMinutes]
+        estimatedReadyAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [pin, status, expiresAt, createdAt, queueNumber, estimatedWaitMinutes, estimatedReadyAt]
     AppAccessInput:
       type: object
       properties:
@@ -1863,13 +1869,24 @@ components:
         createdAt:
           type: string
           format: date-time
+        queueNumber:
+          type: ["number", "null"]
+          minimum: 1
+          multipleOf: 1
+        estimatedWaitMinutes:
+          type: ["number", "null"]
+          minimum: 1
+          multipleOf: 1
+        estimatedReadyAt:
+          type: ["string", "null"]
+          format: date-time
         downloadCount:
           type: number
           minimum: 0
           multipleOf: 1
         errorMessage:
           type: ["string", "null"]
-      required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt, downloadCount]
+      required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt, queueNumber, estimatedWaitMinutes, estimatedReadyAt, downloadCount]
     DownloadAvailability:
       type: object
       properties:

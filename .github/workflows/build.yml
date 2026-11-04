@@ -62,7 +62,8 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+          cache: gradle
 
       - name: Build release APK
         working-directory: artifacts/mobile/android
@@ -118,10 +119,11 @@ jobs:
             bash .github/scripts/retry-api-callback.sh
 
       - name: Record customer build timing
-        if: success() && github.event_name == 'repository_dispatch'
+        if: always() && github.event_name == 'repository_dispatch'
         env:
           BUILD_REQUESTED_AT: ${{ github.event.client_payload.buildRequestedAt }}
           WORKFLOW_STARTED_AT: ${{ steps.customer_timing.outputs.started_at }}
+          BUILD_RESULT: ${{ job.status }}
         run: |
           node <<'NODE'
           const fs = require('node:fs');
@@ -129,19 +131,16 @@ jobs:
           const requestedAt = Date.parse(process.env.BUILD_REQUESTED_AT || '');
           const workflowStartedAt = Date.parse(process.env.WORKFLOW_STARTED_AT || '');
           const completedAt = Date.now();
-          if (!Number.isFinite(requestedAt) || !Number.isFinite(workflowStartedAt)) {
-            console.error('Customer build timing is unavailable: request or workflow start timestamp is missing.');
-            process.exit(1);
-          }
-
-          const minutes = (milliseconds) => (milliseconds / 60_000).toFixed(1);
+          const minutes = (milliseconds) => `${(milliseconds / 60_000).toFixed(1)} minutes`;
           const summary = [
             '### Customer build timing',
             '',
-            `- Request submitted to workflow completion (includes Actions queue): **${minutes(completedAt - requestedAt)} minutes**`,
-            `- Request submitted to runner start (queue): **${minutes(workflowStartedAt - requestedAt)} minutes**`,
-            `- Runner start to workflow completion: **${minutes(completedAt - workflowStartedAt)} minutes**`,
+            `- Build result: **${process.env.BUILD_RESULT || 'unknown'}**`,
+            Number.isFinite(requestedAt) && Number.isFinite(workflowStartedAt)
+              ? `- Request submitted to workflow completion (includes Actions queue): **${minutes(completedAt - requestedAt)}**\n- Request submitted to runner start (queue): **${minutes(workflowStartedAt - requestedAt)}**\n- Runner start to workflow completion: **${minutes(completedAt - workflowStartedAt)}**`
+              : '- Timing details unavailable because a request or runner-start timestamp was missing.',
             '',
           ].join('\n');
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
           NODE
+        continue-on-error: true
