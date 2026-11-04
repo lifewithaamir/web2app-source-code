@@ -1216,7 +1216,9 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
     .set({
       playStoreStatus: build.app.playStorePreviousPackageObjectKey ? "ready" : "failed",
       playStorePackageObjectKey: build.app.playStorePreviousPackageObjectKey,
-      playStoreApplicationId: build.app.playStorePreviousApplicationId,
+      playStoreApplicationId:
+        build.app.playStoreApplicationId ??
+        build.app.playStorePreviousApplicationId,
       playStorePreviousPackageObjectKey: null,
       playStorePreviousApplicationId: null,
       playStoreSigningSourceObjectKey:

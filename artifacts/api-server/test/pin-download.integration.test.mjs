@@ -1221,6 +1221,77 @@ async function runPlayStoreRegenerationPreflightPath() {
       globalThis.__capturedDispatches.at(-1).event_type,
       "web2app_playstore",
     );
+
+    const playStoreDispatch = globalThis.__capturedDispatches.at(-1);
+    const vaultUploadUrl = new URL(
+      playStoreDispatch.client_payload.callbacks.signingVaultUploadUrl,
+    );
+    const vaultBytes = Buffer.from("PK\u0003\u0004small signing vault fixture");
+    const vaultUpload = await fetch(
+      new URL(`${vaultUploadUrl.pathname}${vaultUploadUrl.search}`, apiOrigin),
+      {
+        method: "PUT",
+        headers: {
+          "content-type": "application/zip",
+          "content-length": String(vaultBytes.length),
+          "x-forwarded-for": ip,
+        },
+        body: vaultBytes,
+      },
+    );
+    assert.equal(
+      vaultUpload.status,
+      200,
+      "a small signing-key recovery ZIP should be accepted below its reserved maximum size",
+    );
+    const savedVaultTicket = await pool.query(
+      `SELECT size_bytes
+         FROM web2app_upload_tickets
+        WHERE object_key = (
+          SELECT play_store_signing_vault_upload_object_key
+            FROM web2app_app_requests
+           WHERE pin = $1
+        )`,
+      [created.pin],
+    );
+    assert.equal(Number(savedVaultTicket.rows[0]?.size_bytes), vaultBytes.length);
+
+    // Model a first-time package build, which has no previous application ID to restore.
+    await pool.query(
+      `UPDATE web2app_app_requests
+          SET play_store_previous_application_id = NULL,
+              play_store_previous_package_object_key = NULL
+        WHERE pin = $1`,
+      [created.pin],
+    );
+    const failedBuild = await requestJson(
+      callbackPath(playStoreDispatch.client_payload.callbacks.failedUrl),
+      {
+        method: "POST",
+        ip,
+        body: {
+          errorMessage:
+            "Play Store package preparation failed during signing key vault upload. Check the private Actions run.",
+        },
+      },
+    );
+    assert.equal(failedBuild.response.status, 200);
+    const failedBuildState = await pool.query(
+      `SELECT play_store_application_id, play_store_status, play_store_package_error
+         FROM web2app_app_requests
+        WHERE pin = $1`,
+      [created.pin],
+    );
+    assert.equal(
+      failedBuildState.rows[0]?.play_store_application_id,
+      applicationId,
+      "a failed first package build must keep the submitted package name",
+    );
+    assert.equal(failedBuildState.rows[0]?.play_store_status, "failed");
+    assert.match(
+      failedBuildState.rows[0]?.play_store_package_error ?? "",
+      /signing key vault upload/i,
+    );
   } finally {
     const generatedObjects = await pool.query(
       `SELECT play_store_package_object_key,

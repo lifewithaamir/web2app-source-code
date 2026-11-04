@@ -422,6 +422,10 @@ router.put("/uploads/local", async (req, res) => {
   const isPlayStorePackage = ticket.purpose === "play_store_package";
   const isPlayStoreSigningSource = ticket.purpose === "play_store_source";
   const isPlayStoreVault = ticket.purpose === "play_store_vault";
+  const expectsFixedTicketSize =
+    !isApk && !isPlayStorePackage && !isPlayStoreVault;
+  const verifiesDeclaredLength =
+    isApk || isPlayStorePackage || isPlayStoreSigningSource || isPlayStoreVault;
   const maxBytes = isApk
     ? APK_LIMIT
     : isPlayStorePackage
@@ -434,7 +438,7 @@ router.put("/uploads/local", async (req, res) => {
     !Number.isSafeInteger(declaredLength) ||
     declaredLength <= 0 ||
     declaredLength > maxBytes ||
-    (!isApk && !isPlayStorePackage && declaredLength !== ticket.sizeBytes)
+    (expectsFixedTicketSize && declaredLength !== ticket.sizeBytes)
   ) {
     res.status(413).json({ message: "The uploaded file is larger than allowed." });
     return;
@@ -463,8 +467,8 @@ router.put("/uploads/local", async (req, res) => {
     return;
   }
   if (
-    (!isApk && !isPlayStorePackage && sizeBytes !== ticket.sizeBytes) ||
-    ((isApk || isPlayStorePackage || isPlayStoreSigningSource) && sizeBytes !== declaredLength)
+    (expectsFixedTicketSize && sizeBytes !== ticket.sizeBytes) ||
+    (verifiesDeclaredLength && sizeBytes !== declaredLength)
   ) {
     res.status(400).json({ message: "Uploaded file size does not match the request." });
     return;
