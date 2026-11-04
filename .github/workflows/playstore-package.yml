@@ -52,6 +52,12 @@ jobs:
         id: dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate Play Store package details
+        id: validate_config
+        env:
+          PLAYSTORE_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
+        run: node artifacts/mobile/scripts/validate-playstore-config.mjs
+
       - name: Apply saved app profile
         id: apply_profile
         env:
@@ -316,6 +322,8 @@ jobs:
           RESULT_PNPM_SETUP: ${{ steps.pnpm_setup.outcome }}
           RESULT_NODE_SETUP: ${{ steps.node_setup.outcome }}
           RESULT_DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          RESULT_VALIDATE_CONFIG: ${{ steps.validate_config.outcome }}
+          VALIDATION_REASON: ${{ steps.validate_config.outputs.reason }}
           RESULT_APPLY_PROFILE: ${{ steps.apply_profile.outcome }}
           RESULT_FEATURE_GRAPHIC: ${{ steps.feature_graphic.outcome }}
           RESULT_PREBUILD: ${{ steps.prebuild.outcome }}
@@ -336,6 +344,7 @@ jobs:
               ["RESULT_PNPM_SETUP", "pnpm setup"],
               ["RESULT_NODE_SETUP", "Node setup"],
               ["RESULT_DEPENDENCIES", "dependency installation"],
+              ["RESULT_VALIDATE_CONFIG", "Play Store package configuration"],
               ["RESULT_APPLY_PROFILE", "saved app profile"],
               ["RESULT_FEATURE_GRAPHIC", "feature graphic generation"],
               ["RESULT_PREBUILD", "Android project generation"],
@@ -352,7 +361,18 @@ jobs:
             process.stdout.write(failure?.[1] ?? "an unknown workflow step");
             NODE
           )"
-          CALLBACK_BODY="$(printf '{"errorMessage":"Play Store package preparation failed during %s. Check the private Actions run."}' "$FAILED_STEP")"
+          CALLBACK_BODY="$(
+            FAILED_STEP="$FAILED_STEP" node <<'NODE'
+            const validationReason =
+              process.env.RESULT_VALIDATE_CONFIG === "failure"
+                ? process.env.VALIDATION_REASON
+                : "";
+            const errorMessage =
+              validationReason ||
+              `Play Store package preparation failed during ${process.env.FAILED_STEP}. Check the private Actions run.`;
+            process.stdout.write(JSON.stringify({ errorMessage }));
+            NODE
+          )"
           CALLBACK_URL="$BUILD_FAILED_URL" \
           CALLBACK_BODY="$CALLBACK_BODY" \
             bash .github/scripts/retry-api-callback.sh

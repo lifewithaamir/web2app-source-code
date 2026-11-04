@@ -1195,6 +1195,22 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
       "Could not remove a failed signing-key recovery upload",
     ),
   );
+  const reportedError = req.body?.errorMessage;
+  const safeValidationErrors = new Set([
+    "Play Store package details are missing or invalid.",
+    "The Play Store package name is missing.",
+    "The Play Store package name is invalid.",
+    "The Play Store version name is missing or invalid.",
+    "The Play Store version code is missing or invalid.",
+  ]);
+  const packageError =
+    typeof reportedError === "string" &&
+    (safeValidationErrors.has(reportedError) ||
+      /^Play Store package preparation failed during [A-Za-z0-9 _/-]+\. Check the private Actions run\.$/.test(
+        reportedError,
+      ))
+      ? reportedError
+      : "The package could not be prepared. Check the private GitHub Actions run for details.";
   await db
     .update(appRequestsTable)
     .set({
@@ -1208,13 +1224,7 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
         build.app.playStorePreviousPackageObjectKey
           ? null
           : build.app.playStoreSigningSourceObjectKey,
-      playStorePackageError:
-        typeof req.body?.errorMessage === "string" &&
-        /^Play Store package preparation failed during [A-Za-z0-9 _/-]+\. Check the private Actions run\.$/.test(
-          req.body.errorMessage,
-        )
-          ? req.body.errorMessage
-          : "The package could not be prepared. Check the private GitHub Actions run for details.",
+      playStorePackageError: packageError,
       playStoreBuildTokenHash: null,
       playStoreSigningVaultUploadObjectKey: null,
       playStoreSigningVaultUploadTokenHash: null,
