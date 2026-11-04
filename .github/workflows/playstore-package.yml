@@ -152,6 +152,49 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
         run: node scripts/configure-android-ci.js
 
+      - name: Upload signing-key recovery bundle to private storage
+        id: upload_vault
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+          ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+        run: |
+          set -euo pipefail
+          test -n "$VAULT_UPLOAD_URL"
+          VAULT_DIR="$RUNNER_TEMP/webtoappcloud-signing-vault"
+          VAULT_ZIP="$RUNNER_TEMP/webtoappcloud-signing-vault.zip"
+          rm -rf "$VAULT_DIR" "$VAULT_ZIP"
+          mkdir -p "$VAULT_DIR/signing"
+          cp artifacts/mobile/android/app/play-store-upload-key.p12 \
+            "$VAULT_DIR/signing/upload-key.p12"
+          printf '%s\n' \
+            'CONFIDENTIAL — keep this file and the matching upload-key.p12 private.' \
+            '' \
+            "Key alias: $ANDROID_KEY_ALIAS" \
+            "Keystore password: $ANDROID_KEYSTORE_PASSWORD" \
+            "Key password: $ANDROID_KEY_PASSWORD" \
+            '' \
+            'Google Play App Signing is recommended. Keep a secure backup of this upload key' \
+            'and credentials so future app updates can be signed with the same key.' \
+            > "$VAULT_DIR/signing/UPLOAD-KEY-CREDENTIALS.txt"
+          (cd "$VAULT_DIR" && zip -q -r "$VAULT_ZIP" signing)
+          curl --fail-with-body --show-error --retry 3 \
+            --request PUT \
+            --header 'Content-Type: application/zip' \
+            --upload-file "$VAULT_ZIP" \
+            "$VAULT_UPLOAD_URL"
+
+      - name: Cache Gradle dependencies
+        id: gradle_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('pnpm-lock.yaml', 'artifacts/mobile/app.json', 'artifacts/mobile/app.config.*') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Build signed Android App Bundle
         id: build_bundle
         working-directory: artifacts/mobile/android
@@ -288,25 +331,6 @@ jobs:
             --upload-file "${{ steps.package.outputs.path }}" \
             "$PACKAGE_UPLOAD_URL"
 
-      - name: Upload signing-key recovery bundle to private storage
-        id: upload_vault
-        working-directory: generated-playstore-package
-        run: |
-          set -euo pipefail
-          test -n "$VAULT_UPLOAD_URL"
-          VAULT_DIR="$RUNNER_TEMP/webtoappcloud-signing-vault"
-          VAULT_ZIP="$RUNNER_TEMP/webtoappcloud-signing-vault.zip"
-          rm -rf "$VAULT_DIR" "$VAULT_ZIP"
-          mkdir -p "$VAULT_DIR/signing"
-          cp signing/upload-key.p12 "$VAULT_DIR/signing/upload-key.p12"
-          cp signing/UPLOAD-KEY-CREDENTIALS.txt "$VAULT_DIR/signing/UPLOAD-KEY-CREDENTIALS.txt"
-          (cd "$VAULT_DIR" && zip -q -r "$VAULT_ZIP" signing)
-          curl --fail-with-body --show-error --retry 3 \
-            --request PUT \
-            --header 'Content-Type: application/zip' \
-            --upload-file "$VAULT_ZIP" \
-            "$VAULT_UPLOAD_URL"
-
       - name: Mark Play Store package ready
         id: complete
         run: |
@@ -330,49 +354,9 @@ jobs:
           RESULT_JAVA_SETUP: ${{ steps.java_setup.outcome }}
           RESULT_SIGNING: ${{ steps.signing.outcome }}
           RESULT_CONFIGURE_SIGNING: ${{ steps.configure_signing.outcome }}
+          RESULT_UPLOAD_VAULT: ${{ steps.upload_vault.outcome }}
           RESULT_BUILD_BUNDLE: ${{ steps.build_bundle.outcome }}
           RESULT_PACKAGE: ${{ steps.package.outcome }}
           RESULT_UPLOAD_PACKAGE: ${{ steps.upload_package.outcome }}
-          RESULT_UPLOAD_VAULT: ${{ steps.upload_vault.outcome }}
           RESULT_COMPLETE: ${{ steps.complete.outcome }}
-        run: |
-          FAILED_STEP="$(
-            node <<'NODE'
-            const ordered = [
-              ["RESULT_MASK_URLS", "callback URL setup"],
-              ["RESULT_CHECKOUT", "app source checkout"],
-              ["RESULT_PNPM_SETUP", "pnpm setup"],
-              ["RESULT_NODE_SETUP", "Node setup"],
-              ["RESULT_DEPENDENCIES", "dependency installation"],
-              ["RESULT_VALIDATE_CONFIG", "Play Store package configuration"],
-              ["RESULT_APPLY_PROFILE", "saved app profile"],
-              ["RESULT_FEATURE_GRAPHIC", "feature graphic generation"],
-              ["RESULT_PREBUILD", "Android project generation"],
-              ["RESULT_JAVA_SETUP", "Java setup"],
-              ["RESULT_SIGNING", "signing key preparation"],
-              ["RESULT_CONFIGURE_SIGNING", "release signing configuration"],
-              ["RESULT_BUILD_BUNDLE", "Android App Bundle build"],
-              ["RESULT_PACKAGE", "package assembly"],
-              ["RESULT_UPLOAD_PACKAGE", "Play Store ZIP upload"],
-              ["RESULT_UPLOAD_VAULT", "signing key vault upload"],
-              ["RESULT_COMPLETE", "completion callback"],
-            ];
-            const failure = ordered.find(([key]) => process.env[key] === "failure");
-            process.stdout.write(failure?.[1] ?? "an unknown workflow step");
-            NODE
-          )"
-          CALLBACK_BODY="$(
-            FAILED_STEP="$FAILED_STEP" node <<'NODE'
-            const validationReason =
-              process.env.RESULT_VALIDATE_CONFIG === "failure"
-                ? process.env.VALIDATION_REASON
-                : "";
-            const errorMessage =
-              validationReason ||
-              `Play Store package preparation failed during ${process.env.FAILED_STEP}. Check the private Actions run.`;
-            process.stdout.write(JSON.stringify({ errorMessage }));
-            NODE
-          )"
-          CALLBACK_URL="$BUILD_FAILED_URL" \
-          CALLBACK_BODY="$CALLBACK_BODY" \
-            bash .github/scripts/retry-api-callback.sh
+        run: bash .github/scripts/report-playstore-package-failure.sh

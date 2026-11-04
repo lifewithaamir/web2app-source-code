@@ -1259,37 +1259,6 @@ router.post(
         } => Boolean(candidate),
       );
 
-      for (const candidate of sourceCandidates) {
-        if (!(await storedObjectExists(candidate.objectKey))) continue;
-        let usable = false;
-        if (candidate.encrypted) {
-          const encrypted = await readStoredObjectBuffer(
-            candidate.objectKey,
-            candidate.maxBytes,
-          );
-          try {
-            const bundle = decryptSigningVaultBundle(encrypted);
-            usable =
-              bundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
-              isSigningBundleZip(bundle);
-          } catch {
-            usable = false;
-          }
-        } else {
-          usable =
-            (await verifyStoredObject(candidate.objectKey, candidate.maxBytes, true)) &&
-            (await verifyStoredObjectSignature(
-              candidate.objectKey,
-              PLAY_STORE_PACKAGE_MIME,
-            ));
-        }
-        if (usable) {
-          signingSourceObjectKey = candidate.objectKey;
-          signingSourceEncrypted = candidate.encrypted;
-          break;
-        }
-      }
-
       if (vault && (await storedObjectExists(vault.objectKey))) {
         const encrypted = await readStoredObjectBuffer(
           vault.objectKey,
@@ -1302,6 +1271,42 @@ router.post(
             isSigningBundleZip(bundle);
         } catch {
           vaultBundleAvailable = false;
+        }
+      }
+
+      // Prefer the permanent key-only vault. A previous package ZIP may contain
+      // a full AAB and should only be read as a legacy fallback when no usable
+      // vault copy exists.
+      if (!vaultBundleAvailable) {
+        for (const candidate of sourceCandidates) {
+          if (!(await storedObjectExists(candidate.objectKey))) continue;
+          let usable = false;
+          if (candidate.encrypted) {
+            const encrypted = await readStoredObjectBuffer(
+              candidate.objectKey,
+              candidate.maxBytes,
+            );
+            try {
+              const bundle = decryptSigningVaultBundle(encrypted);
+              usable =
+                bundle.length <= PLAY_STORE_SIGNING_SOURCE_LIMIT &&
+                isSigningBundleZip(bundle);
+            } catch {
+              usable = false;
+            }
+          } else {
+            usable =
+              (await verifyStoredObject(candidate.objectKey, candidate.maxBytes, true)) &&
+              (await verifyStoredObjectSignature(
+                candidate.objectKey,
+                PLAY_STORE_PACKAGE_MIME,
+              ));
+          }
+          if (usable) {
+            signingSourceObjectKey = candidate.objectKey;
+            signingSourceEncrypted = candidate.encrypted;
+            break;
+          }
         }
       }
     } catch (error) {

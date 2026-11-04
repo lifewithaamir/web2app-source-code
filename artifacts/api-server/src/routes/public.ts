@@ -294,6 +294,7 @@ router.put("/uploads/proxy", async (req, res) => {
     res.status(401).json({ message: "Upload token expired or has an invalid purpose." });
     return;
   }
+  const requiresExactTicketSize = ticket.purpose !== "play_store_vault";
   const uploadLimit = isSigningSource ? PLAY_STORE_SIGNING_SOURCE_LIMIT : LOGO_LIMIT;
 
   const contentType = String(req.headers["content-type"] ?? "").split(";")[0] as UploadMime;
@@ -311,7 +312,7 @@ router.put("/uploads/proxy", async (req, res) => {
     !Number.isSafeInteger(declaredLength) ||
     declaredLength <= 0 ||
     declaredLength > uploadLimit ||
-    declaredLength !== ticket.sizeBytes
+    (requiresExactTicketSize && declaredLength !== ticket.sizeBytes)
   ) {
     res.status(413).json({ message: "The uploaded file is larger than allowed." });
     return;
@@ -350,7 +351,10 @@ router.put("/uploads/proxy", async (req, res) => {
     });
     return;
   }
-  if (sizeBytes !== ticket.sizeBytes) {
+  if (
+    sizeBytes !== declaredLength ||
+    (requiresExactTicketSize && sizeBytes !== ticket.sizeBytes)
+  ) {
     res.status(400).json({ message: "Uploaded file size does not match the request." });
     return;
   }
@@ -386,7 +390,7 @@ router.put("/uploads/proxy", async (req, res) => {
 
   await db
     .update(uploadTicketsTable)
-    .set({ uploadedAt: new Date() })
+    .set({ sizeBytes, uploadedAt: new Date() })
     .where(eq(uploadTicketsTable.tokenHash, tokenHash));
   res.json({ success: true });
 });
