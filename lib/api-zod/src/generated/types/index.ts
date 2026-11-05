@@ -73,6 +73,7 @@ export * from './failBuildParams';
 export * from './failPlayStorePackageBuildBody';
 export * from './failPlayStorePackageBuildParams';
 export * from './getInternalPlayStoreBuildLogoParams';
+export * from './gitHubActionsAllowanceInput';
 export * from './healthStatus';
 export * from './languageCode';
 export * from './listAdminAppsParams';

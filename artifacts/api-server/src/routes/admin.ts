@@ -17,6 +17,7 @@ import {
   ExtendAdminSessionResponse,
   GetAdminDashboardResponse,
   GetAdminGitHubActionsCapacityResponse,
+  UpdateAdminGitHubActionsCapacityBody,
   GetAdminSessionResponse,
   GetAdminTotpSecurityResponse,
   ListAdminAppsQueryParams,
@@ -140,6 +141,10 @@ import {
   requestPlayStoreWorkflowCancellation,
   type PlayStoreWorkflowRun,
 } from "../lib/builds";
+import {
+  getGitHubActionsIncludedMinutes,
+  saveGitHubActionsIncludedMinutes,
+} from "../lib/github-actions-settings";
 import { apkBuildConcurrencyLimit } from "../lib/apk-build-queue";
 import { deleteBuildArtifact } from "../lib/github-artifacts";
 import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
@@ -620,10 +625,11 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
   );
 });
 
-router.get("/admin/github-actions-capacity", requireAdmin, async (_req, res) => {
+async function adminGitHubActionsCapacityPayload() {
+  const configuredIncludedMinutes = await getGitHubActionsIncludedMinutes();
   const [capacity, queuedBuilds, waitingForRunner, runningBuilds] =
     await Promise.all([
-      getGitHubActionsCapacity(),
+      getGitHubActionsCapacity(configuredIncludedMinutes),
       db
         .select({ value: count() })
         .from(appRequestsTable)
@@ -647,14 +653,22 @@ router.get("/admin/github-actions-capacity", requireAdmin, async (_req, res) => 
         .from(appRequestsTable)
         .where(eq(appRequestsTable.status, "building")),
     ]);
-  res.json(
-    GetAdminGitHubActionsCapacityResponse.parse({
-      ...capacity,
-      queuedBuilds: Number(queuedBuilds[0]?.value ?? 0),
-      waitingForRunner: Number(waitingForRunner[0]?.value ?? 0),
-      runningBuilds: Number(runningBuilds[0]?.value ?? 0),
-    }),
-  );
+  return GetAdminGitHubActionsCapacityResponse.parse({
+    ...capacity,
+    queuedBuilds: Number(queuedBuilds[0]?.value ?? 0),
+    waitingForRunner: Number(waitingForRunner[0]?.value ?? 0),
+    runningBuilds: Number(runningBuilds[0]?.value ?? 0),
+  });
+}
+
+router.get("/admin/github-actions-capacity", requireAdmin, async (_req, res) => {
+  res.json(await adminGitHubActionsCapacityPayload());
+});
+
+router.put("/admin/github-actions-capacity", requireAdmin, async (req, res) => {
+  const input = UpdateAdminGitHubActionsCapacityBody.parse(req.body);
+  await saveGitHubActionsIncludedMinutes(input.includedMinutes);
+  res.json(await adminGitHubActionsCapacityPayload());
 });
 
 function adminStorageUsagePayload(snapshot: Awaited<ReturnType<typeof getStorageUsageSnapshot>>) {

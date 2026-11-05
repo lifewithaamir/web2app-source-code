@@ -293,14 +293,20 @@ function averageWorkflowMinutes(
   );
 }
 
-export async function getGitHubActionsCapacity(): Promise<GitHubActionsCapacity> {
-  if (actionsCapacityCache && actionsCapacityCache.expiresAt > Date.now()) {
-    return actionsCapacityCache.value;
-  }
+export async function getGitHubActionsCapacity(
+  allowanceMinutes = 2_000,
+): Promise<GitHubActionsCapacity> {
   const configuredIncludedMinutes = positiveMinutes(
-    process.env.GITHUB_ACTIONS_INCLUDED_MINUTES,
+    String(allowanceMinutes),
     2_000,
   );
+  if (
+    actionsCapacityCache &&
+    actionsCapacityCache.expiresAt > Date.now() &&
+    actionsCapacityCache.value.includedMinutes === configuredIncludedMinutes
+  ) {
+    return actionsCapacityCache.value;
+  }
   const billingUrl = "https://github.com/settings/billing/usage";
   const maxParallel = positiveMinutes(
     process.env.GITHUB_APK_BUILD_CONCURRENCY,
@@ -419,7 +425,7 @@ export async function getGitHubActionsCapacity(): Promise<GitHubActionsCapacity>
         ? "This public repository uses standard GitHub-hosted Linux runners, which do not use the private-repository included-minute allowance."
         : accountUsageAvailable
           ? "Account-wide Actions minutes are read from GitHub billing. Build counts are estimates based on recent workflow durations."
-          : "GitHub did not provide account-wide billing usage. This estimate counts only this repository; other repositories can share the allowance. The configured allowance defaults to 2,000 minutes; update GITHUB_ACTIONS_INCLUDED_MINUTES after a plan change.",
+          : "GitHub did not provide account-wide billing usage. This estimate counts only this repository; other repositories can share the allowance. Change the configured monthly allowance in this dashboard after a plan change.",
       billingUrl,
     };
     actionsCapacityCache = { expiresAt: now + ACTIONS_CAPACITY_CACHE_MS, value };

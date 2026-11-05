@@ -595,6 +595,38 @@ export const GetAdminGitHubActionsCapacityResponse = zod.object({
 
 
 /**
+ * @summary Update the configured monthly GitHub Actions allowance
+ */
+export const updateAdminGitHubActionsCapacityBodyIncludedMinutesMax = 1000000;
+export const updateAdminGitHubActionsCapacityBodyIncludedMinutesMultipleOf = 1;
+
+
+
+export const UpdateAdminGitHubActionsCapacityBody = zod.object({
+  "includedMinutes": zod.number().min(1).max(updateAdminGitHubActionsCapacityBodyIncludedMinutesMax).multipleOf(updateAdminGitHubActionsCapacityBodyIncludedMinutesMultipleOf)
+})
+
+export const UpdateAdminGitHubActionsCapacityResponse = zod.object({
+  "includedMinutes": zod.number().nullable(),
+  "usedMinutes": zod.number().nullable(),
+  "remainingMinutes": zod.number().nullable(),
+  "estimatedApkBuilds": zod.number().nullable(),
+  "estimatedAabBuilds": zod.number().nullable(),
+  "apkAverageMinutes": zod.number(),
+  "aabAverageMinutes": zod.number(),
+  "maxParallelBuilds": zod.number(),
+  "source": zod.enum(['account_billing', 'repository_estimate', 'unavailable']),
+  "scope": zod.enum(['account', 'repository', 'unavailable']),
+  "unlimited": zod.boolean(),
+  "note": zod.string(),
+  "billingUrl": zod.string(),
+  "queuedBuilds": zod.number(),
+  "waitingForRunner": zod.number(),
+  "runningBuilds": zod.number()
+})
+
+
+/**
  * @summary Get storage usage and the automatic cleanup limit
  */
 export const getAdminStorageUsageResponseLimitBytesMin = 100000000;

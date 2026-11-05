@@ -534,6 +534,14 @@ export interface UpdateAdminStorageLimit {
   limitGb: number;
 }
 
+export interface GitHubActionsAllowanceInput {
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  includedMinutes: number;
+}
+
 export type AdminAppStatus = typeof AdminAppStatus[keyof typeof AdminAppStatus];
 
 

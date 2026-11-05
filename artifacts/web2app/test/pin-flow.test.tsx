@@ -30,6 +30,26 @@ const mocks = vi.hoisted(() => ({
   adminLoginOptions: { totpEnabled: false, captchaRequired: true },
   adminLoginOptionsLoading: false,
   adminDashboardRefetch: vi.fn(),
+  adminDashboardLoading: true,
+  adminGitHubActionsCapacityResult: {
+    includedMinutes: 2000,
+    usedMinutes: 100,
+    remainingMinutes: 1900,
+    estimatedApkBuilds: 31,
+    estimatedAabBuilds: 31,
+    apkAverageMinutes: 60,
+    aabAverageMinutes: 60,
+    maxParallelBuilds: 2,
+    source: 'repository_estimate',
+    scope: 'repository',
+    unlimited: false,
+    note: 'Repository-only estimate.',
+    billingUrl: 'https://github.com/settings/billing/usage',
+    queuedBuilds: 0,
+    waitingForRunner: 0,
+    runningBuilds: 0,
+  },
+  updateGitHubActionsAllowance: vi.fn(),
   adminTotpEnabled: false,
   adminSiteSettings: {
     demoVideoTitle: 'A quick look at the build process',
@@ -218,11 +238,43 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       refetch: vi.fn(async () => ({ data: mocks.adminLoginOptions })),
     })),
     useGetAdminDashboard: vi.fn(() => ({
-      data: undefined,
-      isLoading: true,
+      data: mocks.adminDashboardLoading ? undefined : {
+        dailyVisitors: 1,
+        returningVisitors: 0,
+        totalApps: 0,
+        buildsInProgress: 0,
+        readyApps: 0,
+        unlockedApps: 0,
+        playStoreInquiries: 0,
+        activity: [],
+      },
+      isLoading: mocks.adminDashboardLoading,
       isFetching: false,
       isError: false,
       refetch: mocks.adminDashboardRefetch,
+    })),
+    useGetAdminGitHubActionsCapacity: vi.fn(() => ({
+      data: mocks.adminGitHubActionsCapacityResult,
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      refetch: vi.fn(),
+    })),
+    useUpdateAdminGitHubActionsCapacity: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      isSuccess: false,
+      reset: vi.fn(),
+      mutate: (input: unknown, callbacks?: { onSuccess?: (data: unknown) => void }) => {
+        mocks.updateGitHubActionsAllowance(input);
+        const includedMinutes = (input as { data: { includedMinutes: number } }).data.includedMinutes;
+        mocks.adminGitHubActionsCapacityResult = {
+          ...mocks.adminGitHubActionsCapacityResult,
+          includedMinutes,
+          remainingMinutes: Math.max(0, includedMinutes - (mocks.adminGitHubActionsCapacityResult.usedMinutes ?? 0)),
+        };
+        callbacks?.onSuccess?.(mocks.adminGitHubActionsCapacityResult);
+      },
     })),
     useGetAdminTotpSecurity: vi.fn(() => ({
       data: { enabled: mocks.adminTotpEnabled },
@@ -420,6 +472,26 @@ beforeEach(() => {
   mocks.adminDashboardRefetch.mockReset().mockResolvedValue({ isError: false });
   mocks.adminLoginOptions = { totpEnabled: false, captchaRequired: true };
   mocks.adminLoginOptionsLoading = false;
+  mocks.adminDashboardLoading = true;
+  mocks.adminGitHubActionsCapacityResult = {
+    includedMinutes: 2000,
+    usedMinutes: 100,
+    remainingMinutes: 1900,
+    estimatedApkBuilds: 31,
+    estimatedAabBuilds: 31,
+    apkAverageMinutes: 60,
+    aabAverageMinutes: 60,
+    maxParallelBuilds: 2,
+    source: 'repository_estimate',
+    scope: 'repository',
+    unlimited: false,
+    note: 'Repository-only estimate.',
+    billingUrl: 'https://github.com/settings/billing/usage',
+    queuedBuilds: 0,
+    waitingForRunner: 0,
+    runningBuilds: 0,
+  };
+  mocks.updateGitHubActionsAllowance.mockReset();
   mocks.adminTotpEnabled = false;
   mocks.adminSiteSettings = {
     demoVideoTitle: 'A quick look at the build process',
@@ -1389,6 +1461,30 @@ describe('customer PIN return flow', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('status-dashboard-refresh').textContent).toBe('Refresh failed. Please try again.');
+    });
+  });
+
+  it('lets an admin change the included GitHub Actions allowance', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminDashboardLoading = false;
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    goTo('/admin/dashboard');
+    render(<App />);
+
+    const allowanceInput = await screen.findByTestId('input-github-actions-allowance');
+    expect((allowanceInput as HTMLInputElement).value).toBe('2000');
+    fireEvent.change(allowanceInput, { target: { value: '3000' } });
+    fireEvent.click(screen.getByTestId('button-save-github-actions-allowance'));
+
+    await waitFor(() => {
+      expect(mocks.updateGitHubActionsAllowance).toHaveBeenCalledWith({
+        data: { includedMinutes: 3000 },
+      });
+      expect((screen.getByTestId('input-github-actions-allowance') as HTMLInputElement).value).toBe('3000');
     });
   });
 

@@ -12,7 +12,7 @@ import {
   useCheckAppRequestEligibility,
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
-  useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useExtendAdminSession, useGetAdminDashboard, useGetAdminGitHubActionsCapacity, useListAdminApps,
+  useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useExtendAdminSession, useGetAdminDashboard, useGetAdminGitHubActionsCapacity, useUpdateAdminGitHubActionsCapacity, useListAdminApps,
   useUpdateAdminApp, useDeleteAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
   getGetCurrentAppStatusQueryKey, getGetPublicImpactStatsQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
@@ -1614,6 +1614,9 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
   const capacityQuery=useGetAdminGitHubActionsCapacity({query:{queryKey:getGetAdminGitHubActionsCapacityQueryKey(),refetchInterval:60_000}});
+  const updateAllowance=useUpdateAdminGitHubActionsCapacity();
+  const queryClient=useQueryClient();
+  const [allowanceInput,setAllowanceInput]=useState('2000');
   const [refreshing,setRefreshing]=useState(false);
   const [refreshResult,setRefreshResult]=useState<'success'|'error'|null>(null);
   const refreshDashboard=async()=>{
@@ -1642,6 +1645,18 @@ function AdminDashboard() {
     ['Play Store inquiries',data.playStoreInquiries,'Publishing interest'],
   ]:[];
   const capacity=capacityQuery.data;
+  useEffect(()=>{
+    if(capacity?.includedMinutes!==null&&capacity?.includedMinutes!==undefined)setAllowanceInput(String(capacity.includedMinutes));
+  },[capacity?.includedMinutes]);
+  const saveAllowance=(event:FormEvent)=>{
+    event.preventDefault();
+    const value=Number(allowanceInput);
+    if(!Number.isSafeInteger(value)||value<1||value>1_000_000)return;
+    updateAllowance.mutate({data:{includedMinutes:value}},{onSuccess:(saved)=>{
+      setAllowanceInput(String(saved.includedMinutes??value));
+      queryClient.setQueryData(getGetAdminGitHubActionsCapacityQueryKey(),saved);
+    }});
+  };
   const formatMinutes=(value:number|null)=>value===null?'—':`${value.toLocaleString()} min`;
   const capacityPercent=capacity?.includedMinutes&&capacity.usedMinutes!==null
     ?Math.min(100,Math.round(capacity.usedMinutes/capacity.includedMinutes*100)):0;
@@ -1657,6 +1672,12 @@ function AdminDashboard() {
         <div><span>Minutes used {capacity.scope==='account'?'on account':'in this repository'}</span><strong>{formatMinutes(capacity.usedMinutes)}</strong></div>
          <div><span>{capacity.scope==='repository'?'Estimated remaining (repo-only)':'Estimated remaining'}</span><strong>{capacity.unlimited?'Unlimited':formatMinutes(capacity.remainingMinutes)}</strong></div>
       </div>
+       <form className="github-allowance-form" onSubmit={saveAllowance} data-testid="form-github-actions-allowance">
+         <div><label htmlFor="github-actions-included-minutes">Included monthly minutes</label><small>Default 2,000. This changes the allowance used for estimates; GitHub usage is still reported from available billing data or the repository estimate.</small></div>
+         <div className="github-allowance-input-row"><input id="github-actions-included-minutes" type="number" min="1" max="1000000" step="1" value={allowanceInput} onChange={event=>{updateAllowance.reset();setAllowanceInput(event.target.value);}} required data-testid="input-github-actions-allowance"/><button type="submit" className="btn-primary" disabled={updateAllowance.isPending} data-testid="button-save-github-actions-allowance">{updateAllowance.isPending?'Saving…':'Save allowance'} <Check size={15}/></button></div>
+         {updateAllowance.isError&&<p className="github-allowance-error" role="alert" data-testid="error-github-actions-allowance">Allowance could not be saved. Refresh the dashboard and try again.</p>}
+         {updateAllowance.isSuccess&&<p className="github-allowance-success" role="status" data-testid="status-github-actions-allowance">Monthly allowance saved.</p>}
+       </form>
       {!capacity.unlimited&&capacity.includedMinutes!==null&&<div className="github-capacity-meter" aria-label={`${capacityPercent}% of configured monthly allowance used`}><span style={{width:`${capacityPercent}%`}}/></div>}
       <div className="github-build-estimates">
         <div><span>APK builds possible</span><strong>{capacity.unlimited?'Unlimited':capacity.estimatedApkBuilds??'—'}</strong><small>About {capacity.apkAverageMinutes} min per build</small></div>

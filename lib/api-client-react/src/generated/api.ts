@@ -71,6 +71,7 @@ import type {
   FailPlayStorePackageBuildBody,
   FailPlayStorePackageBuildParams,
   GetInternalPlayStoreBuildLogoParams,
+  GitHubActionsAllowanceInput,
   HealthStatus,
   ListAdminAppsParams,
   ListAdminPlayStoreRequestsParams,
@@ -2287,6 +2288,77 @@ export function useGetAdminGitHubActionsCapacity<TData = Awaited<ReturnType<type
 
 
 
+
+export const getUpdateAdminGitHubActionsCapacityUrl = () => {
+
+
+
+
+  return `/api/admin/github-actions-capacity`
+}
+
+/**
+ * @summary Update the configured monthly GitHub Actions allowance
+ */
+export const updateAdminGitHubActionsCapacity = async (gitHubActionsAllowanceInput: GitHubActionsAllowanceInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminGitHubActionsCapacity> => {
+
+  return customFetch<AdminGitHubActionsCapacity>(getUpdateAdminGitHubActionsCapacityUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(gitHubActionsAllowanceInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminGitHubActionsCapacityMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminGitHubActionsCapacity>>, TError,{data: BodyType<GitHubActionsAllowanceInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminGitHubActionsCapacity>>, TError,{data: BodyType<GitHubActionsAllowanceInput>}, TContext> => {
+
+const mutationKey = ['updateAdminGitHubActionsCapacity'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminGitHubActionsCapacity>>, {data: BodyType<GitHubActionsAllowanceInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminGitHubActionsCapacity(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminGitHubActionsCapacityMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminGitHubActionsCapacity>>>
+    export type UpdateAdminGitHubActionsCapacityMutationBody = BodyType<GitHubActionsAllowanceInput>
+    export type UpdateAdminGitHubActionsCapacityMutationError = ErrorType<void>
+
+    /**
+ * @summary Update the configured monthly GitHub Actions allowance
+ */
+export const useUpdateAdminGitHubActionsCapacity = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminGitHubActionsCapacity>>, TError,{data: BodyType<GitHubActionsAllowanceInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminGitHubActionsCapacity>>,
+        TError,
+        {data: BodyType<GitHubActionsAllowanceInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateAdminGitHubActionsCapacityMutationOptions(options));
+    }
 
 export const getGetAdminStorageUsageUrl = () => {
 

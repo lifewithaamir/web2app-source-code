@@ -606,6 +606,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminGitHubActionsCapacity"
+    put:
+      operationId: updateAdminGitHubActionsCapacity
+      tags: [admin]
+      summary: Update the configured monthly GitHub Actions allowance
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitHubActionsAllowanceInput"
+      responses:
+        "200":
+          description: Updated GitHub usage estimate and APK queue status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGitHubActionsCapacity"
+        "400":
+          description: Invalid included-minute allowance
   /admin/storage:
     get:
       operationId: getAdminStorageUsage
@@ -2147,6 +2168,15 @@ components:
           maximum: 1000
           multipleOf: 0.1
       required: [limitGb]
+    GitHubActionsAllowanceInput:
+      type: object
+      properties:
+        includedMinutes:
+          type: number
+          minimum: 1
+          maximum: 1000000
+          multipleOf: 1
+      required: [includedMinutes]
     AdminApp:
       type: object
       properties:
