@@ -29,3 +29,4 @@
 - [Public impact metrics](public-impact-metrics.md) — keep homepage trust stats anonymous and verifiable; a Play Store ZIP download is not a publication.
 - [SPA HTML cache validators](spa-html-cache-validators.md) — serve the app shell with content-based validators; fixed build timestamps can make stale HTML return 304 across releases.
 - [Homepage Play Store promo placement](homepage-promo-placement.md) — keep the publishing promo before the hero and preserve a visible gap below the fixed header.
+- [System log retention](system-log-retention.md) — retain logs for three days, aggregate exact duplicates, and show occurrence counts with latest-seen times.

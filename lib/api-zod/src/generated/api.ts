@@ -1374,6 +1374,9 @@ export const ListAdminSystemLogsQueryParams = zod.object({
   "pageSize": zod.coerce.number().min(1).max(listAdminSystemLogsQueryPageSizeMax).default(listAdminSystemLogsQueryPageSizeDefault)
 })
 
+
+
+
 export const ListAdminSystemLogsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -1381,6 +1384,8 @@ export const ListAdminSystemLogsResponse = zod.object({
   "message": zod.string(),
   "stack": zod.string().nullable(),
   "meta": zod.record(zod.string(), zod.unknown()),
+  "occurrenceCount": zod.number().min(1),
+  "lastSeenAt": zod.coerce.date(),
   "createdAt": zod.coerce.date()
 })),
   "page": zod.number(),

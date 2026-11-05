@@ -1479,6 +1479,8 @@ describe('customer PIN return flow', () => {
         message: 'API request failed.',
         stack: 'Error: API request failed\n    at route.ts:12:3',
         meta: { method: 'POST', path: '/api/apps', statusCode: 500 },
+        occurrenceCount: 30,
+        lastSeenAt: '2026-10-29T08:42:00.000Z',
         createdAt: '2026-10-29T08:30:00.000Z',
       }],
       page: 1,
@@ -1491,6 +1493,8 @@ describe('customer PIN return flow', () => {
     expect(await screen.findByRole('heading', { name: 'System logs' })).toBeTruthy();
     expect(screen.getByTestId('link-admin-logs').getAttribute('class')).toContain('active');
     expect(screen.getByText('API request failed.')).toBeTruthy();
+    expect(screen.getByTestId('system-log-occurrences-42').textContent).toBe('30 occurrences');
+    expect(screen.getByText(/unique log entries/)).toBeTruthy();
     expect(mocks.adminSystemLogsQueryArgs.at(-1)).toMatchObject({ page: 1, pageSize: 20 });
 
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -1501,6 +1505,8 @@ describe('customer PIN return flow', () => {
     fireEvent.click(screen.getByTestId('button-copy-system-log-42'));
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(expect.stringContaining('API request failed.'));
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Occurrences: 30'));
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Last seen:'));
       expect(screen.getByTestId('button-copy-system-log-42').getAttribute('aria-label')).toBe(
         'Log details copied',
       );

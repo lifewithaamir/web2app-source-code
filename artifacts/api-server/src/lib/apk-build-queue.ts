@@ -304,52 +304,62 @@ async function reconcileDispatchedBuilds(): Promise<void> {
 }
 
 export async function processApkBuildQueue(): Promise<void> {
-  const client = await pool.connect();
-  let lockAcquired = false;
   try {
-    const lockResult = await client.query<{ locked: boolean }>(
-      "SELECT pg_try_advisory_lock($1, $2) AS locked",
-      [BUILD_QUEUE_LOCK_NAMESPACE, BUILD_QUEUE_LOCK_ID],
-    );
-    lockAcquired = lockResult.rows[0]?.locked === true;
-    if (!lockAcquired) return;
+    const client = await pool.connect();
+    let lockAcquired = false;
+    try {
+      const lockResult = await client.query<{ locked: boolean }>(
+        "SELECT pg_try_advisory_lock($1, $2) AS locked",
+        [BUILD_QUEUE_LOCK_NAMESPACE, BUILD_QUEUE_LOCK_ID],
+      );
+      lockAcquired = lockResult.rows[0]?.locked === true;
+      if (!lockAcquired) return;
 
-    await reconcileDispatchedBuilds();
-    const limit = apkBuildConcurrencyLimit();
-    while (true) {
-      const [active] = await db
-        .select({ value: count() })
-        .from(appRequestsTable)
-        .where(
-          or(
-            eq(appRequestsTable.status, "building"),
-            and(
-              eq(appRequestsTable.status, "queued"),
-              sql`${appRequestsTable.githubBuildDispatchedAt} IS NOT NULL`,
+      await reconcileDispatchedBuilds();
+      const limit = apkBuildConcurrencyLimit();
+      while (true) {
+        const [active] = await db
+          .select({ value: count() })
+          .from(appRequestsTable)
+          .where(
+            or(
+              eq(appRequestsTable.status, "building"),
+              and(
+                eq(appRequestsTable.status, "queued"),
+                sql`${appRequestsTable.githubBuildDispatchedAt} IS NOT NULL`,
+              ),
             ),
-          ),
-        );
-      if (Number(active?.value ?? 0) >= limit) break;
-      if (!(await dispatchNextQueuedBuild())) break;
+          );
+        if (Number(active?.value ?? 0) >= limit) break;
+        if (!(await dispatchNextQueuedBuild())) break;
+      }
+    } finally {
+      if (lockAcquired) {
+        await client
+          .query("SELECT pg_advisory_unlock($1, $2)", [
+            BUILD_QUEUE_LOCK_NAMESPACE,
+            BUILD_QUEUE_LOCK_ID,
+          ])
+          .catch((error) => logger.warn({ err: error }, "Could not release APK build queue lock"));
+      }
+      client.release();
     }
   } catch (error) {
-    logger.error({ err: error }, "APK build queue processing failed");
-  } finally {
-    if (lockAcquired) {
-      await client
-        .query("SELECT pg_advisory_unlock($1, $2)", [
-          BUILD_QUEUE_LOCK_NAMESPACE,
-          BUILD_QUEUE_LOCK_ID,
-        ])
-        .catch((error) => logger.warn({ err: error }, "Could not release APK build queue lock"));
-    }
-    client.release();
+    logger.error(
+      { err: error, retryInMs: BUILD_QUEUE_INTERVAL_MS },
+      "APK build queue processing failed; it will retry on the next poll",
+    );
   }
 }
 
 export function startApkBuildQueueWorker(): void {
-  void processApkBuildQueue();
-  const timer = setInterval(() => void processApkBuildQueue(), BUILD_QUEUE_INTERVAL_MS);
+  const runSafely = () => {
+    void processApkBuildQueue().catch((error) => {
+      logger.error({ err: error }, "APK build queue worker stopped unexpectedly");
+    });
+  };
+  runSafely();
+  const timer = setInterval(runSafely, BUILD_QUEUE_INTERVAL_MS);
   timer.unref();
   logger.info(
     {

@@ -2676,10 +2676,15 @@ function AdminLogs() {
   const query = useListAdminSystemLogs({ page, pageSize });
   const result = query.data;
   const pageCount = Math.max(1, Math.ceil((result?.total ?? 0) / pageSize));
+  const getLogLastSeenAt = (log: AdminSystemLog) => (
+    log.occurrenceCount > 1 ? log.lastSeenAt : log.createdAt
+  );
   const copyLogDetails = async (log: AdminSystemLog) => {
     const content = [
       `Level: ${log.level}`,
-      `Time: ${new Date(log.createdAt).toLocaleString()}`,
+      `Occurrences: ${log.occurrenceCount}`,
+      `First seen: ${new Date(log.createdAt).toLocaleString()}`,
+      `Last seen: ${new Date(getLogLastSeenAt(log)).toLocaleString()}`,
       `Message: ${log.message}`,
       `Metadata:\n${JSON.stringify(log.meta, null, 2) ?? 'No metadata'}`,
       `Stack trace:\n${log.stack || 'No stack trace was captured.'}`,
@@ -2703,7 +2708,9 @@ function AdminLogs() {
       const latest = await listAdminSystemLogs({ page: 1, pageSize: copyCount });
       const content = latest.items.map((log) => [
         `Level: ${log.level}`,
-        `Time: ${new Date(log.createdAt).toLocaleString()}`,
+          `Occurrences: ${log.occurrenceCount}`,
+          `First seen: ${new Date(log.createdAt).toLocaleString()}`,
+          `Last seen: ${new Date(getLogLastSeenAt(log)).toLocaleString()}`,
         `Message: ${log.message}`,
         `Metadata:\n${JSON.stringify(log.meta, null, 2) ?? 'No metadata'}`,
         `Stack trace:\n${log.stack || 'No stack trace was captured.'}`,
@@ -2725,7 +2732,7 @@ function AdminLogs() {
       <FeedbackRefreshButton onRefresh={() => query.refetch()} isFetching={query.isFetching} testId="button-refresh-system-logs"/>
     </div>
     <div className="table-toolbar system-log-toolbar">
-      <div className="table-count">{result ? `${result.total} log${result.total === 1 ? '' : 's'}` : 'Loading logs'}</div>
+      <div className="table-count">{result ? `${result.total} unique log entr${result.total === 1 ? 'y' : 'ies'}` : 'Loading logs'}</div>
       {result && <span className="system-log-page-count">Page {result.page} of {pageCount}</span>}
       <div className="system-log-bulk-copy">
         <label htmlFor="system-log-copy-count">Copy latest</label>
@@ -2760,7 +2767,8 @@ function AdminLogs() {
           <div className="system-log-card-header">
             <span className={`system-log-level system-log-level-${log.level}`}>{log.level}</span>
             <div className="system-log-card-actions">
-              <time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time>
+              {log.occurrenceCount > 1 && <span className="system-log-occurrence-count" data-testid={`system-log-occurrences-${log.id}`}>{log.occurrenceCount} occurrences</span>}
+              <time dateTime={getLogLastSeenAt(log)}>Last seen {new Date(getLogLastSeenAt(log)).toLocaleString()}</time>
               <button
                 type="button"
                 className="system-log-copy-button"

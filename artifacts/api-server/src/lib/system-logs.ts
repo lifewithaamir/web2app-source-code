@@ -1,4 +1,5 @@
-import { lt } from "drizzle-orm";
+import { and, eq, lt, or, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
 import { db, systemLogsTable } from "@workspace/db";
 import { logger, type PersistedLogEntry } from "./logger";
 
@@ -73,13 +74,67 @@ function sanitizeMeta(meta: Record<string, unknown>) {
   };
 }
 
+function stableSerialize(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value) ?? "null";
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(stableSerialize).join(",")}]`;
+  }
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableSerialize(record[key])}`)
+    .join(",")}}`;
+}
+
+export function createSystemLogFingerprint(entry: {
+  level: PersistedLogEntry["level"];
+  message: string;
+  stack: string | null;
+  meta: Record<string, unknown>;
+}) {
+  return createHash("sha256")
+    .update(stableSerialize(entry))
+    .digest("hex");
+}
+
 export async function persistSystemLog(entry: PersistedLogEntry) {
   try {
+    const now = new Date();
+    const message = sanitizeText(entry.message, 4_000) || "Unspecified server log";
+    const stack = entry.stack ? sanitizeText(entry.stack, 16_000) : null;
+    const meta = sanitizeMeta(entry.meta);
+    const fingerprint = createSystemLogFingerprint({
+      level: entry.level,
+      message,
+      stack,
+      meta,
+    });
+    const retentionCutoff = new Date(now.getTime() - THREE_DAYS_MS);
+
     await db.insert(systemLogsTable).values({
       level: entry.level,
-      message: sanitizeText(entry.message, 4_000) || "Unspecified server log",
-      stack: entry.stack ? sanitizeText(entry.stack, 16_000) : null,
-      meta: sanitizeMeta(entry.meta),
+      message,
+      stack,
+      meta,
+      fingerprint,
+      occurrenceCount: 1,
+      createdAt: now,
+      lastSeenAt: now,
+    }).onConflictDoUpdate({
+      target: systemLogsTable.fingerprint,
+      set: {
+        occurrenceCount: sql`CASE
+          WHEN ${systemLogsTable.lastSeenAt} < ${retentionCutoff} THEN 1
+          ELSE ${systemLogsTable.occurrenceCount} + 1
+        END`,
+        createdAt: sql`CASE
+          WHEN ${systemLogsTable.lastSeenAt} < ${retentionCutoff} THEN ${now}
+          ELSE ${systemLogsTable.createdAt}
+        END`,
+        lastSeenAt: now,
+      },
     });
   } catch {
     // Keep logging failures from recursively generating more database log writes.
@@ -90,7 +145,15 @@ export async function cleanupExpiredSystemLogs() {
   const cutoff = new Date(Date.now() - THREE_DAYS_MS);
   const removed = await db
     .delete(systemLogsTable)
-    .where(lt(systemLogsTable.createdAt, cutoff))
+    .where(
+      and(
+        lt(systemLogsTable.createdAt, cutoff),
+        or(
+          eq(systemLogsTable.occurrenceCount, 1),
+          lt(systemLogsTable.lastSeenAt, cutoff),
+        ),
+      ),
+    )
     .returning({ id: systemLogsTable.id });
   return removed.length;
 }

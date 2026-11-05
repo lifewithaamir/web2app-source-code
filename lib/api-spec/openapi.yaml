@@ -2408,10 +2408,16 @@ components:
         meta:
           type: object
           additionalProperties: true
+        occurrenceCount:
+          type: number
+          minimum: 1
+        lastSeenAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time
-      required: [id, level, message, stack, meta, createdAt]
+      required: [id, level, message, stack, meta, occurrenceCount, lastSeenAt, createdAt]
     AdminSystemLogPage:
       type: object
       properties:

@@ -2514,7 +2514,7 @@ router.get("/admin/logs", requireAdmin, async (req, res) => {
     db
       .select()
       .from(systemLogsTable)
-      .orderBy(desc(systemLogsTable.createdAt), desc(systemLogsTable.id))
+      .orderBy(desc(systemLogsTable.lastSeenAt), desc(systemLogsTable.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db.select({ value: count() }).from(systemLogsTable),
@@ -2525,6 +2525,7 @@ router.get("/admin/logs", requireAdmin, async (req, res) => {
       items: rows.map((log) => ({
         ...log,
         createdAt: log.createdAt.toISOString(),
+        lastSeenAt: log.lastSeenAt.toISOString(),
       })),
       page,
       pageSize,

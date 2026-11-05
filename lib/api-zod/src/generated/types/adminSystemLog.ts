@@ -15,5 +15,8 @@ export interface AdminSystemLog {
   /** @nullable */
   stack: string | null;
   meta: AdminSystemLogMeta;
+  /** @minimum 1 */
+  occurrenceCount: number;
+  lastSeenAt: Date;
   createdAt: Date;
 }
