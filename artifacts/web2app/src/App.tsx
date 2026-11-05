@@ -12,7 +12,7 @@ import {
   useCheckAppRequestEligibility,
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
-  useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useExtendAdminSession, useGetAdminDashboard, useListAdminApps,
+  useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useExtendAdminSession, useGetAdminDashboard, useGetAdminGitHubActionsCapacity, useListAdminApps,
   useUpdateAdminApp, useDeleteAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
   getGetCurrentAppStatusQueryKey, getGetPublicImpactStatsQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
@@ -25,7 +25,7 @@ import {
      useReleaseAdminPlayStorePackageName,
      useRequestAdminPlayStoreSigningSourceUpload,
      useCompleteAdminPlayStoreSigningSourceUpload,
-  getGetAdminDashboardQueryKey, getGetAdminSessionQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
+  getGetAdminDashboardQueryKey, getGetAdminGitHubActionsCapacityQueryKey, getGetAdminSessionQueryKey, getGetAdminStorageUsageQueryKey, getListAdminPlayStoreRequestsQueryKey,
 } from '@workspace/api-client-react';
 import type { AdminApp, AppRequestEligibility, AppRequestInput, Contact, ContactInput, PaymentMethod, PaymentMethodInput, AdminSiteSettingsInput, AdminAdUnit, AdminAdUnitInput, AdminSystemLog } from '@workspace/api-client-react';
 import {
@@ -1533,6 +1533,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
+  const capacityQuery=useGetAdminGitHubActionsCapacity({query:{queryKey:getGetAdminGitHubActionsCapacityQueryKey(),refetchInterval:60_000}});
   const [refreshing,setRefreshing]=useState(false);
   const [refreshResult,setRefreshResult]=useState<'success'|'error'|null>(null);
   const refreshDashboard=async()=>{
@@ -1560,8 +1561,34 @@ function AdminDashboard() {
     ['Ready to download',data.readyApps,'Builds completed'],['Unlocked apps',data.unlockedApps,'Downloads available'],
     ['Play Store inquiries',data.playStoreInquiries,'Publishing interest'],
   ]:[];
+  const capacity=capacityQuery.data;
+  const formatMinutes=(value:number|null)=>value===null?'—':`${value.toLocaleString()} min`;
+  const capacityPercent=capacity?.includedMinutes&&capacity.usedMinutes!==null
+    ?Math.min(100,Math.round(capacity.usedMinutes/capacity.includedMinutes*100)):0;
   return <AdminGate><AdminShell active="dashboard"><div className="admin-page-heading"><div><div className="eyebrow">THE DAY, IN VIEW</div><h1>Operations overview</h1><p>A live read on app builds and customer activity.</p></div><div className="admin-dashboard-refresh"><button type="button" className="btn-quiet dashboard-refresh-button" onClick={()=>void refreshDashboard()} disabled={refreshPending} aria-busy={refreshPending} aria-label={refreshPending?'Refreshing dashboard':'Refresh dashboard'} data-testid="button-refresh-dashboard"><RefreshCw size={15} className={refreshPending?'spin':undefined} aria-hidden="true"/> {refreshPending?'Refreshing…':'Refresh'}</button>{refreshMessage&&<span className="dashboard-refresh-status" data-state={refreshPending?'pending':refreshResult??undefined} role="status" aria-live="polite" data-testid="status-dashboard-refresh">{refreshMessage}</span>}</div></div>
-    {query.isLoading?<div className="dashboard-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:<><div className="metrics-grid">{rows.map(([label,value,note],i)=><article className={`metric-card ${i===2?'metric-focus':''}`} key={label as string} data-testid={`metric-${String(label).toLowerCase().replaceAll(' ','-')}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</div><AdminOverviewActivityChart data={data?.activity ?? []}/><div className="admin-lower-grid"><section className="admin-welcome card-surface"><div className="welcome-cloud"><Cloud size={45}/></div><div className="eyebrow">BUILT AROUND CLARITY</div><h2>Keep every build moving.</h2><p>Review customer requests, track progress, and unlock downloads when they’re ready.</p><Link href="/admin/apps" className="btn-primary" data-testid="link-dashboard-apps">Manage app requests <ArrowRight size={15}/></Link></section><section className="quick-links card-surface"><div className="eyebrow">QUICK ACCESS</div><Link href="/admin/apps" data-testid="link-quick-apps"><span className="quick-icon"><AppWindow size={18}/></span><div><b>App requests</b><small>Review, lock or unlock downloads</small></div><ArrowRight size={16}/></Link><Link href="/admin/settings" data-testid="link-quick-settings"><span className="quick-icon"><Settings2 size={18}/></span><div><b>Service settings</b><small>Payment methods and contacts</small></div><ArrowRight size={16}/></Link></section></div></>}
+    {query.isLoading?<div className="dashboard-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:<><div className="metrics-grid">{rows.map(([label,value,note],i)=><article className={`metric-card ${i===2?'metric-focus':''}`} key={label as string} data-testid={`metric-${String(label).toLowerCase().replaceAll(' ','-')}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</div>
+     {capacityQuery.isLoading?<section className="github-capacity-card card-surface" data-testid="github-actions-capacity-loading">Loading GitHub Actions capacity…</section>:capacityQuery.isError?<section className="github-capacity-card card-surface" data-testid="github-actions-capacity-error"><p>GitHub Actions usage could not be loaded. This does not stop customer builds.</p><button type="button" className="btn-quiet" onClick={()=>void capacityQuery.refetch()} disabled={capacityQuery.isFetching} data-testid="button-retry-github-capacity">Try again</button></section>:capacity&&<section className="github-capacity-card card-surface" data-testid="github-actions-capacity">
+      <div className="github-capacity-heading">
+        <div><div className="eyebrow">GITHUB ACTIONS</div><h2>Build minutes and capacity</h2></div>
+         <div className="github-capacity-actions"><button type="button" className="btn-quiet" onClick={()=>void capacityQuery.refetch()} disabled={capacityQuery.isFetching} data-testid="button-refresh-github-capacity"><RefreshCw size={14} className={capacityQuery.isFetching?'spin':undefined}/> Refresh</button><a href={capacity.billingUrl} target="_blank" rel="noreferrer">View GitHub usage</a></div>
+      </div>
+      <div className="github-capacity-stats">
+         <div><span>Configured monthly allowance</span><strong>{capacity.unlimited?'Unlimited':formatMinutes(capacity.includedMinutes)}</strong></div>
+        <div><span>Minutes used {capacity.scope==='account'?'on account':'in this repository'}</span><strong>{formatMinutes(capacity.usedMinutes)}</strong></div>
+         <div><span>{capacity.scope==='repository'?'Estimated remaining (repo-only)':'Estimated remaining'}</span><strong>{capacity.unlimited?'Unlimited':formatMinutes(capacity.remainingMinutes)}</strong></div>
+      </div>
+      {!capacity.unlimited&&capacity.includedMinutes!==null&&<div className="github-capacity-meter" aria-label={`${capacityPercent}% of configured monthly allowance used`}><span style={{width:`${capacityPercent}%`}}/></div>}
+      <div className="github-build-estimates">
+        <div><span>APK builds possible</span><strong>{capacity.unlimited?'Unlimited':capacity.estimatedApkBuilds??'—'}</strong><small>About {capacity.apkAverageMinutes} min per build</small></div>
+        <div><span>AAB builds possible</span><strong>{capacity.unlimited?'Unlimited':capacity.estimatedAabBuilds??'—'}</strong><small>About {capacity.aabAverageMinutes} min per build</small></div>
+        <div><span>APK runner limit</span><strong>{capacity.maxParallelBuilds} at a time</strong><small>Queued requests start in order</small></div>
+      </div>
+      <div className="github-queue-summary">
+        <span>{capacity.runningBuilds} running</span><span>{capacity.waitingForRunner} waiting for a GitHub runner</span><span>{capacity.queuedBuilds} waiting in our queue</span>
+      </div>
+      <p className={`github-capacity-note ${capacity.scope==='repository'?'is-estimate':''}`} role="note">{capacity.note}</p>
+    </section>}
+    <AdminOverviewActivityChart data={data?.activity ?? []}/><div className="admin-lower-grid"><section className="admin-welcome card-surface"><div className="welcome-cloud"><Cloud size={45}/></div><div className="eyebrow">BUILT AROUND CLARITY</div><h2>Keep every build moving.</h2><p>Review customer requests, track progress, and unlock downloads when they’re ready.</p><Link href="/admin/apps" className="btn-primary" data-testid="link-dashboard-apps">Manage app requests <ArrowRight size={15}/></Link></section><section className="quick-links card-surface"><div className="eyebrow">QUICK ACCESS</div><Link href="/admin/apps" data-testid="link-quick-apps"><span className="quick-icon"><AppWindow size={18}/></span><div><b>App requests</b><small>Review, lock or unlock downloads</small></div><ArrowRight size={16}/></Link><Link href="/admin/settings" data-testid="link-quick-settings"><span className="quick-icon"><Settings2 size={18}/></span><div><b>Service settings</b><small>Payment methods and contacts</small></div><ArrowRight size={16}/></Link></section></div></>}
   </AdminShell></AdminGate>;
 }
 function formatStorageGb(bytes:number) {
@@ -2055,6 +2082,7 @@ function AdminApps() {
   const buildEstimateMinutes=publicConfig.data?.buildEstimateMinutes??60;
   const downloadPolicy=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
   const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const qc=useQueryClient();const result=query.data;
+  const apkConcurrencyLimit=result?.apkConcurrencyLimit??2;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
   const toggleGlobalDownloadPolicy=()=>{
     const settings=downloadPolicy.data;
@@ -2155,8 +2183,8 @@ function AdminApps() {
             {queueOnly&&<td className="font-mono" data-testid={`text-queue-number-${app.pin}`}>{app.queueNumber===null||app.queueNumber===undefined?'—':`#${app.queueNumber}`}</td>}
             <td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small><small className="app-download-summary" data-testid={`text-app-download-count-${app.pin}`}>APK downloads <b>{(app.downloadCount ?? 0).toLocaleString()}</b></small></td>
             <td><a href={app.websiteUrl} target="_blank" rel="noreferrer" className="table-link">{app.websiteUrl}<ExternalLink size={12}/></a></td>
-            <td><span className={`status-pill status-${app.status}`}>{app.status}</span></td>
-            <td><span>{new Date(app.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.queueNumber!==null&&app.queueNumber!==undefined?`${app.status==='building'?'Active request':'Waiting request'} · ${Math.max(0,Math.floor((Date.now()-Date.parse(app.createdAt))/60_000))} min · queue #${app.queueNumber} · est. ready ${new Date(Date.parse(app.createdAt)+app.queueNumber*buildEstimateMinutes*60_000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}`:'Queue estimate unavailable'}</small>}</td>
+             <td><span className={`status-pill status-${app.status}`}>{app.status}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.status==='building'?'Running on GitHub':app.githubBuildDispatchedAt?'Waiting for a GitHub runner':'Waiting for an APK runner slot'}</small>}</td>
+             <td><span>{new Date(app.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.queueNumber!==null&&app.queueNumber!==undefined?`${app.status==='building'?'Active request':'Waiting request'} · ${Math.max(0,Math.floor((Date.now()-Date.parse(app.createdAt))/60_000))} min · queue #${app.queueNumber} · est. ready ${new Date(Date.parse(app.createdAt)+Math.ceil(app.queueNumber/apkConcurrencyLimit)*buildEstimateMinutes*60_000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}`:'Queue estimate unavailable'}</small>}</td>
             <td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td>
             <td>{Date.parse(app.profileExpiresAt)<=Date.now()
               ? <button className="small-action playstore-action" type="button" disabled aria-label={`Play Store profile expired for ${app.appName}`} title="The 14-day app profile has expired." data-testid={`button-generate-playstore-${app.pin}`}>Profile expired</button>

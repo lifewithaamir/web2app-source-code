@@ -256,7 +256,7 @@ async function createAppRequest(
     cookie: deviceCookie,
   });
   assert.equal(created.response.status, 201, "valid CAPTCHA should create an app request");
-  assert.equal(created.data.status, "building");
+  assert.equal(created.data.status, "queued");
   assert.match(created.data.pin, /^[A-Za-z0-9_~-]{6}$/, "new requests should receive a unique six-character PIN");
   const storedSequence = await pool.query(
     "SELECT sequence_id FROM web2app_app_requests WHERE pin = $1",
@@ -285,9 +285,9 @@ async function createAppRequest(
     "the response should include a queue-based estimated wait",
   );
   assert.equal(
-    created.data.estimatedWaitMinutes % created.data.queueNumber,
-    0,
-    "the estimated wait should scale by the configured per-build estimate",
+    created.data.estimatedWaitMinutes,
+    Math.ceil(created.data.queueNumber / 2) * 60,
+    "the estimated wait should account for two parallel APK runners",
   );
   pins.push(created.data.pin);
   const stored = await pool.query(
@@ -317,7 +317,15 @@ async function createAppRequest(
   );
   objectKeys.add(storedRequest.build_upload_object_key);
 
-  const dispatch = globalThis.__capturedDispatches?.at(-1);
+  let dispatch = globalThis.__capturedDispatches?.findLast(
+    (entry) => entry.client_payload?.pin === created.data.pin,
+  );
+  for (let attempt = 0; !dispatch && attempt < 40; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    dispatch = globalThis.__capturedDispatches?.findLast(
+      (entry) => entry.client_payload?.pin === created.data.pin,
+    );
+  }
   assert.ok(dispatch, "app creation should dispatch a GitHub repository event");
   assert.equal(dispatch.event_type, "web2app_build");
   assert.ok(
@@ -341,6 +349,7 @@ async function createAppRequest(
     "customer dispatch should include the request creation time for end-to-end timing",
   );
   assert.ok(dispatch.client_payload.callbacks.artifactUploadUrl);
+  assert.ok(dispatch.client_payload.callbacks.startedUrl);
   assert.ok(dispatch.client_payload.callbacks.completeUrl);
   assert.ok(dispatch.client_payload.callbacks.failedUrl);
   return {
@@ -1911,6 +1920,8 @@ test(
   );
   assert.match(workflow, /client_payload\.callbacks\.completeUrl/);
   assert.match(workflow, /client_payload\.callbacks\.failedUrl/);
+  assert.match(workflow, /client_payload\.callbacks\.startedUrl/);
+  assert.match(workflow, /cancelled\(\)/);
   assert.match(
     workflow,
     /name: Upload APK[\s\S]*?if: github\.event_name == 'workflow_dispatch'/,

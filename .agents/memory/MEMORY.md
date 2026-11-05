@@ -1,6 +1,7 @@
 - [Orval Zod exports](orval-zod-exports.md) — after codegen, keep the Zod barrel from star-exporting duplicate generated params.
 - [Pino test bundles](pino-test-bundles.md) — esbuild's Pino plugin adds worker entrypoints; keep generated output names distinct in test bundles.
 - [Build ETA calibration](build-eta-calibration.md) — use a configurable 60-minute baseline per active queue position; recalibrate from completed customer builds.
+- [GitHub Actions usage visibility](github-actions-usage-visibility.md) — report repository-only usage as an estimate unless account-level billing data is actually available.
 - [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.
 - [Product and APK preview scope](product-preview-scope.md) — the customer-facing product is one website; its phone mockup is illustrative, while Expo source builds the actual APK.
 - [PWA install detection](pwa-install-detection.md) — offer native install where available, but a regular browser tab cannot universally detect an installed PWA.

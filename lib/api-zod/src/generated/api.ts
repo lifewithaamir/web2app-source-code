@@ -159,6 +159,36 @@ export const GetPublicFileResponse = zod.unknown()
 
 
 /**
+ * @summary Record that a GitHub runner started an APK build
+ */
+export const markApkBuildStartedPathPinMin = 6;
+export const markApkBuildStartedPathPinMax = 12;
+
+
+export const markApkBuildStartedPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
+
+
+export const MarkApkBuildStartedParams = zod.object({
+  "pin": zod.coerce.string().min(markApkBuildStartedPathPinMin).max(markApkBuildStartedPathPinMax).regex(markApkBuildStartedPathPinRegExp)
+})
+
+export const MarkApkBuildStartedQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const markApkBuildStartedBodyRunIdRegExp = new RegExp('^\\d{1,24}$');
+
+
+export const MarkApkBuildStartedBody = zod.object({
+  "runId": zod.string().regex(markApkBuildStartedBodyRunIdRegExp)
+})
+
+export const MarkApkBuildStartedResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
  * @summary Verify an uploaded APK and mark the build ready
  */
 export const completeBuildUploadPathPinMin = 6;
@@ -542,6 +572,29 @@ export const GetAdminDashboardResponse = zod.object({
 
 
 /**
+ * @summary Get GitHub Actions minutes and runner queue capacity
+ */
+export const GetAdminGitHubActionsCapacityResponse = zod.object({
+  "includedMinutes": zod.number().nullable(),
+  "usedMinutes": zod.number().nullable(),
+  "remainingMinutes": zod.number().nullable(),
+  "estimatedApkBuilds": zod.number().nullable(),
+  "estimatedAabBuilds": zod.number().nullable(),
+  "apkAverageMinutes": zod.number(),
+  "aabAverageMinutes": zod.number(),
+  "maxParallelBuilds": zod.number(),
+  "source": zod.enum(['account_billing', 'repository_estimate', 'unavailable']),
+  "scope": zod.enum(['account', 'repository', 'unavailable']),
+  "unlimited": zod.boolean(),
+  "note": zod.string(),
+  "billingUrl": zod.string(),
+  "queuedBuilds": zod.number(),
+  "waitingForRunner": zod.number(),
+  "runningBuilds": zod.number()
+})
+
+
+/**
  * @summary Get storage usage and the automatic cleanup limit
  */
 export const getAdminStorageUsageResponseLimitBytesMin = 100000000;
@@ -815,6 +868,8 @@ export const listAdminAppsResponseItemsItemDownloadCountMultipleOf = 1;
 
 export const listAdminAppsResponseItemsItemQueueNumberMultipleOf = 1;
 
+export const listAdminAppsResponseApkConcurrencyLimitMax = 4;
+
 
 
 export const ListAdminAppsResponse = zod.object({
@@ -825,6 +880,8 @@ export const ListAdminAppsResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
+  "githubBuildDispatchedAt": zod.coerce.date().nullable(),
+  "githubBuildStartedAt": zod.coerce.date().nullable(),
   "downloadCount": zod.number().min(listAdminAppsResponseItemsItemDownloadCountMin).multipleOf(listAdminAppsResponseItemsItemDownloadCountMultipleOf),
   "expiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),
@@ -838,7 +895,8 @@ export const ListAdminAppsResponse = zod.object({
 })),
   "page": zod.number(),
   "pageSize": zod.number(),
-  "total": zod.number()
+  "total": zod.number(),
+  "apkConcurrencyLimit": zod.number().min(1).max(listAdminAppsResponseApkConcurrencyLimitMax)
 })
 
 
@@ -1363,6 +1421,8 @@ export const UpdateAdminAppResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
+  "githubBuildDispatchedAt": zod.coerce.date().nullable(),
+  "githubBuildStartedAt": zod.coerce.date().nullable(),
   "downloadCount": zod.number().min(updateAdminAppResponseDownloadCountMin).multipleOf(updateAdminAppResponseDownloadCountMultipleOf),
   "expiresAt": zod.coerce.date(),
   "profileExpiresAt": zod.coerce.date(),

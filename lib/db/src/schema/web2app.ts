@@ -30,6 +30,12 @@ export const appRequestsTable = pgTable(
     status: varchar("status", { length: 16 }).notNull().default("queued"),
     isUnlocked: boolean("is_unlocked").notNull().default(false),
     githubRunId: text("github_run_id"),
+    githubBuildDispatchedAt: timestamp("github_build_dispatched_at", {
+      withTimezone: true,
+    }),
+    githubBuildStartedAt: timestamp("github_build_started_at", {
+      withTimezone: true,
+    }),
     githubArtifactId: text("github_artifact_id"),
     buildUploadObjectKey: text("build_upload_object_key"),
     apkObjectKey: text("apk_object_key"),

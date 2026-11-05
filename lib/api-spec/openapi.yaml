@@ -170,6 +170,47 @@ paths:
                 format: binary
         "404":
           description: File not found
+  /internal/builds/{pin}/started:
+    post:
+      operationId: markApkBuildStarted
+      tags: [apps]
+      summary: Record that a GitHub runner started an APK build
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 12
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                runId:
+                  type: string
+                  pattern: "^\\d{1,24}$"
+              required: [runId]
+      responses:
+        "200":
+          description: Runner start recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Invalid workflow run ID
+        "401":
+          description: Invalid build callback token
   /internal/builds/{pin}/complete:
     post:
       operationId: completeBuildUpload
@@ -551,6 +592,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminDashboard"
+  /admin/github-actions-capacity:
+    get:
+      operationId: getAdminGitHubActionsCapacity
+      tags: [admin]
+      summary: Get GitHub Actions minutes and runner queue capacity
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: GitHub usage estimate and APK queue status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGitHubActionsCapacity"
   /admin/storage:
     get:
       operationId: getAdminStorageUsage
@@ -1995,6 +2050,44 @@ components:
           items:
             $ref: "#/components/schemas/AdminDashboardActivityPoint"
       required: [dailyVisitors, returningVisitors, totalApps, buildsInProgress, readyApps, unlockedApps, playStoreInquiries, activity]
+    AdminGitHubActionsCapacity:
+      type: object
+      properties:
+        includedMinutes:
+          type: ["number", "null"]
+        usedMinutes:
+          type: ["number", "null"]
+        remainingMinutes:
+          type: ["number", "null"]
+        estimatedApkBuilds:
+          type: ["number", "null"]
+        estimatedAabBuilds:
+          type: ["number", "null"]
+        apkAverageMinutes:
+          type: number
+        aabAverageMinutes:
+          type: number
+        maxParallelBuilds:
+          type: number
+        source:
+          type: string
+          enum: [account_billing, repository_estimate, unavailable]
+        scope:
+          type: string
+          enum: [account, repository, unavailable]
+        unlimited:
+          type: boolean
+        note:
+          type: string
+        billingUrl:
+          type: string
+        queuedBuilds:
+          type: number
+        waitingForRunner:
+          type: number
+        runningBuilds:
+          type: number
+      required: [includedMinutes, usedMinutes, remainingMinutes, estimatedApkBuilds, estimatedAabBuilds, apkAverageMinutes, aabAverageMinutes, maxParallelBuilds, source, scope, unlimited, note, billingUrl, queuedBuilds, waitingForRunner, runningBuilds]
     AdminDashboardActivityPoint:
       type: object
       properties:
@@ -2070,6 +2163,12 @@ components:
         createdAt:
           type: string
           format: date-time
+        githubBuildDispatchedAt:
+          type: ["string", "null"]
+          format: date-time
+        githubBuildStartedAt:
+          type: ["string", "null"]
+          format: date-time
         downloadCount:
           type: number
           minimum: 0
@@ -2097,7 +2196,7 @@ components:
           type: ["number", "null"]
           minimum: 1
           multipleOf: 1
-      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, downloadCount, expiresAt, profileExpiresAt, playStoreStatus]
+      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, githubBuildDispatchedAt, githubBuildStartedAt, downloadCount, expiresAt, profileExpiresAt, playStoreStatus]
     AdminAppStatus:
       type: string
       enum: [queued, building, ready, failed, expired]
@@ -2114,7 +2213,11 @@ components:
           type: number
         total:
           type: number
-      required: [items, page, pageSize, total]
+        apkConcurrencyLimit:
+          type: number
+          minimum: 1
+          maximum: 4
+      required: [items, page, pageSize, total, apkConcurrencyLimit]
     AdminPlayStorePackageStatus:
       type: string
       enum: [available, building, ready, failed, removed_early, expired]

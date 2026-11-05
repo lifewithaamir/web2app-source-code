@@ -12,4 +12,9 @@ export interface AdminAppPage {
   page: number;
   pageSize: number;
   total: number;
+  /**
+     * @minimum 1
+     * @maximum 4
+     */
+  apkConcurrencyLimit: number;
 }

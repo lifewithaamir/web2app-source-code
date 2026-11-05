@@ -16,6 +16,7 @@ import {
   DeletePaymentMethodResponse,
   ExtendAdminSessionResponse,
   GetAdminDashboardResponse,
+  GetAdminGitHubActionsCapacityResponse,
   GetAdminSessionResponse,
   GetAdminTotpSecurityResponse,
   ListAdminAppsQueryParams,
@@ -129,6 +130,7 @@ import {
 import { logger } from "../lib/logger";
 import {
   dispatchPlayStoreBuild,
+  getGitHubActionsCapacity,
   findPlayStoreWorkflowRun,
   getPlayStoreWorkflowFailureStep,
   getPlayStoreWorkflowRun,
@@ -138,6 +140,7 @@ import {
   requestPlayStoreWorkflowCancellation,
   type PlayStoreWorkflowRun,
 } from "../lib/builds";
+import { apkBuildConcurrencyLimit } from "../lib/apk-build-queue";
 import { deleteBuildArtifact } from "../lib/github-artifacts";
 import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
 import {
@@ -617,6 +620,43 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
   );
 });
 
+router.get("/admin/github-actions-capacity", requireAdmin, async (_req, res) => {
+  const [capacity, queuedBuilds, waitingForRunner, runningBuilds] =
+    await Promise.all([
+      getGitHubActionsCapacity(),
+      db
+        .select({ value: count() })
+        .from(appRequestsTable)
+        .where(
+          and(
+            eq(appRequestsTable.status, "queued"),
+            isNull(appRequestsTable.githubBuildDispatchedAt),
+          ),
+        ),
+      db
+        .select({ value: count() })
+        .from(appRequestsTable)
+        .where(
+          and(
+            eq(appRequestsTable.status, "queued"),
+            sql`${appRequestsTable.githubBuildDispatchedAt} IS NOT NULL`,
+          ),
+        ),
+      db
+        .select({ value: count() })
+        .from(appRequestsTable)
+        .where(eq(appRequestsTable.status, "building")),
+    ]);
+  res.json(
+    GetAdminGitHubActionsCapacityResponse.parse({
+      ...capacity,
+      queuedBuilds: Number(queuedBuilds[0]?.value ?? 0),
+      waitingForRunner: Number(waitingForRunner[0]?.value ?? 0),
+      runningBuilds: Number(runningBuilds[0]?.value ?? 0),
+    }),
+  );
+});
+
 function adminStorageUsagePayload(snapshot: Awaited<ReturnType<typeof getStorageUsageSnapshot>>) {
   return {
     limitBytes: snapshot.limitBytes,
@@ -721,6 +761,8 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         status: appRequestsTable.status,
         isUnlocked: appRequestsTable.isUnlocked,
         createdAt: appRequestsTable.createdAt,
+        githubBuildDispatchedAt: appRequestsTable.githubBuildDispatchedAt,
+        githubBuildStartedAt: appRequestsTable.githubBuildStartedAt,
         downloadCount: appRequestsTable.successfulDownloadCount,
         expiresAt: appRequestsTable.expiresAt,
         profileExpiresAt: sql<Date>`COALESCE(
@@ -756,6 +798,12 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         createdAt: toIsoTimestamp(app.createdAt),
         expiresAt: toIsoTimestamp(app.expiresAt),
         profileExpiresAt: toIsoTimestamp(app.profileExpiresAt),
+        githubBuildDispatchedAt: app.githubBuildDispatchedAt
+          ? toIsoTimestamp(app.githubBuildDispatchedAt)
+          : null,
+        githubBuildStartedAt: app.githubBuildStartedAt
+          ? toIsoTimestamp(app.githubBuildStartedAt)
+          : null,
         playStorePackageGeneratedAt: app.playStorePackageGeneratedAt
           ? toIsoTimestamp(app.playStorePackageGeneratedAt)
           : null,
@@ -763,6 +811,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
       page,
       pageSize,
       total: Number(totalRows[0]?.value ?? 0),
+      apkConcurrencyLimit: apkBuildConcurrencyLimit(),
     }),
   );
 });

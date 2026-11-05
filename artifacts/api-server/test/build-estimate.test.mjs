@@ -25,14 +25,16 @@ test("defaults each active queue position to a 60-minute estimate", () => {
   withEstimate(undefined, () => {
     assert.equal(buildEstimateMinutesFromEnv(), 60);
     assert.equal(estimateQueueWaitMinutes(1), 60);
-    assert.equal(estimateQueueWaitMinutes(3), 180);
+    assert.equal(estimateQueueWaitMinutes(2), 60);
+    assert.equal(estimateQueueWaitMinutes(3), 120);
   });
 });
 
 test("keeps the build estimate configurable", () => {
   withEstimate("25", () => {
     assert.equal(buildEstimateMinutesFromEnv(), 25);
-    assert.equal(estimateQueueWaitMinutes(2), 50);
+    assert.equal(estimateQueueWaitMinutes(2), 25);
+    assert.equal(estimateQueueWaitMinutes(3), 50);
   });
 });
 

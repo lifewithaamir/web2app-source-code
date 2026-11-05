@@ -56,6 +56,7 @@ validateStorageConfiguration();
 const { default: app } = await import("./app");
 const { startExpiryCleanupWorker } = await import("./lib/expiry-cleanup");
 const { startStorageCapacityWorker } = await import("./lib/storage-capacity");
+const { startApkBuildQueueWorker } = await import("./lib/apk-build-queue");
 const { pool } = await import("@workspace/db");
 
 const rawPort = process.env["PORT"] ?? "8080";
@@ -69,6 +70,7 @@ const server = app.listen(port, "0.0.0.0", () => {
   logger.info({ port }, "Server listening");
   startExpiryCleanupWorker();
   startStorageCapacityWorker();
+  startApkBuildQueueWorker();
   startSystemLogCleanupWorker();
 });
 

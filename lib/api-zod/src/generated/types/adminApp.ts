@@ -15,6 +15,10 @@ export interface AdminApp {
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: Date;
+  /** @nullable */
+  githubBuildDispatchedAt: Date | null;
+  /** @nullable */
+  githubBuildStartedAt: Date | null;
   /** @minimum 0 */
   downloadCount: number;
   expiresAt: Date;

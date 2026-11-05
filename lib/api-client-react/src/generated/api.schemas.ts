@@ -467,6 +467,48 @@ export interface AdminDashboard {
   activity: AdminDashboardActivityPoint[];
 }
 
+export type AdminGitHubActionsCapacitySource = typeof AdminGitHubActionsCapacitySource[keyof typeof AdminGitHubActionsCapacitySource];
+
+
+export const AdminGitHubActionsCapacitySource = {
+  account_billing: 'account_billing',
+  repository_estimate: 'repository_estimate',
+  unavailable: 'unavailable',
+} as const;
+
+export type AdminGitHubActionsCapacityScope = typeof AdminGitHubActionsCapacityScope[keyof typeof AdminGitHubActionsCapacityScope];
+
+
+export const AdminGitHubActionsCapacityScope = {
+  account: 'account',
+  repository: 'repository',
+  unavailable: 'unavailable',
+} as const;
+
+export interface AdminGitHubActionsCapacity {
+  /** @nullable */
+  includedMinutes: number | null;
+  /** @nullable */
+  usedMinutes: number | null;
+  /** @nullable */
+  remainingMinutes: number | null;
+  /** @nullable */
+  estimatedApkBuilds: number | null;
+  /** @nullable */
+  estimatedAabBuilds: number | null;
+  apkAverageMinutes: number;
+  aabAverageMinutes: number;
+  maxParallelBuilds: number;
+  source: AdminGitHubActionsCapacitySource;
+  scope: AdminGitHubActionsCapacityScope;
+  unlimited: boolean;
+  note: string;
+  billingUrl: string;
+  queuedBuilds: number;
+  waitingForRunner: number;
+  runningBuilds: number;
+}
+
 export interface AdminStorageUsage {
   /** @minimum 100000000 */
   limitBytes: number;
@@ -522,6 +564,10 @@ export interface AdminApp {
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: string;
+  /** @nullable */
+  githubBuildDispatchedAt: string | null;
+  /** @nullable */
+  githubBuildStartedAt: string | null;
   /** @minimum 0 */
   downloadCount: number;
   expiresAt: string;
@@ -547,6 +593,11 @@ export interface AdminAppPage {
   page: number;
   pageSize: number;
   total: number;
+  /**
+     * @minimum 1
+     * @maximum 4
+     */
+  apkConcurrencyLimit: number;
 }
 
 export type AdminPlayStoreRequestLogoRatio = typeof AdminPlayStoreRequestLogoRatio[keyof typeof AdminPlayStoreRequestLogoRatio];
@@ -798,6 +849,15 @@ export interface ContactInput {
 
 export type UploadLocalObjectParams = {
 token: string;
+};
+
+export type MarkApkBuildStartedParams = {
+token: string;
+};
+
+export type MarkApkBuildStartedBody = {
+  /** @pattern ^\d{1,24}$ */
+  runId: string;
 };
 
 export type CompleteBuildUploadParams = {

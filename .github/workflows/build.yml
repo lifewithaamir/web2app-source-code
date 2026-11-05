@@ -1,4 +1,5 @@
 name: Build Android APK
+run-name: Build APK for PIN ${{ github.event.client_payload.pin || 'manual' }}
 
 on:
   workflow_dispatch:
@@ -13,17 +14,31 @@ jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.app) }}
       APK_UPLOAD_URL: ${{ github.event.client_payload.callbacks.artifactUploadUrl }}
       BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
       BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
+      BUILD_STARTED_URL: ${{ github.event.client_payload.callbacks.startedUrl }}
 
     steps:
       - name: Capture customer runner start
         id: customer_timing
         if: github.event_name == 'repository_dispatch'
         run: echo "started_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+
+      - name: Mark APK build as running
+        if: github.event_name == 'repository_dispatch'
+        env:
+          BUILD_STARTED_URL: ${{ github.event.client_payload.callbacks.startedUrl }}
+          BUILD_RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "::add-mask::$BUILD_STARTED_URL"
+          CALLBACK_BODY="$(jq -cn --arg runId "$BUILD_RUN_ID" '{runId: $runId}')"
+          CALLBACK_URL="$BUILD_STARTED_URL" \
+          CALLBACK_BODY="$CALLBACK_BODY" \
+            bash .github/scripts/retry-api-callback.sh
 
       - name: Checkout source
         uses: actions/checkout@v4
@@ -110,7 +125,7 @@ jobs:
             bash .github/scripts/retry-api-callback.sh
 
       - name: Mark app request failed
-        if: failure() && github.event_name == 'repository_dispatch'
+        if: (failure() || cancelled()) && github.event_name == 'repository_dispatch'
         env:
           BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
         run: |

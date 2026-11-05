@@ -29,10 +29,10 @@ import {
 } from "../lib/auth";
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import {
-  dispatchBuild,
   publicUrl,
   requestPlayStoreWorkflowCancellation,
 } from "../lib/builds";
+import { processApkBuildQueue } from "../lib/apk-build-queue";
 import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
 import { generateNextID } from "../lib/request-id";
 import {
@@ -429,7 +429,7 @@ router.post("/apps", async (req, res) => {
               logoObjectKey: input.logoObjectKey ?? null,
               selectedLanguages: input.selectedLanguages,
               defaultLanguage: input.defaultLanguage,
-              status: "building",
+              status: "queued",
               expiresAt,
               playStoreProfileExpiresAt,
             })
@@ -461,7 +461,6 @@ router.post("/apps", async (req, res) => {
 
   const uploadToken = randomBytes(32).toString("hex");
   const apkObjectKey = createObjectKey(APK_MIME);
-  const uploadExpiresAt = new Date(Date.now() + 3 * 60 * 60 * 1000);
   try {
     await createUploadTicketWithCapacity({
       tokenHash: tokenDigest(uploadToken),
@@ -469,7 +468,7 @@ router.post("/apps", async (req, res) => {
       contentType: APK_MIME,
       sizeBytes: BUILD_UPLOAD_LIMIT,
       purpose: "apk_build",
-      expiresAt: uploadExpiresAt,
+      expiresAt: created.expiresAt,
     });
   } catch (error) {
     await db.delete(appRequestsTable).where(eq(appRequestsTable.id, created.id));
@@ -497,47 +496,9 @@ router.post("/apps", async (req, res) => {
     .set({ buildUploadObjectKey: apkObjectKey })
     .where(eq(appRequestsTable.id, created.id));
 
-  let status = "building";
-  let errorMessage: string | null = null;
-  try {
-    const uploadUrl = await createUploadUrl({
-      objectKey: apkObjectKey,
-      contentType: APK_MIME,
-      token: uploadToken,
-    });
-    await dispatchBuild({
-      pin: created.pin,
-      buildRequestedAt: created.createdAt.toISOString(),
-      app: {
-        appName: created.appName,
-        websiteUrl: created.websiteUrl,
-        themeColor: created.themeColor,
-        logoUrl: created.logoObjectKey
-          ? publicUrl(`/api/files/${created.logoObjectKey}`)
-          : null,
-        selectedLanguages: created.selectedLanguages,
-        defaultLanguage: created.defaultLanguage,
-      },
-      callbacks: {
-        artifactUploadUrl: publicUrl(uploadUrl),
-        completeUrl: publicUrl(`/api/internal/builds/${created.pin}/complete?token=${encodeURIComponent(uploadToken)}`),
-        failedUrl: publicUrl(`/api/internal/builds/${created.pin}/failed?token=${encodeURIComponent(uploadToken)}`),
-      },
-    });
-  } catch (error) {
-    logger.error({ err: error, pin: created.pin }, "App build could not be dispatched");
-    status = "failed";
-    errorMessage =
-      error instanceof Error && error.message.includes("PUBLIC_BASE_URL")
-        ? "Build service setup is incomplete. Please contact support."
-        : "The build could not be started. Please contact support.";
-    await db
-      .update(appRequestsTable)
-      .set({ status, buildError: errorMessage })
-      .where(eq(appRequestsTable.id, created.id));
-  }
-
-  const queueNumber = status === "failed" ? null : await getQueueNumber(created);
+  void processApkBuildQueue();
+  const status = "queued";
+  const queueNumber = await getQueueNumber(created);
   const estimatedWaitMinutes =
     queueNumber === null ? null : estimateQueueWaitMinutes(queueNumber);
   const estimatedReadyAt =
@@ -755,6 +716,35 @@ async function findBuildTicket(pin: string, token: string) {
   return ticket ? { app, ticket } : null;
 }
 
+router.post("/internal/builds/:pin/started", async (req, res) => {
+  const pin = String(req.params.pin);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const build = await findBuildTicket(pin, token);
+  if (!build) {
+    res.status(401).json({ message: "Build callback token is invalid or expired." });
+    return;
+  }
+  const runId = typeof req.body?.runId === "string" ? req.body.runId : "";
+  if (!/^\d{1,24}$/.test(runId)) {
+    res.status(400).json({ message: "GitHub workflow run ID is invalid." });
+    return;
+  }
+  await db
+    .update(appRequestsTable)
+    .set({
+      status: "building",
+      githubRunId: runId,
+      githubBuildStartedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(appRequestsTable.id, build.app.id),
+        inArray(appRequestsTable.status, ["queued", "building"]),
+      ),
+    );
+  res.json({ success: true });
+});
+
 router.post("/internal/builds/:pin/complete", async (req, res) => {
   const pin = String(req.params.pin);
   const token = typeof req.query.token === "string" ? req.query.token : "";
@@ -807,6 +797,7 @@ router.post("/internal/builds/:pin/complete", async (req, res) => {
       logger.warn({ err: error, pin }, "Could not update public successful-build metrics");
     }
   }
+  void processApkBuildQueue();
   res.json({ success: true });
 });
 
@@ -826,6 +817,10 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
     .update(appRequestsTable)
     .set({ status: "failed", buildError: message, buildUploadObjectKey: null })
     .where(eq(appRequestsTable.id, build.app.id));
+  await db
+    .delete(uploadTicketsTable)
+    .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
+  void processApkBuildQueue();
   res.json({ success: true });
 });
 

@@ -27,6 +27,7 @@ import type {
   AdminAppPage,
   AdminAppUpdate,
   AdminDashboard,
+  AdminGitHubActionsCapacity,
   AdminLoginInput,
   AdminLoginOptions,
   AdminPlayStorePackageInput,
@@ -74,6 +75,8 @@ import type {
   ListAdminAppsParams,
   ListAdminPlayStoreRequestsParams,
   ListAdminSystemLogsParams,
+  MarkApkBuildStartedBody,
+  MarkApkBuildStartedParams,
   PaymentMethod,
   PaymentMethodInput,
   PlayStoreBuildStartedInput,
@@ -715,6 +718,87 @@ export function useGetPublicFile<TData = Awaited<ReturnType<typeof getPublicFile
 
 
 
+
+export const getMarkApkBuildStartedUrl = (pin: string,
+    params: MarkApkBuildStartedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/internal/builds/${pin}/started?${stringifiedParams}` : `/api/internal/builds/${pin}/started`
+}
+
+/**
+ * @summary Record that a GitHub runner started an APK build
+ */
+export const markApkBuildStarted = async (pin: string,
+    markApkBuildStartedBody: MarkApkBuildStartedBody,
+    params: MarkApkBuildStartedParams, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getMarkApkBuildStartedUrl(pin,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(markApkBuildStartedBody)
+  }
+);}
+
+
+
+
+
+export const getMarkApkBuildStartedMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markApkBuildStarted>>, TError,{pin: string;data: BodyType<MarkApkBuildStartedBody>;params: MarkApkBuildStartedParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markApkBuildStarted>>, TError,{pin: string;data: BodyType<MarkApkBuildStartedBody>;params: MarkApkBuildStartedParams}, TContext> => {
+
+const mutationKey = ['markApkBuildStarted'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markApkBuildStarted>>, {pin: string;data: BodyType<MarkApkBuildStartedBody>;params: MarkApkBuildStartedParams}> = (props) => {
+          const {pin,data,params} = props ?? {};
+
+          return  markApkBuildStarted(pin,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkApkBuildStartedMutationResult = NonNullable<Awaited<ReturnType<typeof markApkBuildStarted>>>
+    export type MarkApkBuildStartedMutationBody = BodyType<MarkApkBuildStartedBody>
+    export type MarkApkBuildStartedMutationError = ErrorType<void>
+
+    /**
+ * @summary Record that a GitHub runner started an APK build
+ */
+export const useMarkApkBuildStarted = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markApkBuildStarted>>, TError,{pin: string;data: BodyType<MarkApkBuildStartedBody>;params: MarkApkBuildStartedParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markApkBuildStarted>>,
+        TError,
+        {pin: string;data: BodyType<MarkApkBuildStartedBody>;params: MarkApkBuildStartedParams},
+        TContext
+      > => {
+      return useMutation(getMarkApkBuildStartedMutationOptions(options));
+    }
 
 export const getCompleteBuildUploadUrl = (pin: string,
     params: CompleteBuildUploadParams,) => {
@@ -2115,6 +2199,83 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminDashboardQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminGitHubActionsCapacityUrl = () => {
+
+
+
+
+  return `/api/admin/github-actions-capacity`
+}
+
+/**
+ * @summary Get GitHub Actions minutes and runner queue capacity
+ */
+export const getAdminGitHubActionsCapacity = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminGitHubActionsCapacity> => {
+
+  return customFetch<AdminGitHubActionsCapacity>(getGetAdminGitHubActionsCapacityUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminGitHubActionsCapacityQueryKey = () => {
+    return [
+    `/api/admin/github-actions-capacity`
+    ] as const;
+    }
+
+
+export const getGetAdminGitHubActionsCapacityQueryOptions = <TData = Awaited<ReturnType<typeof getAdminGitHubActionsCapacity>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminGitHubActionsCapacity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminGitHubActionsCapacityQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminGitHubActionsCapacity>>> = ({ signal }) => getAdminGitHubActionsCapacity({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminGitHubActionsCapacity>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminGitHubActionsCapacityQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminGitHubActionsCapacity>>>
+export type GetAdminGitHubActionsCapacityQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get GitHub Actions minutes and runner queue capacity
+ */
+
+export function useGetAdminGitHubActionsCapacity<TData = Awaited<ReturnType<typeof getAdminGitHubActionsCapacity>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminGitHubActionsCapacity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminGitHubActionsCapacityQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

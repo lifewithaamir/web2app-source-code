@@ -13,9 +13,21 @@ export type BuildDispatchPayload = {
   };
   callbacks: {
     artifactUploadUrl: string;
+    startedUrl: string;
     completeUrl: string;
     failedUrl: string;
   };
+};
+
+export type ApkWorkflowRun = {
+  id: string;
+  path: string;
+  status: string;
+  conclusion: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  updatedAt: string;
+  displayTitle: string;
 };
 
 export type PlayStoreDispatchPayload = {
@@ -54,6 +66,8 @@ export type PlayStoreWorkflowRun = {
   status: string;
   conclusion: string | null;
   createdAt: string;
+  startedAt: string | null;
+  updatedAt: string;
   displayTitle: string;
 };
 
@@ -101,6 +115,10 @@ function parsePlayStoreWorkflowRun(value: unknown): PlayStoreWorkflowRun | null 
     status: run.status,
     conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
     createdAt: run.created_at,
+    startedAt:
+      typeof run.run_started_at === "string" ? run.run_started_at : null,
+    updatedAt:
+      typeof run.updated_at === "string" ? run.updated_at : run.created_at,
     displayTitle:
       typeof run.display_title === "string" ? run.display_title : "",
   };
@@ -168,6 +186,264 @@ export async function listPlayStoreWorkflowRuns(): Promise<
     .filter((run): run is PlayStoreWorkflowRun =>
       Boolean(run && isPlayStoreWorkflowRun(run)),
     );
+}
+
+function parseApkWorkflowRun(value: unknown): ApkWorkflowRun | null {
+  if (!value || typeof value !== "object") return null;
+  const run = value as Record<string, unknown>;
+  if (
+    (typeof run.id !== "number" && typeof run.id !== "string") ||
+    typeof run.status !== "string" ||
+    typeof run.path !== "string" ||
+    typeof run.created_at !== "string" ||
+    typeof run.updated_at !== "string" ||
+    typeof run.display_title !== "string"
+  ) {
+    return null;
+  }
+  return {
+    id: String(run.id),
+    path: run.path,
+    status: run.status,
+    conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
+    createdAt: run.created_at,
+    startedAt: typeof run.run_started_at === "string" ? run.run_started_at : null,
+    updatedAt: run.updated_at,
+    displayTitle: run.display_title,
+  };
+}
+
+export async function listApkWorkflowRuns(): Promise<ApkWorkflowRun[]> {
+  const config = githubConfig();
+  const payload = await fetchGitHubJson<{ workflow_runs?: unknown[] }>(
+    config,
+    "/actions/workflows/build.yml/runs?event=repository_dispatch&per_page=100",
+  );
+  return (payload.workflow_runs ?? [])
+    .map(parseApkWorkflowRun)
+    .filter(
+      (run): run is ApkWorkflowRun =>
+        run !== null &&
+        run.path.split("@", 1)[0] === ".github/workflows/build.yml",
+    );
+}
+
+export async function getApkWorkflowRun(
+  runId: string,
+): Promise<ApkWorkflowRun | null> {
+  if (!/^\d{1,24}$/.test(runId)) return null;
+  const config = githubConfig();
+  const payload = await fetchGitHubJson<unknown>(
+    config,
+    `/actions/runs/${encodeURIComponent(runId)}`,
+  );
+  const run = parseApkWorkflowRun(payload);
+  if (!run || run.path.split("@", 1)[0] !== ".github/workflows/build.yml") {
+    return null;
+  }
+  return run;
+}
+
+export type GitHubActionsCapacity = {
+  includedMinutes: number | null;
+  usedMinutes: number | null;
+  remainingMinutes: number | null;
+  estimatedApkBuilds: number | null;
+  estimatedAabBuilds: number | null;
+  apkAverageMinutes: number;
+  aabAverageMinutes: number;
+  maxParallelBuilds: number;
+  source: "account_billing" | "repository_estimate" | "unavailable";
+  scope: "account" | "repository" | "unavailable";
+  unlimited: boolean;
+  note: string;
+  billingUrl: string;
+};
+
+const ACTIONS_CAPACITY_CACHE_MS = 60_000;
+let actionsCapacityCache:
+  | { expiresAt: number; value: GitHubActionsCapacity }
+  | undefined;
+
+function positiveMinutes(raw: string | undefined, fallback: number): number {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.ceil(value) : fallback;
+}
+
+function averageWorkflowMinutes(
+  values: Array<{ startedAt: string | null; updatedAt: string }>,
+  fallback: number,
+  now: number,
+): number {
+  const durations = values
+    .map((run) => {
+      const started = run.startedAt ? Date.parse(run.startedAt) : Number.NaN;
+      const ended = Date.parse(run.updatedAt);
+      if (!Number.isFinite(started) || !Number.isFinite(ended) || ended <= started) {
+        return null;
+      }
+      return Math.max(1, Math.ceil((Math.min(ended, now) - started) / 60_000));
+    })
+    .filter((value): value is number => value !== null)
+    .slice(0, 20);
+  if (!durations.length) return fallback;
+  return Math.max(
+    1,
+    Math.ceil(durations.reduce((total, duration) => total + duration, 0) / durations.length),
+  );
+}
+
+export async function getGitHubActionsCapacity(): Promise<GitHubActionsCapacity> {
+  if (actionsCapacityCache && actionsCapacityCache.expiresAt > Date.now()) {
+    return actionsCapacityCache.value;
+  }
+  const configuredIncludedMinutes = positiveMinutes(
+    process.env.GITHUB_ACTIONS_INCLUDED_MINUTES,
+    2_000,
+  );
+  const billingUrl = "https://github.com/settings/billing/usage";
+  const maxParallel = positiveMinutes(
+    process.env.GITHUB_APK_BUILD_CONCURRENCY,
+    2,
+  );
+  const apkFallback = positiveMinutes(
+    process.env.BUILD_ESTIMATE_MINUTES,
+    60,
+  );
+  const aabFallback = positiveMinutes(
+    process.env.PLAY_STORE_BUILD_ESTIMATE_MINUTES,
+    60,
+  );
+  const requestedParallelBuilds = positiveMinutes(
+    process.env.GITHUB_APK_BUILD_CONCURRENCY,
+    2,
+  );
+  const maxParallelBuilds =
+    requestedParallelBuilds >= 1 && requestedParallelBuilds <= 4
+      ? requestedParallelBuilds
+      : 2;
+
+  try {
+    const [apkRuns, playStoreRuns] = await Promise.all([
+      listApkWorkflowRuns(),
+      listPlayStoreWorkflowRuns(),
+    ]);
+    const config = githubConfig();
+    const repository = await fetchGitHubJson<{
+      private?: boolean;
+      owner?: { type?: string; id?: number; login?: string };
+    }>(config, "");
+    const isPublicRepository = repository.private === false;
+    let accountUsageMinutes: number | null = null;
+    let accountUsageAvailable = false;
+    const owner = repository.owner;
+    if (owner?.login) {
+      const nowForBilling = new Date();
+      const query = new URLSearchParams({
+        year: String(nowForBilling.getUTCFullYear()),
+        month: String(nowForBilling.getUTCMonth() + 1),
+        product: "Actions",
+      });
+      const endpoint =
+        owner.type === "Organization" && owner.id
+          ? `https://api.github.com/organizations/${owner.id}/settings/billing/usage/summary?${query}`
+          : `https://api.github.com/users/${encodeURIComponent(owner.login)}/settings/billing/usage/summary?${query}`;
+      const billingResponse = await fetch(endpoint, {
+        headers: githubHeaders(config.token),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (billingResponse.ok) {
+        const billingPayload = (await billingResponse.json()) as {
+          usageItems?: Array<{
+            product?: string;
+            unitType?: string;
+            grossQuantity?: number;
+          }>;
+        };
+        const actionsMinutes = (billingPayload.usageItems ?? [])
+          .filter(
+            (item) =>
+              item.product?.toLowerCase() === "actions" &&
+              item.unitType?.toLowerCase().includes("minute"),
+          )
+          .reduce((total, item) => total + Number(item.grossQuantity ?? 0), 0);
+        accountUsageMinutes = Math.ceil(actionsMinutes);
+        accountUsageAvailable = true;
+      }
+    }
+    const now = Date.now();
+    const monthStart = new Date();
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const inCurrentMonth = (createdAt: string) => {
+      const created = Date.parse(createdAt);
+      return Number.isFinite(created) && created >= monthStart.getTime();
+    };
+    const apkMonthRuns = apkRuns.filter((run) => inCurrentMonth(run.createdAt));
+    const aabMonthRuns = playStoreRuns.filter((run) => inCurrentMonth(run.createdAt));
+    const repositoryUsedMinutes = [
+      ...apkMonthRuns,
+      ...aabMonthRuns,
+    ].reduce((total, run) => {
+      if (!run.startedAt) return total;
+      const started = Date.parse(run.startedAt);
+      const ended = run.status === "completed" ? Date.parse(run.updatedAt) : now;
+      if (!Number.isFinite(started) || !Number.isFinite(ended) || ended <= started) {
+        return total;
+      }
+      return total + Math.max(1, Math.ceil((ended - started) / 60_000));
+    }, 0);
+    const includedMinutes = isPublicRepository ? null : configuredIncludedMinutes;
+    const usedMinutes = accountUsageAvailable
+      ? accountUsageMinutes
+      : repositoryUsedMinutes;
+    const remainingMinutes =
+      includedMinutes === null ? null : Math.max(0, includedMinutes - (usedMinutes ?? 0));
+    const apkAverageMinutes = averageWorkflowMinutes(apkRuns, apkFallback, now);
+    const aabAverageMinutes = averageWorkflowMinutes(playStoreRuns, aabFallback, now);
+    const value: GitHubActionsCapacity = {
+      includedMinutes: configuredIncludedMinutes,
+      usedMinutes,
+      remainingMinutes,
+      estimatedApkBuilds:
+        remainingMinutes === null ? null : Math.floor(remainingMinutes / apkAverageMinutes),
+      estimatedAabBuilds:
+        remainingMinutes === null ? null : Math.floor(remainingMinutes / aabAverageMinutes),
+      apkAverageMinutes,
+      aabAverageMinutes,
+      maxParallelBuilds,
+      source: accountUsageAvailable ? "account_billing" : "repository_estimate",
+      scope: accountUsageAvailable ? "account" : "repository",
+      unlimited: isPublicRepository,
+      note: isPublicRepository
+        ? "This public repository uses standard GitHub-hosted Linux runners, which do not use the private-repository included-minute allowance."
+        : accountUsageAvailable
+          ? "Account-wide Actions minutes are read from GitHub billing. Build counts are estimates based on recent workflow durations."
+          : "GitHub did not provide account-wide billing usage. This estimate counts only this repository; other repositories can share the allowance. The configured allowance defaults to 2,000 minutes; update GITHUB_ACTIONS_INCLUDED_MINUTES after a plan change.",
+      billingUrl,
+    };
+    actionsCapacityCache = { expiresAt: now + ACTIONS_CAPACITY_CACHE_MS, value };
+    return value;
+  } catch (error) {
+    logger.warn({ err: error }, "Could not read GitHub Actions run history for capacity estimate");
+    const value: GitHubActionsCapacity = {
+      includedMinutes: configuredIncludedMinutes,
+      usedMinutes: null,
+      remainingMinutes: null,
+      estimatedApkBuilds: null,
+      estimatedAabBuilds: null,
+      apkAverageMinutes: apkFallback,
+      aabAverageMinutes: aabFallback,
+      maxParallelBuilds,
+      source: "unavailable",
+      scope: "unavailable",
+      unlimited: false,
+      note: "GitHub Actions run history is unavailable. The allowance is a configured estimate, not a live account balance.",
+      billingUrl,
+    };
+    actionsCapacityCache = { expiresAt: Date.now() + ACTIONS_CAPACITY_CACHE_MS, value };
+    return value;
+  }
 }
 
 export async function getPlayStoreWorkflowFailureStep(

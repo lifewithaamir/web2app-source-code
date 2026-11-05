@@ -8,5 +8,13 @@ export function buildEstimateMinutesFromEnv(): number {
 }
 
 export function estimateQueueWaitMinutes(queueNumber: number): number {
-  return Math.max(1, queueNumber) * buildEstimateMinutesFromEnv();
+  const concurrency = Number(process.env.GITHUB_APK_BUILD_CONCURRENCY ?? 2);
+  const safeConcurrency =
+    Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 4
+      ? concurrency
+      : 2;
+  return (
+    Math.ceil(Math.max(1, queueNumber) / safeConcurrency) *
+    buildEstimateMinutesFromEnv()
+  );
 }
