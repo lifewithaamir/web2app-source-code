@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   adminSessionError: null as unknown,
   adminLogoutError: null as unknown,
   adminLoginOptions: { totpEnabled: false, captchaRequired: true },
+  adminLoginOptionsLoading: false,
   adminDashboardRefetch: vi.fn(),
   adminTotpEnabled: false,
   adminSiteSettings: {
@@ -210,8 +211,9 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       reset: vi.fn(),
     })),
     useGetAdminLoginOptions: vi.fn(() => ({
-      data: mocks.adminLoginOptions,
-      isLoading: false,
+      data: mocks.adminLoginOptionsLoading ? undefined : mocks.adminLoginOptions,
+      isLoading: mocks.adminLoginOptionsLoading,
+      isFetching: mocks.adminLoginOptionsLoading,
       isError: false,
       refetch: vi.fn(async () => ({ data: mocks.adminLoginOptions })),
     })),
@@ -417,6 +419,7 @@ beforeEach(() => {
   mocks.redirectToAdminLogin.mockClear();
   mocks.adminDashboardRefetch.mockReset().mockResolvedValue({ isError: false });
   mocks.adminLoginOptions = { totpEnabled: false, captchaRequired: true };
+  mocks.adminLoginOptionsLoading = false;
   mocks.adminTotpEnabled = false;
   mocks.adminSiteSettings = {
     demoVideoTitle: 'A quick look at the build process',
@@ -1281,6 +1284,23 @@ describe('customer PIN return flow', () => {
     });
   });
 
+  it('keeps login factors hidden until the complete sign-in options have loaded', async () => {
+    mocks.adminLoginOptionsLoading = true;
+    goTo('/admin/login');
+    const view = render(<App />);
+
+    expect(screen.getByTestId('admin-login-loading').getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByTestId('input-admin-login-id')).toBeNull();
+    expect(screen.queryByTestId('input-admin-captcha')).toBeNull();
+
+    mocks.adminLoginOptionsLoading = false;
+    view.rerender(<App />);
+
+    expect(await screen.findByTestId('input-admin-login-id')).toBeTruthy();
+    expect(screen.getByTestId('input-admin-captcha')).toBeTruthy();
+    expect(screen.queryByTestId('admin-login-loading')).toBeNull();
+  });
+
   it('uses the six-digit authenticator instead of CAPTCHA after enrollment', async () => {
     mocks.adminLoginOptions = { totpEnabled: true, captchaRequired: false };
     goTo('/admin/login');
@@ -1425,6 +1445,23 @@ describe('customer PIN return flow', () => {
     render(<App />);
 
     expect(await screen.findByTestId('link-admin-playstore')).toBeTruthy();
+  });
+
+  it('puts mobile admin links behind the hamburger and closes the drawer after navigation', async () => {
+    mocks.adminAuthenticated = true;
+    goTo('/admin/dashboard');
+    render(<App />);
+
+    const menu = await screen.findByTestId('button-admin-mobile-menu');
+    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(menu);
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    expect(nav.getAttribute('data-mobile-open')).toBe('true');
+
+    fireEvent.click(screen.getByTestId('link-admin-apps'));
+    expect(await screen.findByRole('heading', { name: 'App requests' })).toBeTruthy();
+    expect(screen.getByTestId('button-admin-mobile-menu').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('keeps the bare /admin path on the branded not-found page', async () => {
