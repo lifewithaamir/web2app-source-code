@@ -632,13 +632,86 @@ function clearAdminQueryCache(queryClient: QueryClient) {
     predicate: ({ queryKey }) => typeof queryKey[0] === 'string' && queryKey[0].startsWith('/api/admin/'),
   });
 }
-function LoadError({ retry, message }: { retry: () => void; message?: string }) {
-  return <LocalizedTree><div className="error-box" role="alert" data-testid="state-error">{message || 'We could not load this right now.'} <button className="inline-retry" onClick={retry} data-testid="button-retry"><RefreshCw size={13}/> Try again</button></div></LocalizedTree>;
+function FeedbackRefreshButton({
+  onRefresh,
+  isFetching = false,
+  label = 'Refresh',
+  workingLabel = 'Refreshing…',
+  successLabel = 'Updated',
+  failureLabel = 'Refresh failed',
+  className = 'btn-quiet',
+  testId,
+}: {
+  onRefresh: () => unknown | Promise<unknown>;
+  isFetching?: boolean;
+  label?: string;
+  workingLabel?: string;
+  successLabel?: string;
+  failureLabel?: string;
+  className?: string;
+  testId?: string;
+}) {
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState<'success' | 'error' | null>(null);
+  const feedbackTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
+  }, []);
+  const busy = pending || isFetching;
+  const run = async () => {
+    if (busy) return;
+    setPending(true);
+    setFeedback(null);
+    const startedAt = Date.now();
+    let failed = false;
+    try {
+      const result = await onRefresh();
+      failed = Boolean(
+        result
+        && typeof result === 'object'
+        && 'isError' in result
+        && result.isError,
+      );
+    } catch {
+      failed = true;
+    }
+    const remaining = Math.max(0, 400 - (Date.now() - startedAt));
+    if (remaining) await new Promise<void>((resolve) => window.setTimeout(resolve, remaining));
+    setPending(false);
+    setFeedback(failed ? 'error' : 'success');
+    if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = window.setTimeout(() => setFeedback(null), 2200);
+  };
+  const buttonLabel = busy ? workingLabel : feedback === 'success' ? successLabel : feedback === 'error' ? failureLabel : label;
+  return <button
+    type="button"
+    className={className}
+    onClick={() => void run()}
+    disabled={busy}
+    aria-busy={busy}
+    aria-label={buttonLabel}
+    data-testid={testId}
+  >
+    <RefreshCw size={14} className={busy ? 'spin' : undefined} aria-hidden="true"/>
+    <span aria-live="polite">{buttonLabel}</span>
+  </button>;
+}
+
+function LoadError({ retry, message }: { retry: () => unknown | Promise<unknown>; message?: string }) {
+  return <LocalizedTree><div className="error-box" role="alert" data-testid="state-error">{message || 'We could not load this right now.'} <FeedbackRefreshButton
+    className="inline-retry"
+    onRefresh={retry}
+    label="Try again"
+    workingLabel="Retrying…"
+    successLabel="Updated"
+    failureLabel="Retry failed"
+    testId="button-retry"
+  /></div></LocalizedTree>;
 }
 function Captcha({ image, onRefresh, disabled }: { image?: string; onRefresh: () => void; disabled?: boolean }) {
   return <LocalizedTree><div className="captcha-line">
     <div className="captcha-image" data-testid="captcha-image">{image ? <img src={image} alt="Security check"/> : <span>Loading check…</span>}</div>
-    <button type="button" className="captcha-refresh" onClick={onRefresh} disabled={disabled} aria-label="Refresh security check" data-testid="button-refresh-captcha"><RefreshCw size={16}/></button>
+    <button type="button" className="captcha-refresh" onClick={onRefresh} disabled={disabled} aria-busy={disabled} aria-label="Refresh security check" data-testid="button-refresh-captcha"><RefreshCw size={16} className={disabled?'spin':undefined}/></button>
   </div></LocalizedTree>;
 }
 
@@ -752,9 +825,16 @@ function Home() {
               <strong>Activity is temporarily unavailable.</strong>
               <p>The rest of the site is ready to use. Please try again in a moment.</p>
             </div>
-            <button type="button" className="activity-retry" onClick={() => { void impact.refetch(); }} data-testid="button-retry-public-activity">
-              <RefreshCw size={14}/> Try again
-            </button>
+            <FeedbackRefreshButton
+              className="activity-retry"
+              onRefresh={() => impact.refetch()}
+              isFetching={impact.isFetching}
+              label="Try again"
+              workingLabel="Retrying…"
+              successLabel="Loaded"
+              failureLabel="Retry failed"
+              testId="button-retry-public-activity"
+            />
           </div>
         ) : (
           <>
@@ -1529,7 +1609,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
      <Link href="/admin/google-ads" onClick={()=>setMobileNavOpen(false)} className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
      </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:finishLogout,onError:(error)=>{if(isUnauthorizedApiError(error))finishExpiredSession();}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button>{logout.isError&&!isUnauthorizedApiError(logout.error)&&<small className="logout-error" role="alert" data-testid="state-admin-logout-error">Sign out failed. Check your connection and try again.</small>}</div></aside>
           {mobileNavOpen&&<button type="button" className="admin-mobile-nav-backdrop" onClick={()=>setMobileNavOpen(false)} aria-label="Close admin navigation"/>}
-         <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><AdminSessionControls onExpired={finishExpiredSession}/><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{session.data?.authenticated&&session.isError&&!isUnauthorizedApiError(session.error)&&<div className="error-box" role="alert" data-testid="warning-admin-session-refresh">Session refresh failed. Your current session is still active; retry the check. <button className="inline-retry" onClick={()=>void session.refetch()} data-testid="button-retry-admin-session"><RefreshCw size={13}/> Try again</button></div>}{children}</main></div></div></LocalizedTree>;
+          <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><AdminSessionControls onExpired={finishExpiredSession}/><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{session.data?.authenticated&&session.isError&&!isUnauthorizedApiError(session.error)&&<div className="error-box" role="alert" data-testid="warning-admin-session-refresh">Session refresh failed. Your current session is still active; retry the check. <FeedbackRefreshButton className="inline-retry" onRefresh={()=>session.refetch()} isFetching={session.isFetching} label="Try again" workingLabel="Retrying…" successLabel="Checked" failureLabel="Retry failed" testId="button-retry-admin-session"/></div>}{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -1567,10 +1647,10 @@ function AdminDashboard() {
     ?Math.min(100,Math.round(capacity.usedMinutes/capacity.includedMinutes*100)):0;
   return <AdminGate><AdminShell active="dashboard"><div className="admin-page-heading"><div><div className="eyebrow">THE DAY, IN VIEW</div><h1>Operations overview</h1><p>A live read on app builds and customer activity.</p></div><div className="admin-dashboard-refresh"><button type="button" className="btn-quiet dashboard-refresh-button" onClick={()=>void refreshDashboard()} disabled={refreshPending} aria-busy={refreshPending} aria-label={refreshPending?'Refreshing dashboard':'Refresh dashboard'} data-testid="button-refresh-dashboard"><RefreshCw size={15} className={refreshPending?'spin':undefined} aria-hidden="true"/> {refreshPending?'Refreshing…':'Refresh'}</button>{refreshMessage&&<span className="dashboard-refresh-status" data-state={refreshPending?'pending':refreshResult??undefined} role="status" aria-live="polite" data-testid="status-dashboard-refresh">{refreshMessage}</span>}</div></div>
     {query.isLoading?<div className="dashboard-skeleton"><i/><i/><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:<><div className="metrics-grid">{rows.map(([label,value,note],i)=><article className={`metric-card ${i===2?'metric-focus':''}`} key={label as string} data-testid={`metric-${String(label).toLowerCase().replaceAll(' ','-')}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</div>
-     {capacityQuery.isLoading?<section className="github-capacity-card card-surface" data-testid="github-actions-capacity-loading">Loading GitHub Actions capacity…</section>:capacityQuery.isError?<section className="github-capacity-card card-surface" data-testid="github-actions-capacity-error"><p>GitHub Actions usage could not be loaded. This does not stop customer builds.</p><button type="button" className="btn-quiet" onClick={()=>void capacityQuery.refetch()} disabled={capacityQuery.isFetching} data-testid="button-retry-github-capacity">Try again</button></section>:capacity&&<section className="github-capacity-card card-surface" data-testid="github-actions-capacity">
+     {capacityQuery.isLoading?<section className="github-capacity-card card-surface" data-testid="github-actions-capacity-loading">Loading GitHub Actions capacity…</section>:capacityQuery.isError?<section className="github-capacity-card card-surface" data-testid="github-actions-capacity-error"><p>GitHub Actions usage could not be loaded. This does not stop customer builds.</p><FeedbackRefreshButton onRefresh={()=>capacityQuery.refetch()} isFetching={capacityQuery.isFetching} label="Try again" workingLabel="Retrying…" successLabel="Loaded" failureLabel="Retry failed" testId="button-retry-github-capacity"/></section>:capacity&&<section className="github-capacity-card card-surface" data-testid="github-actions-capacity">
       <div className="github-capacity-heading">
         <div><div className="eyebrow">GITHUB ACTIONS</div><h2>Build minutes and capacity</h2></div>
-         <div className="github-capacity-actions"><button type="button" className="btn-quiet" onClick={()=>void capacityQuery.refetch()} disabled={capacityQuery.isFetching} data-testid="button-refresh-github-capacity"><RefreshCw size={14} className={capacityQuery.isFetching?'spin':undefined}/> Refresh</button><a href={capacity.billingUrl} target="_blank" rel="noreferrer">View GitHub usage</a></div>
+         <div className="github-capacity-actions"><FeedbackRefreshButton onRefresh={()=>capacityQuery.refetch()} isFetching={capacityQuery.isFetching} testId="button-refresh-github-capacity"/><a href={capacity.billingUrl} target="_blank" rel="noreferrer">View GitHub usage</a></div>
       </div>
       <div className="github-capacity-stats">
          <div><span>Configured monthly allowance</span><strong>{capacity.unlimited?'Unlimited':formatMinutes(capacity.includedMinutes)}</strong></div>
@@ -1616,7 +1696,7 @@ function AdminStorage() {
   return <AdminGate><AdminShell active="storage">
     <div className="admin-page-heading">
       <div><div className="eyebrow">OBJECT STORAGE</div><h1>Storage usage</h1><p>Monitor bucket space and adjust automatic APK cleanup.</p></div>
-      <button className="btn-quiet" onClick={()=>query.refetch()} disabled={query.isFetching} data-testid="button-refresh-storage"><RefreshCw size={15}/> Refresh</button>
+      <FeedbackRefreshButton onRefresh={()=>query.refetch()} isFetching={query.isFetching} testId="button-refresh-storage"/>
     </div>
     {query.isLoading?<div className="dashboard-skeleton"><i/><i/></div>:query.isError?<LoadError retry={()=>query.refetch()}/>:data&&<>
       <section className="card-surface storage-capacity-card" data-testid="storage-capacity-summary">
@@ -2119,7 +2199,7 @@ function AdminApps() {
   return <AdminGate><AdminShell active="apps">
     <div className="admin-page-heading">
       <div><div className="eyebrow">CUSTOMER BUILDS</div><h1>App requests</h1><p>Review build status and manage download access.</p></div>
-      <button className="btn-quiet" onClick={()=>query.refetch()} data-testid="button-refresh-apps"><RefreshCw size={15}/> Refresh</button>
+      <FeedbackRefreshButton onRefresh={()=>query.refetch()} isFetching={query.isFetching} testId="button-refresh-apps"/>
     </div>
     <div className="admin-request-tabs" role="group" aria-label="App request views">
       <button type="button" className={`admin-request-tab ${!queueOnly?'is-active':''}`} aria-pressed={!queueOnly} onClick={()=>{setPage(1);setStatus('');}} data-testid="button-tab-all-apps">
@@ -2145,7 +2225,7 @@ function AdminApps() {
       {downloadPolicy.isLoading
         ? <span className="field-help">Loading access setting…</span>
         : downloadPolicy.isError
-          ? <button className="btn-quiet" type="button" onClick={()=>downloadPolicy.refetch()} data-testid="button-retry-download-policy">Retry</button>
+          ? <FeedbackRefreshButton onRefresh={()=>downloadPolicy.refetch()} isFetching={downloadPolicy.isFetching} label="Retry" workingLabel="Retrying…" successLabel="Loaded" failureLabel="Retry failed" testId="button-retry-download-policy"/>
           : <button
               className={`download-policy-switch ${downloadPolicy.data?.downloadFeeRequired?'is-locked':''}`}
               type="button"
@@ -2486,7 +2566,7 @@ function AdminPlayStoreRequests() {
   return <AdminGate><AdminShell active="playstore">
     <div className="admin-page-heading">
       <div><div className="eyebrow">SELECTED REQUESTS</div><h1>Play Store packages</h1><p>Package status and ZIP downloads.</p></div>
-      <button className="btn-quiet" onClick={()=>query.refetch()} disabled={query.isFetching} data-testid="button-refresh-playstore"><RefreshCw size={15}/> Refresh</button>
+      <FeedbackRefreshButton onRefresh={()=>query.refetch()} isFetching={query.isFetching} testId="button-refresh-playstore"/>
     </div>
     <div className="admin-request-tabs" role="tablist" aria-label="Play Store tools">
       <button type="button" role="tab" aria-selected={view==='packages'} className={`admin-request-tab ${view==='packages'?'is-active':''}`} onClick={()=>setView('packages')} data-testid="tab-playstore-packages"><span>Packages</span><small>Generate and manage ZIPs</small></button>
@@ -2642,7 +2722,7 @@ function AdminLogs() {
   return <AdminGate><AdminShell active="logs">
     <div className="admin-page-heading">
       <div><div className="eyebrow">SERVER DIAGNOSTICS</div><h1>System logs</h1><p>Recent server errors and failed requests are kept for three days.</p></div>
-      <button className="btn-quiet" onClick={() => query.refetch()} data-testid="button-refresh-system-logs"><RefreshCw size={15}/> Refresh</button>
+      <FeedbackRefreshButton onRefresh={() => query.refetch()} isFetching={query.isFetching} testId="button-refresh-system-logs"/>
     </div>
     <div className="table-toolbar system-log-toolbar">
       <div className="table-count">{result ? `${result.total} log${result.total === 1 ? '' : 's'}` : 'Loading logs'}</div>

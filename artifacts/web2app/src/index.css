@@ -1443,6 +1443,15 @@ html[dir="rtl"] .font-mono { direction:ltr;text-align:left; }
 .playstore-signing-upload input { width:100%;font:inherit; }
 .playstore-signing-upload input:not([type="file"]) { min-height:38px;padding:8px 10px;border:1px solid #e5d7b1;border-radius:8px;background:#fff;color:#243a48; }
 .playstore-signing-upload>label { color:#625536;font-size:10px;font-weight:700; }
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):not(.admin-mobile-nav-backdrop) {
+    transition: transform .14s ease, filter .14s ease, background-color .14s ease, color .14s ease, border-color .14s ease, box-shadow .14s ease, opacity .14s ease;
+  }
+  button:not(:disabled):not(.admin-mobile-nav-backdrop):active {
+    transform: scale(.98);
+    filter: brightness(.97);
+  }
+}
 .playstore-signing-upload small,.playstore-signing-note { color:#557468;font-size:10px; }
 .dialog-actions { display:flex;justify-content:flex-end;gap:9px;margin-top:12px; }
 @media (max-width:760px) {
