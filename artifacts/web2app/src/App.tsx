@@ -18,7 +18,7 @@ import {
   getGetCurrentAppStatusQueryKey, getGetPublicImpactStatsQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
   useListAdminAdUnits, useCreateAdminAdUnit, useUpdateAdminAdUnit, useDeleteAdminAdUnit, getListAdminAdUnitsQueryKey,
-    useListAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
+     useListAdminSystemLogs, listAdminSystemLogs, useGetAdminStorageUsage, useUpdateAdminStorageLimit,
     useListAdminPlayStoreRequests, useCheckAdminPlayStorePackageName, useGenerateAdminPlayStorePackage,
     useVerifyAdminPlayStoreSigningKey,
     useCancelAdminPlayStorePackage,
@@ -2586,6 +2586,8 @@ function AdminPlayStoreRequests() {
 
 function AdminLogs() {
   const [page, setPage] = useState(1);
+  const [copyCount, setCopyCount] = useState(50);
+  const [bulkCopyStatus, setBulkCopyStatus] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const [copyState, setCopyState] = useState<{
     id: AdminSystemLog['id'];
     status: 'copied' | 'failed';
@@ -2615,15 +2617,60 @@ function AdminLogs() {
       }, 2500);
     }
   };
+  const copyLatestLogs = async () => {
+    setBulkCopyStatus('copying');
+    try {
+      const latest = await listAdminSystemLogs({ page: 1, pageSize: copyCount });
+      const content = latest.items.map((log) => [
+        `Level: ${log.level}`,
+        `Time: ${new Date(log.createdAt).toLocaleString()}`,
+        `Message: ${log.message}`,
+        `Metadata:\n${JSON.stringify(log.meta, null, 2) ?? 'No metadata'}`,
+        `Stack trace:\n${log.stack || 'No stack trace was captured.'}`,
+      ].join('\n\n')).join('\n\n------------------------------\n\n');
+      await navigator.clipboard.writeText(content
+        ? `Latest ${latest.items.length} system logs (newest first)\n\n${content}`
+        : 'No system logs are available.');
+      setBulkCopyStatus('copied');
+      window.setTimeout(() => setBulkCopyStatus('idle'), 2000);
+    } catch {
+      setBulkCopyStatus('failed');
+      window.setTimeout(() => setBulkCopyStatus('idle'), 2500);
+    }
+  };
 
   return <AdminGate><AdminShell active="logs">
     <div className="admin-page-heading">
       <div><div className="eyebrow">SERVER DIAGNOSTICS</div><h1>System logs</h1><p>Recent server errors and failed requests are kept for three days.</p></div>
       <button className="btn-quiet" onClick={() => query.refetch()} data-testid="button-refresh-system-logs"><RefreshCw size={15}/> Refresh</button>
     </div>
-    <div className="table-toolbar">
+    <div className="table-toolbar system-log-toolbar">
       <div className="table-count">{result ? `${result.total} log${result.total === 1 ? '' : 's'}` : 'Loading logs'}</div>
       {result && <span className="system-log-page-count">Page {result.page} of {pageCount}</span>}
+      <div className="system-log-bulk-copy">
+        <label htmlFor="system-log-copy-count">Copy latest</label>
+        <select
+          id="system-log-copy-count"
+          value={copyCount}
+          onChange={(event) => setCopyCount(Number(event.target.value))}
+          aria-label="Number of latest logs to copy"
+          data-testid="select-system-log-copy-count"
+        >
+          <option value={50}>50 logs</option>
+          <option value={100}>100 logs</option>
+        </select>
+        <button
+          type="button"
+          className="btn-quiet"
+          onClick={() => void copyLatestLogs()}
+          disabled={!result?.total || bulkCopyStatus === 'copying'}
+          aria-label={bulkCopyStatus === 'copied' ? 'Latest logs copied' : 'Copy latest system logs'}
+          data-testid="button-copy-latest-system-logs"
+        >
+          {bulkCopyStatus === 'copied' ? <Check size={15}/> : bulkCopyStatus === 'failed' ? <X size={15}/> : <Copy size={15}/>}
+          {bulkCopyStatus === 'copying' ? 'Preparing…' : bulkCopyStatus === 'copied' ? 'Copied' : bulkCopyStatus === 'failed' ? 'Copy failed' : `Copy latest ${copyCount}`}
+        </button>
+      </div>
     </div>
     <div className="system-log-list" aria-live="polite">
       {query.isLoading ? <div className="table-skeleton"><i/><i/><i/><i/></div> :
