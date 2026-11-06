@@ -693,6 +693,31 @@ describe('public mobile navigation', () => {
 
     expect(screen.getByTestId('button-menu').getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('scrolls to the How it works section when clicked from the home page', () => {
+    goTo('/');
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('link-how'));
+
+    expect(window.location.hash).toBe('#how');
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
+  });
+
+  it('returns to the home page and scrolls to How it works from another public page', async () => {
+    goTo('/status');
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('link-how'));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/');
+      expect(window.location.hash).toBe('#how');
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
+    });
+  });
 });
 
 describe('customer PIN return flow', () => {

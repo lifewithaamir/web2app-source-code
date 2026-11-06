@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import {
@@ -368,6 +368,30 @@ function PwaInstallControl() {
   </div>;
 }
 
+function scrollToHowSection() {
+  const section = document.getElementById('how');
+  if (!section) return;
+  const stickyHeader = document.querySelector<HTMLElement>('.public-header-sticky');
+  const headerHeight = stickyHeader?.getBoundingClientRect().height ?? 0;
+  const top = window.scrollY + section.getBoundingClientRect().top - headerHeight - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+}
+
+function HowItWorksLink({ testId, onNavigate }: { testId: string; onNavigate?: () => void }) {
+  const [, navigate] = useLocation();
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    onNavigate?.();
+    if (window.location.pathname === '/') {
+      if (window.location.hash !== '#how') window.history.pushState({}, '', '/#how');
+      scrollToHowSection();
+      return;
+    }
+    navigate('/#how');
+  };
+  return <a href="/#how" data-testid={testId} onClick={handleClick}>How it works</a>;
+}
+
 function PublicHeader({ ads = false }: { ads?: boolean }) {
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -399,7 +423,7 @@ function PublicHeader({ ads = false }: { ads?: boolean }) {
     <PwaInstallControl/>
     <button ref={menuButtonRef} className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="public-navigation" data-testid="button-menu" onClick={() => setOpen((value) => !value)}>{open ? <X/> : <Menu/>}</button>
     <nav ref={navRef} id="public-navigation" className={`public-nav ${open ? 'nav-open' : ''}`}>
-      <Link href="/#how" data-testid="link-how" onClick={() => setOpen(false)}>How it works</Link>
+      <HowItWorksLink testId="link-how" onNavigate={() => setOpen(false)}/>
       <Link href="/status" data-testid="link-status" onClick={() => setOpen(false)}>Check a build</Link>
       <BuildStartAction className="nav-cta" testId="link-start" onNavigate={() => setOpen(false)}>Start a build <ArrowRight size={15}/></BuildStartAction>
       <SiteLanguageSelect/>
@@ -426,7 +450,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
             </div>
             <nav className="footer-nav" aria-label="Footer navigation">
               <span className="footer-label">Explore</span>
-              <Link href="/#how" data-testid="link-footer-how">How it works</Link>
+              <HowItWorksLink testId="link-footer-how"/>
               <BuildStartAction className="footer-build-start" testId="link-footer-start">Start a build</BuildStartAction>
               <Link href="/status" data-testid="link-footer-status">Check a build</Link>
             </nav>
@@ -753,6 +777,11 @@ function Home() {
     update();
     window.addEventListener('scroll',update,{passive:true});
     return () => window.removeEventListener('scroll',update);
+  },[]);
+  useEffect(() => {
+    if (window.location.hash !== '#how') return;
+    const frame = window.requestAnimationFrame(scrollToHowSection);
+    return () => window.cancelAnimationFrame(frame);
   },[]);
   const fee=cfg.data?.downloadFeeUsd;
   const publishing=cfg.data?.playStoreOfferUsd;
