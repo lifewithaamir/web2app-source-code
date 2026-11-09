@@ -1,4 +1,5 @@
 import path from 'path';
+import { readFileSync } from 'node:fs';
 import { config as loadEnv } from 'dotenv';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -112,7 +113,7 @@ const robotsTxt = `${crawlerAgents
 
 // Keep this list limited to canonical, indexable customer-facing pages.
 // /status is intentionally noindex; admin and API paths are private/non-page routes.
-const publicSitemapPaths = ["/", "/create"] as const;
+const publicSitemapPaths = ["/", "/about", "/privacy-policy", "/terms"] as const;
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${publicSitemapPaths
@@ -141,6 +142,30 @@ const siteMetadataPlugin: Plugin = {
       const appPath = basePathPrefix && requestPath.startsWith(basePathPrefix)
         ? requestPath.slice(basePathPrefix.length) || "/"
         : requestPath;
+      const cleanAppPath = appPath.length > 1 ? appPath.replace(/\/+$/, "") : appPath;
+      if ((req.method === "GET" || req.method === "HEAD") && cleanAppPath === "/privacy.html") {
+        res.statusCode = 301;
+        res.setHeader("Location", `${basePathPrefix}/privacy-policy`);
+        res.end();
+        return;
+      }
+      const publicPageFiles: Record<string, string> = {
+        "/about": "about.html",
+        "/privacy-policy": "privacy-policy.html",
+        "/terms": "terms.html",
+      };
+      const publicPageFile = publicPageFiles[cleanAppPath];
+      if ((req.method === "GET" || req.method === "HEAD") && publicPageFile) {
+        const html = readFileSync(path.resolve(import.meta.dirname, "public", publicPageFile), "utf8");
+        const htmlForBasePath = basePathPrefix
+          ? html.replace(/(href|src)="\/(?!\/)/g, `$1="${basePathPrefix}/`)
+          : html;
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        res.end(req.method === "HEAD" ? undefined : htmlForBasePath);
+        return;
+      }
       if (
         (req.method === "GET" || req.method === "HEAD") &&
         req.headers.accept?.includes("text/html") &&

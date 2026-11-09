@@ -744,7 +744,7 @@ describe('customer PIN return flow', () => {
     expect(message).not.toContain('PIN: 482913');
   });
 
-  it('shows the current Play Store offer and renders configured public ad placements', () => {
+  it('shows the current Play Store offer and keeps the single ad after substantial homepage content', () => {
     goTo('/');
     mocks.config.playStoreOfferUsd = 47.5;
     mocks.config.contacts = [{
@@ -771,13 +771,13 @@ describe('customer PIN return flow', () => {
     expect(publishingMessage).not.toMatch(/PIN|\[Enter PIN\]/i);
     expect(publishingLink.querySelector('.whatsapp-mark')).toBeTruthy();
     expect(document.querySelector('.google-play-mark')).toBeTruthy();
-    expect(document.querySelector('.ad-header ins')).toBeTruthy();
-    expect(document.querySelector('.ad-sidebar ins')).toBeTruthy();
+    expect(document.querySelector('.ad-header ins')).toBeNull();
+    expect(document.querySelector('.ad-sidebar ins')).toBeNull();
     expect(document.querySelector('.ad-content ins')).toBeTruthy();
-    expect(document.querySelector('.ad-footer ins')).toBeTruthy();
+    expect(document.querySelector('.ad-footer ins')).toBeNull();
   });
 
-  it('renders configured ads on the public PIN-entry page', () => {
+  it('does not render ads on the PIN-entry utility page', () => {
     goTo('/status');
     mocks.config.activeAds = [
       { id: 1, name: 'Header banner', placement: 'header', clientId: 'ca-pub-1234567890123456', slotId: '1111111111', format: 'auto', responsive: true },
@@ -786,9 +786,23 @@ describe('customer PIN return flow', () => {
     ] as unknown as typeof mocks.config.activeAds;
     render(<App />);
 
-    expect(document.querySelector('.ad-header ins')).toBeTruthy();
-    expect(document.querySelector('.ad-content ins')).toBeTruthy();
-    expect(document.querySelector('.ad-footer ins')).toBeTruthy();
+    expect(document.querySelector('.ad-header ins')).toBeNull();
+    expect(document.querySelector('.ad-content ins')).toBeNull();
+    expect(document.querySelector('.ad-footer ins')).toBeNull();
+  });
+
+  it('does not render ads on the build request form', () => {
+    goTo('/create');
+    mocks.config.activeAds = [
+      { id: 1, name: 'Header banner', placement: 'header', clientId: 'ca-pub-1234567890123456', slotId: '1111111111', format: 'auto', responsive: true },
+      { id: 2, name: 'Content unit', placement: 'content', clientId: 'ca-pub-1234567890123456', slotId: '3333333333', format: 'auto', responsive: true },
+      { id: 3, name: 'Footer unit', placement: 'footer', clientId: 'ca-pub-1234567890123456', slotId: '4444444444', format: 'auto', responsive: true },
+    ] as unknown as typeof mocks.config.activeAds;
+    render(<App />);
+
+    expect(document.querySelector('.ad-header ins')).toBeNull();
+    expect(document.querySelector('.ad-content ins')).toBeNull();
+    expect(document.querySelector('.ad-footer ins')).toBeNull();
   });
 
   it('renders a clear public footer with navigation and no admin link', () => {
@@ -800,7 +814,29 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('link-footer-how').getAttribute('href')).toBe('/#how');
     expect(screen.getByTestId('link-footer-start').getAttribute('href')).toBe('/create');
     expect(screen.getByTestId('link-footer-status').getAttribute('href')).toBe('/status');
+    expect(screen.getByTestId('link-footer-about').getAttribute('href')).toBe('/about');
+    expect(screen.getByTestId('link-footer-privacy').getAttribute('href')).toBe('/privacy-policy');
+    expect(screen.getByTestId('link-footer-terms').getAttribute('href')).toBe('/terms');
     expect(screen.queryByTestId('link-footer-admin')).toBeNull();
+  });
+
+  it('renders the full About page inside the public app router', async () => {
+    goTo('/about');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /A simpler way to bring your website to Android/i })).toBeTruthy();
+    expect(screen.getByText(/Your website remains the experience inside the app/i)).toBeTruthy();
+  });
+
+  it('keeps a visible tutorial title and direct link when a video embed is configured', () => {
+    goTo('/');
+    mocks.config.demoVideoEmbedUrl = 'https://www.youtube-nocookie.com/embed/tutorial-id';
+    mocks.config.demoVideoTitle = 'How the build works';
+    render(<App />);
+
+    expect(screen.getByText('VIDEO WALKTHROUGH')).toBeTruthy();
+    const tutorialLink = screen.getByRole('link', { name: /Open tutorial/i }) as HTMLAnchorElement;
+    expect(tutorialLink.href).toBe(mocks.config.demoVideoEmbedUrl);
   });
 
   it('uses the configured homepage inquiry message without requiring an app PIN', () => {

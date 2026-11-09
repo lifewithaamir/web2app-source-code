@@ -42,6 +42,7 @@ import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from
 import { ENGLISH_MESSAGES } from '@/lib/i18n/messages';
 import { AdminAuthenticatorSettings } from '@/components/admin-authenticator-settings';
 import { AdminOverviewActivityChart } from '@/components/admin-overview-activity-chart';
+import { AboutPage } from '@/pages/about-page';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
 import buildContract from '../../mobile/constants/app-build-contract.json';
@@ -179,12 +180,20 @@ function BuildStartAction({
       setEligibility(result);
       if (result.allowed) {
         onNavigate?.();
-        setLocation('/create');
+        if (document.querySelector('script[id^="webtoapp-adsense-loader-"]')) {
+          window.location.assign(`${import.meta.env.BASE_URL}create`);
+        } else {
+          setLocation('/create');
+        }
       }
     } catch {
       // The create page performs its own check before showing the form.
       onNavigate?.();
-      setLocation('/create');
+      if (document.querySelector('script[id^="webtoapp-adsense-loader-"]')) {
+        window.location.assign(`${import.meta.env.BASE_URL}create`);
+      } else {
+        setLocation('/create');
+      }
     } finally {
       setChecking(false);
     }
@@ -424,7 +433,7 @@ function PublicHeader({ ads = false }: { ads?: boolean }) {
     <button ref={menuButtonRef} className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="public-navigation" data-testid="button-menu" onClick={() => setOpen((value) => !value)}>{open ? <X/> : <Menu/>}</button>
     <nav ref={navRef} id="public-navigation" className={`public-nav ${open ? 'nav-open' : ''}`}>
       <HowItWorksLink testId="link-how" onNavigate={() => setOpen(false)}/>
-      <Link href="/status" data-testid="link-status" onClick={() => setOpen(false)}>Check a build</Link>
+      <a href="/status" data-testid="link-status" onClick={() => setOpen(false)}>Check a build</a>
       <BuildStartAction className="nav-cta" testId="link-start" onNavigate={() => setOpen(false)}>Start a build <ArrowRight size={15}/></BuildStartAction>
       <SiteLanguageSelect/>
     </nav>
@@ -441,7 +450,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
   return (
     <>
       {ads && <AdPlacementBlock placement="footer" />}
-      <LocalizedTree><footer className="site-footer" data-testid="footer-public">
+      <LocalizedTree><footer id="contact" className="site-footer" data-testid="footer-public">
         <div className="footer shell">
           <div className={`footer-main ${contacts.length ? "" : "footer-main-no-support"}`}>
             <div className="footer-brand">
@@ -452,7 +461,13 @@ function Footer({ ads = false }: { ads?: boolean }) {
               <span className="footer-label">Explore</span>
               <HowItWorksLink testId="link-footer-how"/>
               <BuildStartAction className="footer-build-start" testId="link-footer-start">Start a build</BuildStartAction>
-              <Link href="/status" data-testid="link-footer-status">Check a build</Link>
+              <a href="/status" data-testid="link-footer-status">Check a build</a>
+              <a href="/about" data-testid="link-footer-about">About WebToApp Cloud</a>
+            </nav>
+            <nav className="footer-nav footer-legal-nav" aria-label="Legal information">
+              <span className="footer-label">Information</span>
+              <a href="/privacy-policy" data-testid="link-footer-privacy">Privacy policy</a>
+              <a href="/terms" data-testid="link-footer-terms">Terms of service</a>
             </nav>
              {footerContacts.length > 0 && (
               <div className="footer-support">
@@ -791,11 +806,12 @@ function Home() {
     ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
     ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
     ['Can I hide my website’s own install banner in the app?','Yes. In the Android app, your website can check window.__WEBTOAPPCLOUD_NATIVE_APP__ and hide only its own PWA install prompt. On the request form, expand the install-banner guidance below the website address for a scoped example.'],
+    ['Will the language option translate my website?','No. Language choices apply to WebToApp Cloud’s own app interface. Your website content stays in the language and wording published on your website.'],
     ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
     ['Can you publish my app on Google Play?','Yes. We offer an optional service to help publish your app on Google Play. '+(publishing===undefined?'Contact us to discuss the current offer.':publishing>0?`The current offer is $${publishing.toFixed(2)}. Contact us to get started.`:'Contact us to discuss the current offer.')+' Google sets the account requirements and makes the final approval decision.'],
     ['Do I need an account or email?','No. A unique PIN is used to return to your request. Keep it private and somewhere safe.'],
   ];
-  return <PublicFrame ads>
+  return <PublicFrame>
     <PublicTag tagId={cfg.data?.googleTagId}/>
     <main>
       <section className="playstore-promo shell" aria-labelledby="playstore-promo-heading" data-testid="playstore-promo">
@@ -821,7 +837,7 @@ function Home() {
           <p className="hero-text">Enter your website URL, choose an app name and theme, and request an Android APK. No account or email needed—save your PIN to track the build and download it when it’s ready.</p>
           <div className="hero-actions">
             <BuildStartAction className="btn-primary" testId="link-create-app">Make my app <ArrowRight size={17}/></BuildStartAction>
-            <Link href="/status" className="btn-quiet" data-testid="link-check-status">I have a PIN <ArrowRight size={16}/></Link>
+            <a href="/status" className="btn-quiet" data-testid="link-check-status">I have a PIN <ArrowRight size={16}/></a>
           </div>
           {cfg.data&&<div className="hero-meta-notes"><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> Typical APK build: about {cfg.data.buildEstimateMinutes} minutes. This is an estimate, not a guarantee; actual queue and build times vary. Save your PIN to check later.</p></div>}
         </div>
@@ -832,7 +848,6 @@ function Home() {
           <div className="art-stamp"><Check size={16}/><span>PIN protected</span></div>
           <div className="art-caption">From browser<br/>to pocket.</div>
         </div>
-        <aside className="hero-ad-slot"><AdPlacementBlock placement="sidebar"/></aside>
       </section>
       <section className="public-activity shell" aria-labelledby="public-activity-heading" data-testid="public-activity">
         <div className="public-activity-heading">
@@ -903,7 +918,6 @@ function Home() {
           </>
         )}
       </section>
-      <AdPlacementBlock placement="content"/>
       <section className="proof-strip shell"><div><strong>01</strong><span>No account needed</span></div><div><strong>02</strong><span>Private build PIN</span></div><div><strong>03</strong><span>Your website stays yours</span></div></section>
       <section id="how" className="how-section shell">
         <div className="section-heading"><div><div className="eyebrow">A SMALL, CLEAR PROCESS</div><h2>Three steps.<br/><em>Then it’s yours.</em></h2></div><p>We keep the process straightforward, so you can get back to the work of running your business.</p></div>
@@ -913,15 +927,54 @@ function Home() {
           <article className="step-card"><span className="step-index">03 / LAUNCH</span><div className="step-icon"><Smartphone/></div><h3>Install and share</h3><p>When it’s ready, unlock the download and install your Android app on a device.</p></article>
         </div>
       </section>
-      <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.</p></div><Link href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></Link></div></section>
+      <section className="site-value-section shell" aria-labelledby="site-value-heading">
+        <div className="site-value-intro">
+          <div className="eyebrow"><span className="eyebrow-dot"/> WHAT THE APP PACKAGE DOES</div>
+          <h2 id="site-value-heading">Your website, packaged for Android—not re-created.</h2>
+          <p>WebToApp Cloud builds an Android package that displays the website you provide. Your website remains the source of its pages, products, services, and updates.</p>
+        </div>
+        <div className="site-value-grid">
+          <article>
+            <span className="site-value-number">01 / BRANDING</span>
+            <h3>Choose how the app is presented</h3>
+            <p>Set an app name, select a theme, and add a logo so the package reflects your business.</p>
+          </article>
+          <article>
+            <span className="site-value-number">02 / LANGUAGES</span>
+            <h3>App interface languages</h3>
+            <p>Language choices apply to WebToApp Cloud’s own app interface. They do not automatically translate the content of your website.</p>
+          </article>
+          <article>
+            <span className="site-value-number">03 / CONNECTIVITY</span>
+            <h3>Your site still does the work</h3>
+            <p>Website features and content depend on the site you provide and its internet connection. Offline behavior is not guaranteed.</p>
+          </article>
+          <article>
+            <span className="site-value-number">04 / GOOGLE PLAY</span>
+            <h3>Publishing is a separate step</h3>
+            <p>An installable APK build is separate from optional Google Play packaging. Google sets its requirements and decides whether to approve an app.</p>
+          </article>
+        </div>
+        <a href="/about" className="site-value-link" data-testid="link-home-about">Learn about WebToApp Cloud <ArrowRight size={15}/></a>
+      </section>
+      <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.</p></div><a href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></a></div></section>
       <section className="tutorial-section shell" aria-labelledby="tutorial-heading">
         <div className="tutorial-copy"><div className="eyebrow">SEE THE FLOW BEFORE YOU START</div><h2 id="tutorial-heading">{cfg.data?.demoVideoTitle||'A quick look at the build process'}</h2><p>From the first website details to a ready-to-install Android package, here is what to expect at each step.</p><div className="tutorial-facts"><span><Check size={15}/> Keep your PIN private</span><span><Check size={15}/> Build records retained for 73 hours</span></div></div>
-        <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>:<div className="video-empty"><span><Play size={23}/></span><b>Tutorial coming soon</b><small>For now, start a request and follow the three steps above.</small><BuildStartAction className="btn-quiet" testId="link-tutorial-create">Start a build <ArrowRight size={15}/></BuildStartAction></div>}</div>
+        <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<><iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/><div className="video-media-caption"><div><span>VIDEO WALKTHROUGH</span><b>{cfg.data.demoVideoTitle||'A quick look at the build process'}</b></div><a href={cfg.data.demoVideoEmbedUrl} target="_blank" rel="noopener noreferrer">Open tutorial <ExternalLink size={13}/></a></div></>:<div className="video-empty"><span><Play size={23}/></span><b>Tutorial coming soon</b><small>For now, start a request and follow the three steps above.</small><BuildStartAction className="btn-quiet" testId="link-tutorial-create">Start a build <ArrowRight size={15}/></BuildStartAction></div>}</div>
       </section>
       <section className="faq-section shell"><div><div className="eyebrow">GOOD TO KNOW</div><h2>Clear answers.<br/><em>No fine print.</em></h2><p>Useful details before you send a request.</p></div><div className="faq-list">{faq.map(([question,answer],index)=><details key={question}><summary data-testid={`summary-faq-${index}`}>{question}<span>+</span></summary><p>{answer}</p></details>)}</div></section>
+      <AdPlacementBlock placement="content"/>
     </main>
     {showBackToTop&&<button type="button" className="back-to-top" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})} aria-label="Back to top" title="Back to top" data-testid="button-back-to-top"><ArrowUp size={18}/></button>}
   </PublicFrame>;
+}
+
+function PublicAboutPage() {
+  usePageMeta(
+    'About WebToApp Cloud — Website to Android Service',
+    'Learn how WebToApp Cloud packages an existing website as an Android app, what the build includes, and what to expect from Google Play publishing.',
+  );
+  return <AboutPage/>;
 }
 
 function RequestCooldownCard({
@@ -952,7 +1005,7 @@ function CreatePage() {
   usePageMeta(
     'Create an Android App — WebToApp Cloud',
     'Enter your website URL, choose an app name, theme, logo and languages, then request an Android APK. Save your PIN to track the build and download it when ready.',
-    false,
+    true,
     cfg.data?.siteUrl,
   );
   const cap = useCreateCaptcha();
@@ -1177,7 +1230,7 @@ function CreatePage() {
   if (requestEligibility && !requestEligibility.allowed) {
     return <PublicFrame><main className="form-wrap shell page-enter"><RequestCooldownCard eligibility={requestEligibility} checking={eligibilityChecking} onCheckAgain={()=>void checkRequestAvailability()}/></main></PublicFrame>;
   }
-  return <PublicFrame ads><PublicTag tagId={cfg.data?.googleTagId}/><AdPlacementBlock placement="content"/><main className="form-wrap create-form-wrap shell page-enter"><div className="form-intro"><Link href="/" className="back-link page-home-link" data-testid="link-back-home"><ArrowLeft size={16}/> Back to home</Link><div className="eyebrow">NEW ANDROID BUILD</div><h1>Let’s make it <em>yours.</em></h1><p>Start with the website you already have. No account, no email—just the details we need.</p></div><div className="create-layout"><div className="create-form-column">
+  return <PublicFrame><PublicTag tagId={cfg.data?.googleTagId}/><main className="form-wrap create-form-wrap shell page-enter"><div className="form-intro"><Link href="/" className="back-link page-home-link" data-testid="link-back-home"><ArrowLeft size={16}/> Back to home</Link><div className="eyebrow">NEW ANDROID BUILD</div><h1>Let’s make it <em>yours.</em></h1><p>Start with the website you already have. No account, no email—just the details we need.</p></div><div className="create-layout"><div className="create-form-column">
     <form className="builder-form card-surface" onSubmit={onSubmit} data-testid="form-create-app">
       <div className="form-step-title"><span>01</span><div><b>App details</b><small>The name and website customers know</small></div></div>
       <div className="field-grid mobile-stack">
@@ -1430,8 +1483,7 @@ function StatusPage() {
         fallback:`Hello, I would like help publishing ${status?.appName||'my app'} on Google Play.`,
       });
    };
-   return <PublicFrame ads={!status}><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
-     {!status&&<AdPlacementBlock placement="content"/>}
+   return <PublicFrame><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
    {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your unique PIN is your access key</small></div></div>
        <label><span className="label">Build PIN</span><input className="field pin-input font-mono" inputMode="text" autoCapitalize="off" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/[^A-Za-z0-9_~-]/g,'').slice(0,12))} maxLength={12} required placeholder="Enter your PIN" data-testid="input-pin"/></label>
       <Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setAnswer('');cap.mutate();}} disabled={cap.isPending}/>
@@ -2989,7 +3041,7 @@ function usePublicStatusSessionLifecycle() {
 function PublicRouter() {
   const location=usePublicStatusSessionLifecycle();
   return <ErrorBoundary resetKey={location}><Switch>
-    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
+    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/><Route path="/about" component={PublicAboutPage}/>
     <Route component={NotFound}/>
   </Switch></ErrorBoundary>;
 }
@@ -3008,7 +3060,7 @@ function AdminRouter() {
 function Router() {
   const location=usePublicStatusSessionLifecycle();
   return <ErrorBoundary resetKey={location}><Switch>
-    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/>
+    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/><Route path="/about" component={PublicAboutPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
     <Route path="/admin/storage" component={AdminStorage}/>
     <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/playstore" component={AdminPlayStoreRequests}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>

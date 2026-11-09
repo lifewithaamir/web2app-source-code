@@ -81,6 +81,39 @@ const webIndexContent = existsSync(webIndexFile) ? readFileSync(webIndexFile) : 
 const adminIndexFile = path.join(webPublicDirectory, "admin", "index.html");
 const adminIndexContent = existsSync(adminIndexFile) ? readFileSync(adminIndexFile) : null;
 
+const publicContentPages = new Map([
+  ["/about", "about.html"],
+  ["/privacy-policy", "privacy-policy.html"],
+  ["/terms", "terms.html"],
+]);
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    next();
+    return;
+  }
+  const routePath = req.path.length > 1 ? req.path.replace(/\/+$/, "") : req.path;
+  if (routePath === "/privacy.html") {
+    res.redirect(301, "/privacy-policy");
+    return;
+  }
+  const fileName = publicContentPages.get(routePath);
+  if (!fileName) {
+    next();
+    return;
+  }
+  const filePath = path.join(webPublicDirectory, fileName);
+  if (!existsSync(filePath)) {
+    next();
+    return;
+  }
+  if (routePath !== req.path) {
+    res.redirect(301, routePath);
+    return;
+  }
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.sendFile(filePath);
+});
+
 app.use(
   express.static(webPublicDirectory, {
     index: false,
