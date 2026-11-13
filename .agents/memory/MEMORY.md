@@ -9,7 +9,7 @@
 - [Expo shared config placement](expo-shared-config.md) — keep JSON imported by Expo Metro inside the mobile artifact; workspace-root imports fail bundling.
 - [Preview and callback URLs](preview-callback-urls.md) — browser uploads should work on same-origin routes; GitHub build callbacks still need a reachable public API URL.
 - [APK download fee policy](apk-download-fee-policy.md) — retain the separate $5 ready-download fee and the existing payment, admin-unlock, and PIN-download flow.
-- [APK retention policy](apk-retention-policy.md) — preserve the 73-hour pre-download lease, then expire the PIN and related files two hours after the latest successful download.
+- [APK retention policy](apk-retention-policy.md) — expire files on schedule, keep a permanent keyed PIN reservation, and show expired status without reusing PINs.
 - [CAPTCHA scope](captcha-scope.md) — require CAPTCHA on app submission, not logo upload; preserve upload rate and file-size limits.
 - [App request device limits](app-request-device-limits.md) — keep fingerprinting first-party, privacy-limited, and restricted to abuse prevention; never expose it in admin views.
 - [Play Store retention and signing vault](play-store-profile-retention.md) — keep encrypted signing keys and issued-PIN hashes permanently separate from expiring profiles, APKs, and ZIPs.

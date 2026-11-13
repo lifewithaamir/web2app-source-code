@@ -659,6 +659,9 @@ function isUnauthorizedApiError(error: unknown) {
 function isForbiddenApiError(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && error.status === 403;
 }
+function isExpiredPinApiError(error: unknown) {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 410;
+}
 function isProtectedAdminQuery(queryKey: readonly unknown[]) {
   const path = queryKey[0];
   return typeof path === 'string'
@@ -1412,6 +1415,11 @@ function StatusPage() {
         qc.invalidateQueries({queryKey:getGetCurrentAppStatusQueryKey()});
         current.refetch();
         setAnswer('');
+      },onError:(error)=>{
+        if(isExpiredPinApiError(error)){
+          setAnswer('');
+          cap.mutate();
+        }
       }},
     );
   };
@@ -1488,7 +1496,7 @@ function StatusPage() {
        <label><span className="label">Build PIN</span><input className="field pin-input font-mono" inputMode="text" autoCapitalize="off" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/[^A-Za-z0-9_~-]/g,'').slice(0,12))} maxLength={12} required placeholder="Enter your PIN" data-testid="input-pin"/></label>
       <Captcha image={cap.data?.imageDataUrl} onRefresh={()=>{setAnswer('');cap.mutate();}} disabled={cap.isPending}/>
       <label><span className="label">Enter the 4 characters shown</span><input className="field font-mono" inputMode="numeric" value={answer} onChange={e=>setAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} maxLength={4} required data-testid="input-status-captcha"/></label>
-       {access.isError&&(isUnauthorizedApiError(access.error)||/PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the code or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
+        {access.isError&&(isExpiredPinApiError(access.error)?<div className="expired-pin-message" role="status" data-testid="state-expired-pin"><span className="status-pill status-expired">Expired</span><strong>This PIN has expired</strong><p>It can no longer open this app, and it will never be assigned to another request.</p></div>:isUnauthorizedApiError(access.error)||/PIN or verification code is invalid/i.test(errorMessage(access.error))?<div className="error-box" role="alert" data-testid="state-invalid-pin">Invalid PIN. Check the code or refresh the security check.</div>:<LoadError retry={()=>access.reset()} message={errorMessage(access.error)}/>)}
         <button className="btn-primary submit-wide" disabled={access.isPending||cap.isPending||pin.length<6} data-testid="button-access-status">{access.isPending?'Checking PIN…':'View build status'} <ArrowRight size={16}/></button>
        <p className="form-footnote"><CircleHelp size={13}/> PIN not working? Check the code and refresh the security check.</p>
     </form> : <section className="status-result card-surface" data-testid="status-build-result">

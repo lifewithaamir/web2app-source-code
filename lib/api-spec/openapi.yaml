@@ -347,6 +347,12 @@ paths:
                 $ref: "#/components/schemas/AppStatus"
         "401":
           description: Invalid PIN or challenge
+        "410":
+          description: The PIN was issued previously but has expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpiredAppStatus"
   /apps/logout:
     post:
       operationId: logoutAppSession
@@ -1963,6 +1969,15 @@ components:
         errorMessage:
           type: ["string", "null"]
       required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt, queueNumber, estimatedWaitMinutes, estimatedReadyAt, downloadCount]
+    ExpiredAppStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [expired]
+        message:
+          type: string
+      required: [status, message]
     DownloadAvailability:
       type: object
       properties:

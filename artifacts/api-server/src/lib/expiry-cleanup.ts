@@ -2,6 +2,7 @@ import { pool } from "@workspace/db";
 import { deleteStoredObject, isValidObjectKey } from "./storage";
 import { deleteBuildArtifact } from "./github-artifacts";
 import { logger } from "./logger";
+import { requestPinHash } from "./play-store-signing-vault";
 
 const CLEANUP_LOCK_NAMESPACE = 73_000;
 const CLEANUP_LOCK_ID = 1;
@@ -388,6 +389,22 @@ export async function cleanupExpiredRequests(): Promise<{
     let deletedRequests = 0;
     let deletedUploadTickets = 0;
     if (deletableRequestIds.length) {
+      const deletableRows = expiredRequests.rows.filter((row) =>
+        deletableRequestIds.includes(row.id),
+      );
+      const pinHashes = deletableRows.map((row) => requestPinHash(row.pin));
+      await client.query(
+        `INSERT INTO web2app_request_pin_registry (pin_hash)
+         SELECT reservations.pin_hash
+           FROM unnest($1::integer[], $2::text[]) AS reservations(id, pin_hash)
+           JOIN web2app_app_requests AS request ON request.id = reservations.id
+          WHERE COALESCE(
+                  request.play_store_profile_expires_at,
+                  request.created_at + INTERVAL '14 days'
+                ) <= CURRENT_TIMESTAMP
+         ON CONFLICT (pin_hash) DO NOTHING`,
+        [deletableRequestIds, pinHashes],
+      );
       const deleted = await client.query<ExpiredRequest>(
         `DELETE FROM web2app_app_requests
           WHERE id = ANY($1::integer[])

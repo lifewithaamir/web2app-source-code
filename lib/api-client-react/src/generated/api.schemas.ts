@@ -382,6 +382,18 @@ export interface AppStatus {
   errorMessage?: string | null;
 }
 
+export type ExpiredAppStatusStatus = typeof ExpiredAppStatusStatus[keyof typeof ExpiredAppStatusStatus];
+
+
+export const ExpiredAppStatusStatus = {
+  expired: 'expired',
+} as const;
+
+export interface ExpiredAppStatus {
+  status: ExpiredAppStatusStatus;
+  message: string;
+}
+
 export interface DownloadAvailability {
   available: true;
 }

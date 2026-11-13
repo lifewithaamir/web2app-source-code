@@ -66,6 +66,7 @@ import type {
   ContactInput,
   DownloadAdminPlayStoreSigningVaultBody,
   DownloadAvailability,
+  ExpiredAppStatus,
   FailBuildBody,
   FailBuildParams,
   FailPlayStorePackageBuildBody,
@@ -1131,7 +1132,7 @@ export const accessAppStatus = async (appAccessInput: AppAccessInput, options?: 
 
 
 
-export const getAccessAppStatusMutationOptions = <TError = ErrorType<void>,
+export const getAccessAppStatusMutationOptions = <TError = ErrorType<void | ExpiredAppStatus>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accessAppStatus>>, TError,{data: BodyType<AppAccessInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof accessAppStatus>>, TError,{data: BodyType<AppAccessInput>}, TContext> => {
 
@@ -1160,12 +1161,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type AccessAppStatusMutationResult = NonNullable<Awaited<ReturnType<typeof accessAppStatus>>>
     export type AccessAppStatusMutationBody = BodyType<AppAccessInput>
-    export type AccessAppStatusMutationError = ErrorType<void>
+    export type AccessAppStatusMutationError = ErrorType<void | ExpiredAppStatus>
 
     /**
  * @summary Verify an app PIN and captcha to open its status page
  */
-export const useAccessAppStatus = <TError = ErrorType<void>,
+export const useAccessAppStatus = <TError = ErrorType<void | ExpiredAppStatus>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accessAppStatus>>, TError,{data: BodyType<AppAccessInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof accessAppStatus>>,

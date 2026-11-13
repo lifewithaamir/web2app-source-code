@@ -952,8 +952,9 @@ async function runExpiredRequestPath() {
     [created.pin, logoObjectKey],
   );
   const expiredAccess = await accessPin(ip, created.pin);
-  assert.equal(expiredAccess.response.status, 401);
-  assert.equal(expiredAccess.data.message, "The PIN or verification code is invalid.");
+  assert.equal(expiredAccess.response.status, 410);
+  assert.equal(expiredAccess.data.status, "expired");
+  assert.match(expiredAccess.data.message, /will not be reassigned/i);
 
   const ticketTokenHash = keyedDigest(randomUUID());
   await pool.query(
@@ -1015,6 +1016,9 @@ async function runExpiredRequestPath() {
     1,
     "the PIN registry must remain after request expiry so the PIN cannot be reassigned",
   );
+  const expiredLookupAfterCleanup = await accessPin(ip, created.pin);
+  assert.equal(expiredLookupAfterCleanup.response.status, 410);
+  assert.equal(expiredLookupAfterCleanup.data.status, "expired");
   const remainingTicket = await pool.query(
     "SELECT 1 FROM web2app_upload_tickets WHERE token_hash = ANY($1::text[])",
     [[ticketTokenHash, unexpiredTicketTokenHash]],

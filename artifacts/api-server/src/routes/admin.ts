@@ -68,6 +68,7 @@ import {
   playStorePackageNamesTable,
   playStorePackageVersionsTable,
   playStoreSigningVaultTable,
+  requestPinRegistryTable,
   rateLimitsTable,
   systemLogsTable,
   uploadTicketsTable,
@@ -94,6 +95,7 @@ import {
 } from "../lib/security";
 import { incrementPublicMetric } from "../lib/public-metrics";
 import { suggestUniquePlayStorePackageName } from "../lib/play-store-package-names";
+import { requestPinHash } from "../lib/play-store-signing-vault";
 import {
   createTotpProvisioningUri,
   decryptTotpSecret,
@@ -2700,6 +2702,11 @@ router.delete("/admin/apps/:pin", requireAdmin, async (req, res) => {
     }
 
     await db.transaction(async (tx) => {
+      const pinHash = requestPinHash(app.pin);
+      await tx
+        .insert(requestPinRegistryTable)
+        .values({ pinHash })
+        .onConflictDoNothing();
       const ticketDeleteConditions = [
         ticketHashesToDelete.length
           ? inArray(uploadTicketsTable.tokenHash, ticketHashesToDelete)

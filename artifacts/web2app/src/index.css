@@ -418,6 +418,9 @@ body {
 .field:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(38,120,201,.13); }
 .label { display:block; font-size:12px; letter-spacing:.09em; text-transform:uppercase; font-weight:800; color:#60748a; margin-bottom:7px; }
 .error-box { border:1px solid #f0c5bb; background:#fff3ef; color:#943d2d; border-radius:12px; padding:12px 14px; font-size:13px; }
+.expired-pin-message { display:grid;justify-items:start;gap:8px;border:1px solid #e4d8d3;background:#f8f3f0;color:#5c4a43;border-radius:12px;padding:14px;font-size:13px;line-height:1.55; }
+.expired-pin-message strong { color:#3f3632; }
+.expired-pin-message p { margin:0; }
 .notice-box { border:1px solid #f0d39f; background:#fff7e8; color:#75531c; border-radius:12px; padding:13px 15px; font-size:13px; }
 .status-pill { display:inline-flex; align-items:center; gap:7px; border-radius:99px; padding:6px 10px; font-size:11px; font-weight:800; text-transform:capitalize; }
 .status-queued { background:#fff0cf; color:#865b12; }

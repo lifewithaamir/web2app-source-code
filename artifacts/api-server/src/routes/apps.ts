@@ -96,6 +96,8 @@ const BUILD_UPLOAD_LIMIT = 120 * 1024 * 1024;
 const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
 const APK_MIME: UploadMime = "application/vnd.android.package-archive";
 const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
+const EXPIRED_PIN_MESSAGE =
+  "This PIN has expired. It can no longer access the app and will not be reassigned.";
 const allowedLanguages = new Set([
   "en", "de", "fr", "es", "it", "nl", "pt", "pl", "tr", "ar", "ur", "ru", "zh", "ja", "ko",
 ]);
@@ -547,10 +549,44 @@ router.post("/apps/access", async (req, res) => {
   const [app] = await db
     .select()
     .from(appRequestsTable)
-    .where(and(eq(appRequestsTable.pin, input.pin), gt(appRequestsTable.expiresAt, new Date())))
+    .where(eq(appRequestsTable.pin, input.pin))
     .limit(1);
   if (!app) {
+    const [expiredPin] = await db
+      .select({ pinHash: requestPinRegistryTable.pinHash })
+      .from(requestPinRegistryTable)
+      .where(
+        eq(requestPinRegistryTable.pinHash, requestPinHash(input.pin)),
+      )
+      .limit(1);
+    if (expiredPin) {
+      if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
+        res.status(401).json({ message: "The PIN or verification code is invalid." });
+        return;
+      }
+      res.status(410).json({
+        status: "expired",
+        message: EXPIRED_PIN_MESSAGE,
+      });
+      return;
+    }
     res.status(401).json({ message: "The PIN or verification code is invalid." });
+    return;
+  }
+  if (app.expiresAt <= new Date()) {
+    if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
+      res.status(401).json({ message: "The PIN or verification code is invalid." });
+      return;
+    }
+    const pinHash = requestPinHash(app.pin);
+    await db
+      .insert(requestPinRegistryTable)
+      .values({ pinHash })
+      .onConflictDoNothing();
+    res.status(410).json({
+      status: "expired",
+      message: EXPIRED_PIN_MESSAGE,
+    });
     return;
   }
   if (!(await verifyCaptcha(input.captchaId, input.captchaAnswer, true))) {
