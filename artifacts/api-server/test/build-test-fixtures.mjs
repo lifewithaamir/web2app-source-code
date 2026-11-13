@@ -14,6 +14,7 @@ await build({
     path.join(sourceDirectory, "admin-session-expiry.ts"),
     path.join(sourceDirectory, "play-store-signing-vault.ts"),
     path.join(sourceDirectory, "request-id-format.ts"),
+    path.join(sourceDirectory, "request-log-policy.ts"),
     path.join(sourceDirectory, "request-pin-generation.ts"),
     path.join(sourceDirectory, "builds.ts"),
     path.join(sourceDirectory, "build-estimate.ts"),

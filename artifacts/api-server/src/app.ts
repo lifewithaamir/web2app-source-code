@@ -6,6 +6,7 @@ import pinoHttp from "pino-http";
 import { ZodError } from "zod";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { shouldPersistHttpFailure } from "./lib/request-log-policy";
 import { persistSystemLog } from "./lib/system-logs";
 
 const app: Express = express();
@@ -35,7 +36,17 @@ app.use(
 );
 app.use((req, res, next) => {
   res.once("finish", () => {
-    if (res.statusCode < 400 || res.locals.systemLogCaptured === true) return;
+    if (
+      res.statusCode < 400 ||
+      res.locals.systemLogCaptured === true ||
+      !shouldPersistHttpFailure({
+        method: req.method,
+        path: req.path,
+        statusCode: res.statusCode,
+      })
+    ) {
+      return;
+    }
     void persistSystemLog({
       level: res.statusCode >= 500 ? "error" : "warn",
       message: `HTTP ${res.statusCode} ${req.method} ${req.path}`,

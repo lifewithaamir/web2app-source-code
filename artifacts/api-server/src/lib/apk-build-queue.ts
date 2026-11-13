@@ -11,6 +11,7 @@ import {
   type ApkWorkflowRun,
 } from "./builds";
 import { logger } from "./logger";
+import { persistSystemLog } from "./system-logs";
 import { tokenDigest } from "./security";
 
 const BUILD_QUEUE_LOCK_NAMESPACE = 73_002;
@@ -105,12 +106,15 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
   if ("missingTicket" in reservation) return true;
 
   const { app, uploadToken, objectKey } = reservation;
+  let dispatchStage: "upload_reservation" | "github_dispatch" =
+    "upload_reservation";
   try {
     const uploadUrl = await createUploadUrl({
       objectKey,
       contentType: APK_MIME,
       token: uploadToken,
     });
+    dispatchStage = "github_dispatch";
     await dispatchBuild({
       pin: app.pin,
       buildRequestedAt: app.createdAt.toISOString(),
@@ -138,7 +142,30 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
       },
     });
   } catch (error) {
-    logger.error({ err: error, pin: app.pin }, "Queued APK build could not be dispatched");
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown build dispatch error";
+    const statusMatch = errorMessage.match(/\bHTTP\s+(\d{3})\b/i);
+    const httpStatus = statusMatch ? Number(statusMatch[1]) : null;
+    const category =
+      dispatchStage === "upload_reservation"
+        ? "upload_reservation"
+        : httpStatus === null
+          ? "github_transport"
+          : `github_http_${httpStatus}`;
+    logger.error(
+      { err: error, appRequestId: app.id, category, httpStatus },
+      "Queued APK build could not be dispatched",
+    );
+    await persistSystemLog({
+      level: "error",
+      message: "Queued APK build could not be dispatched.",
+      stack: null,
+      meta: {
+        appRequestId: app.id,
+        category,
+        httpStatus,
+      },
+    });
     await db
       .update(appRequestsTable)
       .set({
