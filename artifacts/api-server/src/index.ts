@@ -15,15 +15,15 @@ const envFile =
   ].find(existsSync);
 loadEnv(envFile ? { path: envFile } : {});
 
-const { ensureExternalDatabaseSchema } = await import("./lib/database-bootstrap");
-if (!(await ensureExternalDatabaseSchema())) {
-  throw new Error("Database schema initialization failed; API startup was stopped.");
-}
-
 const { persistSystemLog, startSystemLogCleanupWorker } = await import(
   "./lib/system-logs"
 );
 registerSystemLogSink(persistSystemLog);
+
+const { ensureExternalDatabaseSchema } = await import("./lib/database-bootstrap");
+if (!(await ensureExternalDatabaseSchema())) {
+  throw new Error("Database schema initialization failed; API startup was stopped.");
+}
 
 let fatalErrorHandled = false;
 const handleFatalProcessError = (error: unknown, origin: string) => {
@@ -77,7 +77,10 @@ const server = app.listen(port, "0.0.0.0", () => {
 pool.on("error", (error) => {
   const code =
     "code" in error && typeof error.code === "string" ? error.code : "unknown";
-  logger.error({ code }, "Idle database connection failed; the pool will reconnect.");
+  logger.error(
+    { source: "database", code },
+    "Idle database connection failed; the pool will reconnect.",
+  );
 });
 
 server.on("error", (error) => {

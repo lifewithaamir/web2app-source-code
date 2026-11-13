@@ -29,6 +29,7 @@ import {
 } from "../lib/auth";
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import {
+  getWorkflowFailedSteps,
   publicUrl,
   requestPlayStoreWorkflowCancellation,
 } from "../lib/builds";
@@ -45,6 +46,7 @@ import {
   isDownloadFeeRequired,
 } from "../lib/download-access";
 import { logger } from "../lib/logger";
+import { persistSystemLog } from "../lib/system-logs";
 import {
   allowRequest,
   clientAddress,
@@ -849,10 +851,26 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
     typeof req.body?.errorMessage === "string"
       ? req.body.errorMessage.slice(0, 250)
       : "The Android build failed. Check the build log for details.";
+  const failedSteps = build.app.githubRunId
+    ? await getWorkflowFailedSteps(build.app.githubRunId).catch(() => [])
+    : [];
   await db
     .update(appRequestsTable)
     .set({ status: "failed", buildError: message, buildUploadObjectKey: null })
     .where(eq(appRequestsTable.id, build.app.id));
+  await persistSystemLog({
+    level: "error",
+    message: "GitHub APK build workflow reported a failure.",
+    stack: null,
+    meta: {
+      source: "github_actions",
+      workflow: "build.yml",
+      appRequestId: build.app.id,
+      runId: build.app.githubRunId,
+      failureMessage: message,
+      failedSteps,
+    },
+  });
   await db
     .delete(uploadTicketsTable)
     .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
@@ -1382,6 +1400,22 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
       ))
       ? reportedError
       : "The package could not be prepared. Check the private GitHub Actions run for details.";
+  const failedSteps = build.app.playStoreGithubRunId
+    ? await getWorkflowFailedSteps(build.app.playStoreGithubRunId).catch(() => [])
+    : [];
+  await persistSystemLog({
+    level: "error",
+    message: "GitHub Play Store package workflow reported a failure.",
+    stack: null,
+    meta: {
+      source: "github_actions",
+      workflow: "playstore-package.yml",
+      appRequestId: build.app.id,
+      runId: build.app.playStoreGithubRunId,
+      failureMessage: packageError,
+      failedSteps,
+    },
+  });
   await db
     .update(appRequestsTable)
     .set({

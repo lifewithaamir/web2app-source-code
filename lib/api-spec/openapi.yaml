@@ -51,6 +51,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicImpactStats"
+  /telemetry/client-errors:
+    post:
+      operationId: reportClientError
+      tags: [public]
+      summary: Report a browser application error for admin diagnostics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientErrorReportInput"
+      responses:
+        "202":
+          description: Error report accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Invalid error report
+        "429":
+          description: Too many error reports
   /security/captcha:
     post:
       operationId: createCaptcha
@@ -1568,6 +1590,29 @@ components:
         success:
           type: boolean
       required: [success]
+    ClientErrorReportInput:
+      type: object
+      properties:
+        source:
+          type: string
+          enum: [public_web, admin_web]
+        kind:
+          type: string
+          enum: [global_error, unhandled_rejection, react_boundary]
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        stack:
+          type: string
+          maxLength: 12000
+        componentStack:
+          type: string
+          maxLength: 12000
+        route:
+          type: string
+          maxLength: 256
+      required: [source, kind, message]
     BuildArtifactInput:
       type: object
       properties:

@@ -244,6 +244,43 @@ export async function getApkWorkflowRun(
   return run;
 }
 
+export function parseGitHubWorkflowFailedSteps(payload: unknown): string[] {
+  if (!payload || typeof payload !== "object") return [];
+
+  const jobs = (payload as { jobs?: unknown[] }).jobs;
+  if (!Array.isArray(jobs)) return [];
+  const failures: string[] = [];
+  for (const jobValue of jobs) {
+    if (!jobValue || typeof jobValue !== "object") continue;
+    const job = jobValue as { name?: unknown; steps?: unknown[] };
+    if (typeof job.name !== "string" || !Array.isArray(job.steps)) continue;
+    for (const stepValue of job.steps) {
+      if (!stepValue || typeof stepValue !== "object") continue;
+      const step = stepValue as { name?: unknown; conclusion?: unknown };
+      if (
+        typeof step.name === "string" &&
+        (step.conclusion === "failure" || step.conclusion === "cancelled")
+      ) {
+        failures.push(
+          `${job.name.slice(0, 100)} — ${step.name.slice(0, 120)} (${step.conclusion})`,
+        );
+      }
+    }
+  }
+  return failures.slice(0, 12);
+}
+
+export async function getWorkflowFailedSteps(runId: string): Promise<string[]> {
+  if (!/^\d{1,24}$/.test(runId)) return [];
+  const config = githubConfig();
+  const payload = await fetchGitHubJson<unknown>(
+    config,
+    `/actions/runs/${encodeURIComponent(runId)}/jobs?per_page=100`,
+    { signal: AbortSignal.timeout(8_000) },
+  );
+  return parseGitHubWorkflowFailedSteps(payload);
+}
+
 export type GitHubActionsCapacity = {
   includedMinutes: number | null;
   usedMinutes: number | null;

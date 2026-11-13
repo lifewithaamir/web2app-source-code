@@ -4,6 +4,7 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react';
+import { sendClientErrorReport } from '@/lib/client-error-reporting';
 
 export interface ErrorFallbackProps {
   error: Error;
@@ -13,6 +14,7 @@ export interface ErrorFallbackProps {
 interface ErrorBoundaryProps {
   children: ReactNode;
   FallbackComponent?: ComponentType<ErrorFallbackProps>;
+  source?: 'public_web' | 'admin_web';
   /** Changing this clears a caught error. Pass the route to recover on navigation. */
   resetKey?: unknown;
 }
@@ -75,6 +77,14 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
+    const source = this.props.source ??
+      (window.location.pathname.startsWith('/admin') ? 'admin_web' : 'public_web');
+    sendClientErrorReport({
+      source,
+      kind: 'react_boundary',
+      error: toError(error),
+      componentStack: info.componentStack ?? undefined,
+    });
     console.error(
       'ErrorBoundary caught an error:',
       toError(error),

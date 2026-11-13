@@ -59,6 +59,7 @@ import type {
   AppStatus,
   BuildArtifactInput,
   CaptchaChallenge,
+  ClientErrorReportInput,
   CompleteBuildUploadParams,
   CompletePlayStorePackageUploadParams,
   Contact,
@@ -350,6 +351,77 @@ export function useGetPublicImpactStats<TData = Awaited<ReturnType<typeof getPub
 
 
 
+
+export const getReportClientErrorUrl = () => {
+
+
+
+
+  return `/api/telemetry/client-errors`
+}
+
+/**
+ * @summary Report a browser application error for admin diagnostics
+ */
+export const reportClientError = async (clientErrorReportInput: ClientErrorReportInput, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getReportClientErrorUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(clientErrorReportInput)
+  }
+);}
+
+
+
+
+
+export const getReportClientErrorMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportClientError>>, TError,{data: BodyType<ClientErrorReportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reportClientError>>, TError,{data: BodyType<ClientErrorReportInput>}, TContext> => {
+
+const mutationKey = ['reportClientError'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reportClientError>>, {data: BodyType<ClientErrorReportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  reportClientError(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportClientErrorMutationResult = NonNullable<Awaited<ReturnType<typeof reportClientError>>>
+    export type ReportClientErrorMutationBody = BodyType<ClientErrorReportInput>
+    export type ReportClientErrorMutationError = ErrorType<void>
+
+    /**
+ * @summary Report a browser application error for admin diagnostics
+ */
+export const useReportClientError = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportClientError>>, TError,{data: BodyType<ClientErrorReportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reportClientError>>,
+        TError,
+        {data: BodyType<ClientErrorReportInput>},
+        TContext
+      > => {
+      return useMutation(getReportClientErrorMutationOptions(options));
+    }
 
 export const getCreateCaptchaUrl = () => {
 

@@ -52,6 +52,7 @@ app.use((req, res, next) => {
       message: `HTTP ${res.statusCode} ${req.method} ${req.path}`,
       stack: null,
       meta: {
+        source: "api_server.http",
         method: req.method,
         path: req.path,
         statusCode: res.statusCode,
@@ -175,6 +176,7 @@ app.use(
         message: "Request validation failed.",
         stack: error.stack ?? null,
         meta: {
+          source: "api_server",
           method: req.method,
           path: req.path,
           statusCode: 400,
@@ -199,7 +201,7 @@ app.use(
         level: "warn",
         message: "Uploaded file exceeds the allowed size.",
         stack: error.stack ?? null,
-        meta: { method: req.method, path: req.path, statusCode: 413 },
+        meta: { source: "api_server", method: req.method, path: req.path, statusCode: 413 },
       });
       res.status(413).json({ message: "The uploaded file is larger than allowed." });
       return;
@@ -209,7 +211,7 @@ app.use(
       level: "error",
       message: error instanceof Error ? error.message : "API request failed.",
       stack: error instanceof Error ? error.stack ?? null : null,
-      meta: { method: req.method, path: req.path, statusCode: 500 },
+      meta: { source: "api_server", method: req.method, path: req.path, statusCode: 500 },
     });
     logger.error({ err: error, skipSystemLog: true }, "API request failed");
     res.status(500).json({ message: "The server could not complete this request." });

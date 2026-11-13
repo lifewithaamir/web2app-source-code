@@ -2789,9 +2789,15 @@ function AdminLogs() {
   const getLogLastSeenAt = (log: AdminSystemLog) => (
     log.occurrenceCount > 1 ? log.lastSeenAt : log.createdAt
   );
+  const getLogSource = (log: AdminSystemLog) => (
+    typeof log.meta.source === 'string'
+      ? log.meta.source.replaceAll('_', ' ').replaceAll('.', ' / ')
+      : 'api server'
+  );
   const copyLogDetails = async (log: AdminSystemLog) => {
     const content = [
       `Level: ${log.level}`,
+      `Source: ${getLogSource(log)}`,
       `Occurrences: ${log.occurrenceCount}`,
       `First seen: ${new Date(log.createdAt).toLocaleString()}`,
       `Last seen: ${new Date(getLogLastSeenAt(log)).toLocaleString()}`,
@@ -2818,6 +2824,7 @@ function AdminLogs() {
       const latest = await listAdminSystemLogs({ page: 1, pageSize: copyCount });
       const content = latest.items.map((log) => [
         `Level: ${log.level}`,
+        `Source: ${getLogSource(log)}`,
           `Occurrences: ${log.occurrenceCount}`,
           `First seen: ${new Date(log.createdAt).toLocaleString()}`,
           `Last seen: ${new Date(getLogLastSeenAt(log)).toLocaleString()}`,
@@ -2838,7 +2845,7 @@ function AdminLogs() {
 
   return <AdminGate><AdminShell active="logs">
     <div className="admin-page-heading">
-      <div><div className="eyebrow">SERVER DIAGNOSTICS</div><h1>System logs</h1><p>Recent server errors and failed requests are kept for three days.</p></div>
+      <div><div className="eyebrow">APP DIAGNOSTICS</div><h1>System logs</h1><p>App server, browser, and build errors stay here for three days. Hosting-provider deploy errors need separate forwarding.</p></div>
       <FeedbackRefreshButton onRefresh={() => query.refetch()} isFetching={query.isFetching} testId="button-refresh-system-logs"/>
     </div>
     <div className="table-toolbar system-log-toolbar">
@@ -2872,11 +2879,12 @@ function AdminLogs() {
     <div className="system-log-list" aria-live="polite">
       {query.isLoading ? <div className="table-skeleton"><i/><i/><i/><i/></div> :
         query.isError ? <LoadError retry={() => query.refetch()} message="Could not load system logs."/> :
-        !result?.items.length ? <div className="empty-state"><div className="empty-icon"><FileText/></div><h3>No logs yet</h3><p>Server errors and failed requests will appear here.</p></div> :
+        !result?.items.length ? <div className="empty-state"><div className="empty-icon"><FileText/></div><h3>No logs yet</h3><p>App server, browser, and GitHub build errors will appear here.</p></div> :
         result.items.map((log: AdminSystemLog) => <article className={`system-log-card system-log-${log.level}`} key={log.id} data-testid={`system-log-${log.id}`}>
           <div className="system-log-card-header">
             <span className={`system-log-level system-log-level-${log.level}`}>{log.level}</span>
             <div className="system-log-card-actions">
+              <span className="system-log-source">{getLogSource(log)}</span>
               {log.occurrenceCount > 1 && <span className="system-log-occurrence-count" data-testid={`system-log-occurrences-${log.id}`}>{log.occurrenceCount} occurrences</span>}
               <time dateTime={getLogLastSeenAt(log)}>Last seen {new Date(getLogLastSeenAt(log)).toLocaleString()}</time>
               <button

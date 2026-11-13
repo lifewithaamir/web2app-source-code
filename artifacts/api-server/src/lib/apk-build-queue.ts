@@ -5,6 +5,7 @@ import { appRequestsTable, uploadTicketsTable } from "@workspace/db/schema";
 import { createUploadUrl, deleteStoredObject, isValidObjectKey } from "./storage";
 import {
   dispatchBuild,
+  getWorkflowFailedSteps,
   getApkWorkflowRun,
   listApkWorkflowRuns,
   publicUrl,
@@ -199,6 +200,22 @@ async function markBuildFailed(
   message: string,
   runId?: string,
 ): Promise<void> {
+  const failedSteps = runId
+    ? await getWorkflowFailedSteps(runId).catch(() => [])
+    : [];
+  await persistSystemLog({
+    level: "error",
+    message: "GitHub APK workflow did not reach a ready build.",
+    stack: null,
+    meta: {
+      source: "github_actions",
+      workflow: "build.yml",
+      appRequestId: app.id,
+      runId: runId ?? app.githubRunId,
+      failureMessage: message,
+      failedSteps,
+    },
+  });
   await db
     .update(appRequestsTable)
     .set({

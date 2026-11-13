@@ -61,6 +61,7 @@ function captureLogMethod(args: unknown[], levelNumber: number) {
     (typeof context.msg === "string" && context.msg) ||
     "Server warning";
   const meta = { ...context };
+  if (typeof meta.source !== "string") meta.source = "api_server";
   delete meta.err;
   delete meta.skipSystemLog;
 

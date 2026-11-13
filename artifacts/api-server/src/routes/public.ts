@@ -5,6 +5,8 @@ import {
   CreateCaptchaResponse,
   GetPublicConfigResponse,
   GetPublicImpactStatsResponse,
+  ReportClientErrorBody,
+  ReportClientErrorResponse,
   RecordContactClickBody,
   RequestUploadUrlBody,
   RequestUploadUrlResponse,
@@ -24,6 +26,7 @@ import { requireAdmin } from "../lib/auth";
 import { buildEstimateMinutesFromEnv } from "../lib/build-estimate";
 import { publicUrlOrRelative } from "../lib/builds";
 import { logger } from "../lib/logger";
+import { persistSystemLog } from "../lib/system-logs";
 import { siteUrl } from "../lib/marketing";
 import { getPublicImpactStats } from "../lib/public-metrics";
 import {
@@ -158,6 +161,37 @@ router.get("/public/impact-stats", async (_req, res) => {
     logger.error({ err: error }, "Public impact statistics could not be loaded");
     res.status(503).json({ message: "Public activity statistics are temporarily unavailable." });
   }
+});
+
+router.post("/telemetry/client-errors", async (req, res): Promise<void> => {
+  const input = ReportClientErrorBody.parse(req.body);
+  const rate = await allowRequest(
+    `client-error:${clientAddress(req)}`,
+    20,
+    10 * 60 * 1000,
+    10 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    res.setHeader("Retry-After", String(rate.retryAfterSeconds ?? 60));
+    res.status(429).json({ message: "Too many error reports." });
+    return;
+  }
+
+  const redactPin = (value: string) =>
+    value.replace(/\bpin(?:\s*(?:number|code))?\s*[:#-]?\s*\d{6,8}\b/gi, "PIN [redacted]");
+  const route = redactPin((input.route ?? "/").split("?")[0]).slice(0, 256);
+  await persistSystemLog({
+    level: "error",
+    message: `Browser ${input.kind}: ${redactPin(input.message)}`,
+    stack: input.stack ?? null,
+    meta: {
+      source: input.source,
+      kind: input.kind,
+      route,
+      componentStack: input.componentStack ?? null,
+    },
+  });
+  res.status(202).json(ReportClientErrorResponse.parse({ success: true }));
 });
 
 router.post("/security/captcha", async (req, res) => {

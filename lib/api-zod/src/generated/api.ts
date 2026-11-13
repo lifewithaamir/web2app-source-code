@@ -91,6 +91,33 @@ export const GetPublicImpactStatsResponse = zod.object({
 
 
 /**
+ * @summary Report a browser application error for admin diagnostics
+ */
+export const reportClientErrorBodyMessageMax = 1000;
+
+export const reportClientErrorBodyStackMax = 12000;
+
+export const reportClientErrorBodyComponentStackMax = 12000;
+
+export const reportClientErrorBodyRouteMax = 256;
+
+
+
+export const ReportClientErrorBody = zod.object({
+  "source": zod.enum(['public_web', 'admin_web']),
+  "kind": zod.enum(['global_error', 'unhandled_rejection', 'react_boundary']),
+  "message": zod.string().min(1).max(reportClientErrorBodyMessageMax),
+  "stack": zod.string().max(reportClientErrorBodyStackMax).optional(),
+  "componentStack": zod.string().max(reportClientErrorBodyComponentStackMax).optional(),
+  "route": zod.string().max(reportClientErrorBodyRouteMax).optional()
+})
+
+export const ReportClientErrorResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
  * @summary Create a short-lived human verification challenge
  */
 export const CreateCaptchaResponse = zod.object({

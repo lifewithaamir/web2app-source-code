@@ -13,6 +13,39 @@ export interface SuccessResponse {
   success: boolean;
 }
 
+export type ClientErrorReportInputSource = typeof ClientErrorReportInputSource[keyof typeof ClientErrorReportInputSource];
+
+
+export const ClientErrorReportInputSource = {
+  public_web: 'public_web',
+  admin_web: 'admin_web',
+} as const;
+
+export type ClientErrorReportInputKind = typeof ClientErrorReportInputKind[keyof typeof ClientErrorReportInputKind];
+
+
+export const ClientErrorReportInputKind = {
+  global_error: 'global_error',
+  unhandled_rejection: 'unhandled_rejection',
+  react_boundary: 'react_boundary',
+} as const;
+
+export interface ClientErrorReportInput {
+  source: ClientErrorReportInputSource;
+  kind: ClientErrorReportInputKind;
+  /**
+     * @minLength 1
+     * @maxLength 1000
+     */
+  message: string;
+  /** @maxLength 12000 */
+  stack?: string;
+  /** @maxLength 12000 */
+  componentStack?: string;
+  /** @maxLength 256 */
+  route?: string;
+}
+
 export interface BuildArtifactInput {
   /** @pattern ^[0-9]+$ */
   artifactId?: string;

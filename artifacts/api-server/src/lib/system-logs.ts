@@ -6,6 +6,18 @@ import { logger, type PersistedLogEntry } from "./logger";
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1_000;
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1_000;
 const SENSITIVE_KEY = /(authorization|cookie|password|secret|token|api.?key|pin)/i;
+const MAX_BUFFERED_LOGS = 100;
+type PreparedSystemLog = {
+  level: PersistedLogEntry["level"];
+  message: string;
+  stack: string | null;
+  meta: Record<string, unknown>;
+  fingerprint: string;
+  occurredAt: Date;
+};
+const pendingLogs: PreparedSystemLog[] = [];
+let droppedPendingLogCount = 0;
+let flushingPendingLogs = false;
 
 function sanitizeText(value: string, maxLength: number) {
   return value
@@ -99,49 +111,96 @@ export function createSystemLogFingerprint(entry: {
     .digest("hex");
 }
 
-export async function persistSystemLog(entry: PersistedLogEntry) {
-  try {
-    const now = new Date();
-    const message = sanitizeText(entry.message, 4_000) || "Unspecified server log";
-    const stack = entry.stack ? sanitizeText(entry.stack, 16_000) : null;
-    const meta = sanitizeMeta(entry.meta);
-    const fingerprint = createSystemLogFingerprint({
-      level: entry.level,
-      message,
-      stack,
-      meta,
-    });
-    const retentionCutoff = new Date(now.getTime() - THREE_DAYS_MS);
+function prepareSystemLog(entry: PersistedLogEntry): PreparedSystemLog {
+  const message = sanitizeText(entry.message, 4_000) || "Unspecified server log";
+  const stack = entry.stack ? sanitizeText(entry.stack, 16_000) : null;
+  const meta = sanitizeMeta(entry.meta);
+  return {
+    level: entry.level,
+    message,
+    stack,
+    meta,
+    fingerprint: createSystemLogFingerprint({ level: entry.level, message, stack, meta }),
+    occurredAt: new Date(),
+  };
+}
 
-    await db.insert(systemLogsTable).values({
-      level: entry.level,
-      message,
-      stack,
-      meta,
-      fingerprint,
-      occurrenceCount: 1,
-      createdAt: now,
+async function writeSystemLog(entry: PreparedSystemLog): Promise<void> {
+  const now = new Date();
+  const retentionCutoff = new Date(now.getTime() - THREE_DAYS_MS);
+  await db.insert(systemLogsTable).values({
+    level: entry.level,
+    message: entry.message,
+    stack: entry.stack,
+    meta: entry.meta,
+    fingerprint: entry.fingerprint,
+    occurrenceCount: 1,
+    createdAt: entry.occurredAt,
+    lastSeenAt: now,
+  }).onConflictDoUpdate({
+    target: systemLogsTable.fingerprint,
+    set: {
+      occurrenceCount: sql`CASE
+        WHEN ${systemLogsTable.lastSeenAt} < ${retentionCutoff} THEN 1
+        ELSE ${systemLogsTable.occurrenceCount} + 1
+      END`,
+      createdAt: sql`CASE
+        WHEN ${systemLogsTable.lastSeenAt} < ${retentionCutoff} THEN ${entry.occurredAt}
+        ELSE ${systemLogsTable.createdAt}
+      END`,
       lastSeenAt: now,
-    }).onConflictDoUpdate({
-      target: systemLogsTable.fingerprint,
-      set: {
-        occurrenceCount: sql`CASE
-          WHEN ${systemLogsTable.lastSeenAt} < ${retentionCutoff} THEN 1
-          ELSE ${systemLogsTable.occurrenceCount} + 1
-        END`,
-        createdAt: sql`CASE
-          WHEN ${systemLogsTable.lastSeenAt} < ${retentionCutoff} THEN ${now}
-          ELSE ${systemLogsTable.createdAt}
-        END`,
-        lastSeenAt: now,
-      },
-    });
+    },
+  });
+}
+
+function bufferSystemLog(entry: PreparedSystemLog): void {
+  if (pendingLogs.length >= MAX_BUFFERED_LOGS) {
+    pendingLogs.shift();
+    droppedPendingLogCount += 1;
+  }
+  pendingLogs.push(entry);
+}
+
+async function flushPendingSystemLogs(): Promise<void> {
+  if (flushingPendingLogs || (!pendingLogs.length && !droppedPendingLogCount)) return;
+  flushingPendingLogs = true;
+  try {
+    if (droppedPendingLogCount) {
+      const droppedCount = droppedPendingLogCount;
+      const overflowLog = prepareSystemLog({
+        level: "warn",
+        message: "Some application logs were dropped while the database was unavailable.",
+        stack: null,
+        meta: { source: "system_log_buffer", droppedCount },
+      });
+      await writeSystemLog(overflowLog);
+      droppedPendingLogCount = 0;
+    }
+    while (pendingLogs.length) {
+      const next = pendingLogs[0];
+      await writeSystemLog(next);
+      pendingLogs.shift();
+    }
   } catch {
-    // Keep logging failures from recursively generating more database log writes.
+    // Retain the bounded in-process buffer and retry after database recovery.
+  } finally {
+    flushingPendingLogs = false;
+  }
+}
+
+export async function persistSystemLog(entry: PersistedLogEntry) {
+  const prepared = prepareSystemLog(entry);
+  try {
+    await writeSystemLog(prepared);
+    await flushPendingSystemLogs();
+  } catch {
+    // Keep a bounded in-process copy for the next successful database write.
+    bufferSystemLog(prepared);
   }
 }
 
 export async function cleanupExpiredSystemLogs() {
+  await flushPendingSystemLogs();
   const cutoff = new Date(Date.now() - THREE_DAYS_MS);
   const removed = await db
     .delete(systemLogsTable)

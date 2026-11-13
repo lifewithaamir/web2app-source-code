@@ -998,6 +998,7 @@ td>small { display:block;margin-top:4px; }
 .system-log-card-header { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
 .system-log-card-actions { display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;min-width:0; }
 .system-log-occurrence-count { padding:4px 8px;border-radius:999px;background:#edf3f4;color:#536a73;font-size:9px;font-weight:700;white-space:nowrap; }
+.system-log-source { padding:4px 8px;border-radius:999px;background:#edf5f8;color:#557581;font-size:9px;font-weight:700;text-transform:capitalize;white-space:nowrap; }
 .system-log-copy-button { width:30px;height:30px;display:grid;place-items:center;border:1px solid #e0e7e2;border-radius:8px;background:#fff;color:#66818b;cursor:pointer;transition:background .15s,color .15s,border-color .15s; }
 .system-log-copy-button:hover { background:#edf5f3;border-color:#c9dcd5;color:#2672a7; }
 .system-log-copy-button:focus-visible { outline:2px solid #2878b8;outline-offset:2px; }
