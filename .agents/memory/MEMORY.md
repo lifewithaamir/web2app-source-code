@@ -17,6 +17,7 @@
 - [Admin authentication and session expiry](admin-login-access-id.md) — keep one access ID, require TOTP or single-use recovery codes after setup, and expire idle sessions.
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.
 - [GitHub dispatch payload limit](github-dispatch-payload-limit.md) — keep repository_dispatch client payloads under 10 top-level properties; nest app config and callbacks.
+- [GitHub Actions callback secrets](github-actions-callback-secrets.md) — read customer payloads at runtime, mask callback URLs, and never put one-time URLs in logged `env:` blocks.
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
 - [Northflank workspace builds](northflank-workspace-builds.md) — scope production builds to web/API and resolve React peer-type splits locally; don't downgrade shared types.
 - [Database portability](database-portability.md) — prepare external schemas safely; Replit-managed production data is not a mirror of Northflank production.

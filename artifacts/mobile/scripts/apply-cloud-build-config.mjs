@@ -173,8 +173,6 @@ if (
     console.log("No cloud build payload was provided; keeping the checked-in app config.");
   } else {
     await applyCloudBuildConfig({ payload: JSON.parse(payloadText) });
-    console.log(
-      `Applied cloud build configuration for "${JSON.parse(payloadText).appName}".`,
-    );
+    console.log("Applied cloud build configuration.");
   }
 }

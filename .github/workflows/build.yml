@@ -15,12 +15,6 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.app) }}
-      APK_UPLOAD_URL: ${{ github.event.client_payload.callbacks.artifactUploadUrl }}
-      BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
-      BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
-      BUILD_STARTED_URL: ${{ github.event.client_payload.callbacks.startedUrl }}
 
     steps:
       - name: Capture customer runner start
@@ -28,20 +22,23 @@ jobs:
         if: github.event_name == 'repository_dispatch'
         run: echo "started_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
 
-      - name: Mark APK build as running
-        if: github.event_name == 'repository_dispatch'
-        env:
-          BUILD_STARTED_URL: ${{ github.event.client_payload.callbacks.startedUrl }}
-          BUILD_RUN_ID: ${{ github.run_id }}
-        run: |
-          echo "::add-mask::$BUILD_STARTED_URL"
-          CALLBACK_BODY="$(jq -cn --arg runId "$BUILD_RUN_ID" '{runId: $runId}')"
-          CALLBACK_URL="$BUILD_STARTED_URL" \
-          CALLBACK_BODY="$CALLBACK_BODY" \
-            bash .github/scripts/retry-api-callback.sh
-
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Mark APK build as running
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          set -euo pipefail
+          callback_url="$(jq -r '.client_payload.callbacks.startedUrl // empty' "$GITHUB_EVENT_PATH")"
+          if [[ -z "$callback_url" ]]; then
+            echo "The build-start callback URL is missing from the dispatch event." >&2
+            exit 1
+          fi
+          echo "::add-mask::$callback_url"
+          callback_body="$(jq -cn --arg runId "$GITHUB_RUN_ID" '{runId: $runId}')"
+          CALLBACK_URL="$callback_url" \
+          CALLBACK_BODY="$callback_body" \
+            bash .github/scripts/retry-api-callback.sh
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -58,16 +55,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Mask one-time build URLs
-        if: github.event_name == 'repository_dispatch'
-        run: |
-          echo "::add-mask::$APK_UPLOAD_URL"
-          echo "::add-mask::$BUILD_COMPLETE_URL"
-          echo "::add-mask::$BUILD_FAILED_URL"
-
       - name: Apply request branding
         if: github.event_name == 'repository_dispatch'
-        run: node artifacts/mobile/scripts/apply-cloud-build-config.mjs
+        run: |
+          set -euo pipefail
+          WEB2APP_BUILD_CONFIG="$(jq -c '.client_payload.app // empty' "$GITHUB_EVENT_PATH")" \
+            node artifacts/mobile/scripts/apply-cloud-build-config.mjs
 
       - name: Generate Android project
         working-directory: artifacts/mobile
@@ -86,9 +79,8 @@ jobs:
 
       - name: Upload APK to the app request
         if: github.event_name == 'repository_dispatch'
-        env:
-          APK_UPLOAD_URL: ${{ github.event.client_payload.callbacks.artifactUploadUrl }}
         run: |
+          set -euo pipefail
           APK="$(find artifacts/mobile/android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
           test -n "$APK"
           APK_SIZE="$(stat -c%s "$APK")"
@@ -96,11 +88,17 @@ jobs:
             echo "APK exceeds the 120 MiB upload limit ($APK_SIZE bytes)." >&2
             exit 1
           fi
+          upload_url="$(jq -r '.client_payload.callbacks.artifactUploadUrl // empty' "$GITHUB_EVENT_PATH")"
+          if [[ -z "$upload_url" ]]; then
+            echo "The APK upload URL is missing from the dispatch event." >&2
+            exit 1
+          fi
+          echo "::add-mask::$upload_url"
           curl --fail-with-body --show-error --retry 3 \
             --request PUT \
             --header 'Content-Type: application/vnd.android.package-archive' \
             --upload-file "$APK" \
-            "$APK_UPLOAD_URL"
+            "$upload_url"
 
       - name: Upload APK
         if: github.event_name == 'workflow_dispatch'
@@ -113,25 +111,97 @@ jobs:
 
       - name: Mark app request ready
         if: github.event_name == 'repository_dispatch'
-        env:
-          BUILD_COMPLETE_URL: ${{ github.event.client_payload.callbacks.completeUrl }}
-          BUILD_RUN_ID: ${{ github.run_id }}
         run: |
-          CALLBACK_BODY="$(jq -cn \
-            --arg runId "$BUILD_RUN_ID" \
+          set -euo pipefail
+          callback_url="$(jq -r '.client_payload.callbacks.completeUrl // empty' "$GITHUB_EVENT_PATH")"
+          if [[ -z "$callback_url" ]]; then
+            echo "The build-complete callback URL is missing from the dispatch event." >&2
+            exit 1
+          fi
+          echo "::add-mask::$callback_url"
+          callback_body="$(jq -cn \
+            --arg runId "$GITHUB_RUN_ID" \
             '{runId: $runId}')"
-          CALLBACK_URL="$BUILD_COMPLETE_URL" \
-          CALLBACK_BODY="$CALLBACK_BODY" \
+          CALLBACK_URL="$callback_url" \
+          CALLBACK_BODY="$callback_body" \
             bash .github/scripts/retry-api-callback.sh
 
       - name: Mark app request failed
         if: (failure() || cancelled()) && github.event_name == 'repository_dispatch'
-        env:
-          BUILD_FAILED_URL: ${{ github.event.client_payload.callbacks.failedUrl }}
         run: |
-          CALLBACK_URL="$BUILD_FAILED_URL" \
-          CALLBACK_BODY='{"errorMessage":"The Android build failed. Review the GitHub Actions run for details."}' \
-            bash .github/scripts/retry-api-callback.sh
+          set -euo pipefail
+          callback_url="$(jq -r '.client_payload.callbacks.failedUrl // empty' "$GITHUB_EVENT_PATH")"
+          if [[ -z "$callback_url" ]]; then
+            echo "The build-failed callback URL is missing from the dispatch event." >&2
+            exit 1
+          fi
+          echo "::add-mask::$callback_url"
+          callback_body='{"errorMessage":"The Android build failed. Review the GitHub Actions run for details."}'
+
+          if [[ -f .github/scripts/retry-api-callback.sh ]]; then
+            CALLBACK_URL="$callback_url" \
+            CALLBACK_BODY="$callback_body" \
+              bash .github/scripts/retry-api-callback.sh
+            exit $?
+          fi
+
+          # Source checkout itself may have failed, so use a self-contained
+          # callback fallback that preserves the same quick and delayed retries.
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          request_callback() {
+            local retry_count="$1"
+            local http_code=""
+            local curl_exit=0
+
+            http_code="$(
+              curl --silent --show-error --fail \
+                --connect-timeout 10 \
+                --max-time 60 \
+                --retry "$retry_count" \
+                --retry-connrefused \
+                --retry-delay 2 \
+                --output "$response_file" \
+                --write-out "%{http_code}" \
+                --request POST \
+                --header "Content-Type: application/json" \
+                --data "$callback_body" \
+                "$callback_url"
+            )" || curl_exit="$?"
+
+            if [[ "$curl_exit" -eq 0 && "$http_code" =~ ^2[0-9][0-9]$ ]]; then
+              return 0
+            fi
+            if [[ "$http_code" =~ ^4[0-9][0-9]$ && "$http_code" != "429" ]]; then
+              echo "The build-failed callback was rejected with HTTP $http_code." >&2
+              return 22
+            fi
+            return 1
+          }
+
+          if request_callback 2; then
+            exit 0
+          else
+            first_exit="$?"
+          fi
+          if [[ "$first_exit" -eq 22 ]]; then
+            exit "$first_exit"
+          fi
+
+          recovery_delay="${API_CALLBACK_RECOVERY_DELAY_SECONDS:-480}"
+          if [[ ! "$recovery_delay" =~ ^[0-9]+$ ]]; then
+            echo "API_CALLBACK_RECOVERY_DELAY_SECONDS must be a non-negative integer." >&2
+            exit 2
+          fi
+          echo "The API callback is temporarily unavailable; retrying once after ${recovery_delay} seconds."
+          sleep "$recovery_delay"
+          if request_callback 0; then
+            exit 0
+          else
+            final_exit="$?"
+          fi
+          echo "The build-failed callback could not be delivered." >&2
+          exit "$final_exit"
 
       - name: Record customer build timing
         if: always() && github.event_name == 'repository_dispatch'
