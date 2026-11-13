@@ -73,6 +73,35 @@ paths:
           description: Invalid error report
         "429":
           description: Too many error reports
+  /telemetry/northflank:
+    post:
+      operationId: receiveNorthflankLogs
+      tags: [public]
+      summary: Receive authenticated Northflank runtime logs
+      description: Stores warning and error entries from Northflank's JSON HTTP log sink. Requires the configured bearer token.
+      security:
+        - northflankLogSinkBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NorthflankLogBatchInput"
+      responses:
+        "202":
+          description: Log batch accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NorthflankLogIngestResponse"
+        "400":
+          description: Invalid log batch
+        "401":
+          description: Invalid bearer token
+        "413":
+          description: Log batch exceeds the entry limit
+        "503":
+          description: Log forwarding is not configured
   /security/captcha:
     post:
       operationId: createCaptcha
@@ -1569,6 +1598,9 @@ components:
       type: apiKey
       in: cookie
       name: web2app_admin_session
+    northflankLogSinkBearer:
+      type: http
+      scheme: bearer
   parameters:
     Id:
       in: path
@@ -1613,6 +1645,29 @@ components:
           type: string
           maxLength: 256
       required: [source, kind, message]
+    NorthflankLogEntryInput:
+      type: object
+      additionalProperties: true
+    NorthflankLogBatchInput:
+      oneOf:
+        - type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/NorthflankLogEntryInput"
+        - $ref: "#/components/schemas/NorthflankLogEntryInput"
+    NorthflankLogIngestResponse:
+      type: object
+      properties:
+        accepted:
+          type: number
+          minimum: 0
+        recorded:
+          type: number
+          minimum: 0
+        ignored:
+          type: number
+          minimum: 0
+      required: [accepted, recorded, ignored]
     BuildArtifactInput:
       type: object
       properties:

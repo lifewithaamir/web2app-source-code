@@ -118,6 +118,31 @@ export const ReportClientErrorResponse = zod.object({
 
 
 /**
+ * Stores warning and error entries from Northflank's JSON HTTP log sink. Requires the configured bearer token.
+ * @summary Receive authenticated Northflank runtime logs
+ */
+export const receiveNorthflankLogsBodyOneMax = 100;
+
+
+
+export const ReceiveNorthflankLogsBody = zod.union([zod.array(zod.record(zod.string(), zod.unknown())).max(receiveNorthflankLogsBodyOneMax),zod.record(zod.string(), zod.unknown())])
+
+export const receiveNorthflankLogsResponseAcceptedMin = 0;
+
+export const receiveNorthflankLogsResponseRecordedMin = 0;
+
+export const receiveNorthflankLogsResponseIgnoredMin = 0;
+
+
+
+export const ReceiveNorthflankLogsResponse = zod.object({
+  "accepted": zod.number().min(receiveNorthflankLogsResponseAcceptedMin),
+  "recorded": zod.number().min(receiveNorthflankLogsResponseRecordedMin),
+  "ignored": zod.number().min(receiveNorthflankLogsResponseIgnoredMin)
+})
+
+
+/**
  * @summary Create a short-lived human verification challenge
  */
 export const CreateCaptchaResponse = zod.object({

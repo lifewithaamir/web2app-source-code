@@ -46,6 +46,19 @@ export interface ClientErrorReportInput {
   route?: string;
 }
 
+export interface NorthflankLogEntryInput { [key: string]: unknown }
+
+export type NorthflankLogBatchInput = NorthflankLogEntryInput[] | NorthflankLogEntryInput;
+
+export interface NorthflankLogIngestResponse {
+  /** @minimum 0 */
+  accepted: number;
+  /** @minimum 0 */
+  recorded: number;
+  /** @minimum 0 */
+  ignored: number;
+}
+
 export interface BuildArtifactInput {
   /** @pattern ^[0-9]+$ */
   artifactId?: string;

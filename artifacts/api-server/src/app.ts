@@ -80,7 +80,7 @@ app.use(
     },
   }),
 );
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "64kb" }));
 app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 
 app.use("/api", router);

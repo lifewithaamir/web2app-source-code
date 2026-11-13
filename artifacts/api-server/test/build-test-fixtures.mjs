@@ -18,6 +18,7 @@ await build({
     path.join(sourceDirectory, "request-pin-generation.ts"),
     path.join(sourceDirectory, "builds.ts"),
     path.join(sourceDirectory, "build-estimate.ts"),
+    path.join(sourceDirectory, "northflank-log-sink.ts"),
   ],
   outdir: outputDirectory,
   entryNames: "[name]",
