@@ -29,6 +29,8 @@ import {
 } from "../lib/auth";
 import { estimateQueueWaitMinutes } from "../lib/build-estimate";
 import {
+  getApkBuildEstimate,
+  getApkWorkflowProgress,
   getWorkflowFailedSteps,
   publicUrl,
   requestPlayStoreWorkflowCancellation,
@@ -261,14 +263,25 @@ async function appStatus(app: typeof appRequestsTable.$inferSelect) {
   const downloadFeeRequired = await isDownloadFeeRequired();
   const isActive = app.status === "queued" || app.status === "building";
   const queueNumber = isActive ? await getQueueNumber(app) : null;
+  const buildEstimate = await getApkBuildEstimate();
   const estimatedWaitMinutes =
-    queueNumber === null ? null : estimateQueueWaitMinutes(queueNumber);
-  const estimatedReadyAt =
-    estimatedWaitMinutes === null
+    queueNumber === null
       ? null
-      : new Date(
-          app.createdAt.getTime() + estimatedWaitMinutes * 60_000,
-        ).toISOString();
+      : estimateQueueWaitMinutes(queueNumber, buildEstimate.minutes);
+  const readyAt =
+    queueNumber === null
+      ? null
+      : app.status === "building" && app.githubBuildStartedAt
+        ? app.githubBuildStartedAt.getTime() + buildEstimate.minutes * 60_000
+        : app.createdAt.getTime() + estimatedWaitMinutes! * 60_000;
+  const estimatedReadyAt =
+    readyAt === null
+      ? null
+      : new Date(readyAt).toISOString();
+  const githubProgress =
+    isActive && app.githubRunId
+      ? await getApkWorkflowProgress(app.githubRunId).catch(() => null)
+      : null;
   return GetCurrentAppStatusResponse.parse({
     pin: app.pin,
     appName: app.appName,
@@ -280,6 +293,8 @@ async function appStatus(app: typeof appRequestsTable.$inferSelect) {
     queueNumber,
     estimatedWaitMinutes,
     estimatedReadyAt,
+    githubProgress,
+    githubBuildStartedAt: app.githubBuildStartedAt?.toISOString() ?? null,
     downloadCount: app.successfulDownloadCount,
     errorMessage: app.buildError,
   });
@@ -503,8 +518,11 @@ router.post("/apps", async (req, res) => {
   void processApkBuildQueue();
   const status = "queued";
   const queueNumber = await getQueueNumber(created);
+  const buildEstimate = await getApkBuildEstimate();
   const estimatedWaitMinutes =
-    queueNumber === null ? null : estimateQueueWaitMinutes(queueNumber);
+    queueNumber === null
+      ? null
+      : estimateQueueWaitMinutes(queueNumber, buildEstimate.minutes);
   const estimatedReadyAt =
     estimatedWaitMinutes === null
       ? null

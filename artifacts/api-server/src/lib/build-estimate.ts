@@ -7,14 +7,61 @@ export function buildEstimateMinutesFromEnv(): number {
   return value;
 }
 
-export function estimateQueueWaitMinutes(queueNumber: number): number {
+export type BuildEstimate = {
+  minutes: number;
+  sampleCount: number;
+  source: "recent_successes" | "configured_fallback";
+};
+
+export function estimateBuildMinutesFromRecentDurations(
+  durations: number[],
+  fallbackMinutes = buildEstimateMinutesFromEnv(),
+  marginMinutes = 5,
+): BuildEstimate {
+  const samples = durations
+    .filter(
+      (duration) =>
+        Number.isFinite(duration) && duration > 0 && duration <= 180,
+    )
+    .slice(0, 5);
+
+  if (samples.length < 3) {
+    return {
+      minutes: fallbackMinutes,
+      sampleCount: samples.length,
+      source: "configured_fallback",
+    };
+  }
+
+  const sorted = [...samples].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  const median =
+    sorted.length % 2 === 0
+      ? (sorted[middle - 1] + sorted[middle]) / 2
+      : sorted[middle];
+
+  return {
+    minutes: Math.max(
+      1,
+      Math.min(180, Math.ceil(median + Math.max(0, marginMinutes))),
+    ),
+    sampleCount: samples.length,
+    source: "recent_successes",
+  };
+}
+
+export function estimateQueueWaitMinutes(
+  queueNumber: number,
+  buildMinutes = buildEstimateMinutesFromEnv(),
+): number {
   const concurrency = Number(process.env.GITHUB_APK_BUILD_CONCURRENCY ?? 2);
   const safeConcurrency =
     Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 4
       ? concurrency
       : 2;
+  const safeBuildMinutes = Math.max(1, Math.min(180, Math.ceil(buildMinutes)));
   return (
     Math.ceil(Math.max(1, queueNumber) / safeConcurrency) *
-    buildEstimateMinutesFromEnv()
+    safeBuildMinutes
   );
 }

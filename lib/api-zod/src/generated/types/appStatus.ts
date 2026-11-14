@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ApkWorkflowProgress } from './apkWorkflowProgress';
 import type { BuildStatus } from './buildStatus';
 
 export interface AppStatus {
@@ -27,6 +28,9 @@ export interface AppStatus {
   estimatedWaitMinutes: number | null;
   /** @nullable */
   estimatedReadyAt: Date | null;
+  githubProgress?: ApkWorkflowProgress | null;
+  /** @nullable */
+  githubBuildStartedAt?: Date | null;
   /** @minimum 0 */
   downloadCount: number;
   /** @nullable */

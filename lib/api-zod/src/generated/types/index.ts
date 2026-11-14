@@ -49,6 +49,7 @@ export * from './adminTotpSecurity';
 export * from './adminTotpSetup';
 export * from './adminTotpSetupInput';
 export * from './adPlacement';
+export * from './apkWorkflowProgress';
 export * from './appAccessInput';
 export * from './appRequestCreated';
 export * from './appRequestEligibility';

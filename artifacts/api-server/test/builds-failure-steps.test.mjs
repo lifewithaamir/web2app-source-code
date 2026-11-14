@@ -1,6 +1,59 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseGitHubWorkflowFailedSteps } from "../dist/builds.mjs";
+import {
+  parseGitHubWorkflowFailedSteps,
+  parseGitHubWorkflowProgress,
+} from "../dist/builds.mjs";
+
+test("summarizes live GitHub workflow step progress", () => {
+  const run = {
+    id: 814,
+    status: "in_progress",
+    path: ".github/workflows/build.yml@refs/heads/main",
+    created_at: "2026-11-15T10:00:00Z",
+    updated_at: "2026-11-15T10:04:00Z",
+    run_started_at: "2026-11-15T10:01:00Z",
+    display_title: "Build Android APK",
+    conclusion: null,
+  };
+
+  assert.deepEqual(
+    parseGitHubWorkflowProgress(run, {
+      jobs: [
+        {
+          steps: [
+            { name: "Checkout", status: "completed", conclusion: "success" },
+            { name: "Build APK", status: "in_progress", conclusion: null },
+          ],
+        },
+      ],
+    }),
+    {
+      runStatus: "in_progress",
+      conclusion: null,
+      completedSteps: 1,
+      totalSteps: 2,
+      currentStep: "Build APK",
+    },
+  );
+});
+
+test("does not expose progress for another GitHub Actions workflow", () => {
+  assert.equal(
+    parseGitHubWorkflowProgress(
+      {
+        id: 814,
+        status: "in_progress",
+        path: ".github/workflows/playstore-package.yml@refs/heads/main",
+        created_at: "2026-11-15T10:00:00Z",
+        updated_at: "2026-11-15T10:04:00Z",
+        display_title: "Prepare package",
+      },
+      { jobs: [] },
+    ),
+    null,
+  );
+});
 
 test("collects only failed or cancelled GitHub workflow steps", () => {
   const result = parseGitHubWorkflowFailedSteps({

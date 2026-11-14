@@ -709,14 +709,6 @@ body {
 .logo-action-button { min-height:36px;padding:8px 12px;border-radius:9px;font-size:11px; }
 .logo-action-remove { border-color:#ead8d4;background:#fff8f6;color:#a24e43; }
 .logo-action-remove:hover { border-color:#dfbcb5;background:#fff0ec;color:#8e3d33; }
-.form-step-languages { padding-top:4px; }
-.language-list { display:flex;flex-wrap:wrap;gap:8px; }
-.language-choice { border:1px solid #dce3e4;border-radius:9px;background:#fbfcfa;padding:8px 10px;display:flex;align-items:center;gap:7px;color:#637788;font-size:11px;font-weight:700;cursor:pointer; }
-.language-choice input { position:absolute;opacity:0;pointer-events:none; }
-.language-choice.selected { border-color:#80b7d2;background:#e9f5f8;color:#1f668e; }
-.check-square { width:14px;height:14px;border:1px solid #bccdd2;border-radius:4px;display:grid;place-items:center;color:#fff; }
-.selected .check-square { background:#3484b5;border-color:#3484b5; }
-.default-language { max-width:250px; }
 .captcha-area { display:grid;grid-template-columns:1fr 1fr;gap:19px;align-items:end; }
 .captcha-line { display:flex;align-items:center;gap:8px; }
 .captcha-image { width:175px;height:55px;border:1px solid #dde3de;background:#f3f1e8;border-radius:10px;display:grid;place-items:center;overflow:hidden;color:#8a9696;font-size:11px; }
@@ -771,6 +763,13 @@ body {
 .status-progress { margin:30px 3px 26px;display:grid;grid-template-columns:1fr 1.4fr 1fr 1.4fr 1fr;align-items:center; }
 .status-progress>i { height:2px;background:#e1e7e6; }
 .status-progress>i.done { background:#5aa27a; }
+.github-step-progress { display:grid;gap:8px;margin:-5px 0 21px;padding:13px 15px;border:1px solid #d5e6e9;border-radius:12px;background:#f0f7f8;color:#496a7d; }
+.github-step-progress-heading { display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px; }
+.github-step-progress-heading b { color:#29485c; }
+.github-step-progress-heading span { color:#66818f;font-size:10px;font-weight:700;text-align:right; }
+.github-step-progress-track { height:7px;overflow:hidden;border-radius:999px;background:#dce9e9; }
+.github-step-progress-track span { display:block;height:100%;border-radius:inherit;background:#438fb0;transition:width .35s ease; }
+.github-step-progress p,.github-step-progress small { margin:0;color:#607989;font-size:10px;line-height:1.45; }
 .progress-step { display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;color:#9aa7aa; }
 .progress-step>span { width:27px;height:27px;border-radius:50%;background:#eef1ef;display:grid;place-items:center;font:500 11px 'DM Mono',monospace; }
 .progress-step.active { color:#2778a7; }

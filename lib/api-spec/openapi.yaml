@@ -2062,6 +2062,13 @@ components:
         estimatedReadyAt:
           type: ["string", "null"]
           format: date-time
+        githubProgress:
+          oneOf:
+            - $ref: "#/components/schemas/ApkWorkflowProgress"
+            - type: "null"
+        githubBuildStartedAt:
+          type: ["string", "null"]
+          format: date-time
         downloadCount:
           type: number
           minimum: 0
@@ -2069,6 +2076,27 @@ components:
         errorMessage:
           type: ["string", "null"]
       required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt, queueNumber, estimatedWaitMinutes, estimatedReadyAt, downloadCount]
+    ApkWorkflowProgress:
+      type: object
+      properties:
+        runStatus:
+          type: string
+          maxLength: 32
+        conclusion:
+          type: ["string", "null"]
+          maxLength: 32
+        completedSteps:
+          type: number
+          minimum: 0
+          multipleOf: 1
+        totalSteps:
+          type: number
+          minimum: 0
+          multipleOf: 1
+        currentStep:
+          type: ["string", "null"]
+          maxLength: 120
+      required: [runStatus, conclusion, completedSteps, totalSteps, currentStep]
     ExpiredAppStatus:
       type: object
       properties:

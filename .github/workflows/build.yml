@@ -77,6 +77,20 @@ jobs:
         working-directory: artifacts/mobile/android
         run: ./gradlew assembleRelease
 
+      - name: Record release APK size
+        working-directory: artifacts/mobile/android
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          test -n "$APK"
+          APK_SIZE_BYTES="$(stat -c%s "$APK")"
+          APK_SIZE_MIB="$(awk -v bytes="$APK_SIZE_BYTES" 'BEGIN { printf "%.1f", bytes / 1048576 }')"
+          {
+            echo "### Release APK size"
+            echo "- File: \`$(basename "$APK")\`"
+            echo "- Size: ${APK_SIZE_MIB} MiB (${APK_SIZE_BYTES} bytes)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload APK to the app request
         if: github.event_name == 'repository_dispatch'
         run: |

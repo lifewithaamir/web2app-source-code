@@ -1,4 +1,9 @@
 import { logger } from "./logger";
+import {
+  buildEstimateMinutesFromEnv,
+  estimateBuildMinutesFromRecentDurations,
+  type BuildEstimate,
+} from "./build-estimate";
 
 export type BuildDispatchPayload = {
   pin: string;
@@ -28,6 +33,14 @@ export type ApkWorkflowRun = {
   startedAt: string | null;
   updatedAt: string;
   displayTitle: string;
+};
+
+export type ApkWorkflowProgress = {
+  runStatus: string;
+  conclusion: string | null;
+  completedSteps: number;
+  totalSteps: number;
+  currentStep: string | null;
 };
 
 export type PlayStoreDispatchPayload = {
@@ -242,6 +255,147 @@ export async function getApkWorkflowRun(
     return null;
   }
   return run;
+}
+
+const APK_BUILD_HISTORY_CACHE_MS = 5 * 60_000;
+let apkBuildEstimateCache:
+  | { expiresAt: number; value: BuildEstimate }
+  | undefined;
+
+export async function getApkBuildEstimate(): Promise<BuildEstimate> {
+  if (apkBuildEstimateCache && apkBuildEstimateCache.expiresAt > Date.now()) {
+    return apkBuildEstimateCache.value;
+  }
+
+  const fallback = buildEstimateMinutesFromEnv();
+  try {
+    const runs = await listApkWorkflowRuns();
+    const recentDurations = runs
+      .filter(
+        (run) =>
+          run.status === "completed" &&
+          run.conclusion === "success" &&
+          run.startedAt !== null,
+      )
+      .sort(
+        (left, right) =>
+          Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
+      )
+      .map((run) => {
+        const duration =
+          (Date.parse(run.updatedAt) - Date.parse(run.startedAt!)) / 60_000;
+        return Number.isFinite(duration) && duration > 0 ? duration : null;
+      })
+      .filter((duration): duration is number => duration !== null)
+      .slice(0, 5);
+
+    const value = estimateBuildMinutesFromRecentDurations(
+      recentDurations,
+      fallback,
+      5,
+    );
+    apkBuildEstimateCache = {
+      expiresAt: Date.now() + APK_BUILD_HISTORY_CACHE_MS,
+      value,
+    };
+    return value;
+  } catch (error) {
+    logger.warn(
+      { err: error },
+      "Could not calculate the APK estimate from recent successful builds",
+    );
+    const value = estimateBuildMinutesFromRecentDurations([], fallback, 5);
+    apkBuildEstimateCache = {
+      expiresAt: Date.now() + APK_BUILD_HISTORY_CACHE_MS,
+      value,
+    };
+    return value;
+  }
+}
+
+export function parseGitHubWorkflowProgress(
+  runPayload: unknown,
+  jobsPayload: unknown,
+): ApkWorkflowProgress | null {
+  const run = parseApkWorkflowRun(runPayload);
+  if (!run || run.path.split("@", 1)[0] !== ".github/workflows/build.yml") {
+    return null;
+  }
+
+  const jobs = (jobsPayload as { jobs?: unknown[] } | null)?.jobs;
+  const steps = Array.isArray(jobs)
+    ? jobs.flatMap((jobValue) => {
+        if (!jobValue || typeof jobValue !== "object") return [];
+        const candidateSteps = (jobValue as { steps?: unknown[] }).steps;
+        return Array.isArray(candidateSteps) ? candidateSteps : [];
+      })
+    : [];
+  const validSteps = steps.filter(
+    (step): step is Record<string, unknown> =>
+      Boolean(step) && typeof step === "object",
+  );
+  const completedSteps = validSteps.filter(
+    (step) =>
+      step.status === "completed" ||
+      (typeof step.conclusion === "string" && step.conclusion.length > 0),
+  ).length;
+  const activeStep = validSteps.find((step) => step.status === "in_progress");
+  const currentStep =
+    typeof activeStep?.name === "string"
+      ? activeStep.name.slice(0, 120)
+      : null;
+
+  return {
+    runStatus: run.status,
+    conclusion: run.conclusion,
+    completedSteps,
+    totalSteps: validSteps.length,
+    currentStep,
+  };
+}
+
+const APK_WORKFLOW_PROGRESS_CACHE_MS = 15_000;
+const apkWorkflowProgressCache = new Map<
+  string,
+  { expiresAt: number; value: ApkWorkflowProgress | null }
+>();
+
+export async function getApkWorkflowProgress(
+  runId: string,
+): Promise<ApkWorkflowProgress | null> {
+  if (!/^\d{1,24}$/.test(runId)) return null;
+  const cached = apkWorkflowProgressCache.get(runId);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const config = githubConfig();
+  const runPayload = await fetchGitHubJson<unknown>(
+    config,
+    `/actions/runs/${encodeURIComponent(runId)}`,
+    { signal: AbortSignal.timeout(6_000) },
+  );
+  const run = parseApkWorkflowRun(runPayload);
+  if (!run || run.path.split("@", 1)[0] !== ".github/workflows/build.yml") {
+    apkWorkflowProgressCache.set(runId, {
+      expiresAt: Date.now() + APK_WORKFLOW_PROGRESS_CACHE_MS,
+      value: null,
+    });
+    return null;
+  }
+
+  let jobsPayload: unknown = { jobs: [] };
+  if (run.status !== "queued") {
+    jobsPayload = await fetchGitHubJson<unknown>(
+      config,
+      `/actions/runs/${encodeURIComponent(runId)}/jobs?per_page=100`,
+      { signal: AbortSignal.timeout(6_000) },
+    );
+  }
+  const value = parseGitHubWorkflowProgress(runPayload, jobsPayload);
+  apkWorkflowProgressCache.set(runId, {
+    expiresAt: Date.now() + APK_WORKFLOW_PROGRESS_CACHE_MS,
+    value,
+  });
+  return value;
 }
 
 export function parseGitHubWorkflowFailedSteps(payload: unknown): string[] {

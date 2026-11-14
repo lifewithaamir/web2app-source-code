@@ -402,6 +402,25 @@ export interface AppAccessInput {
   captchaAnswer: string;
 }
 
+export interface ApkWorkflowProgress {
+  /** @maxLength 32 */
+  runStatus: string;
+  /**
+     * @maxLength 32
+     * @nullable
+     */
+  conclusion: string | null;
+  /** @minimum 0 */
+  completedSteps: number;
+  /** @minimum 0 */
+  totalSteps: number;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  currentStep: string | null;
+}
+
 export interface AppStatus {
   pin: string;
   appName: string;
@@ -422,6 +441,9 @@ export interface AppStatus {
   estimatedWaitMinutes: number | null;
   /** @nullable */
   estimatedReadyAt: string | null;
+  githubProgress?: ApkWorkflowProgress | null;
+  /** @nullable */
+  githubBuildStartedAt?: string | null;
   /** @minimum 0 */
   downloadCount: number;
   /** @nullable */

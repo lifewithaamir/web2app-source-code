@@ -396,6 +396,18 @@ export const accessAppStatusResponseQueueNumberMultipleOf = 1;
 
 export const accessAppStatusResponseEstimatedWaitMinutesMultipleOf = 1;
 
+export const accessAppStatusResponseGithubProgressOneRunStatusMax = 32;
+
+export const accessAppStatusResponseGithubProgressOneConclusionMax = 32;
+
+export const accessAppStatusResponseGithubProgressOneCompletedStepsMin = 0;
+export const accessAppStatusResponseGithubProgressOneCompletedStepsMultipleOf = 1;
+
+export const accessAppStatusResponseGithubProgressOneTotalStepsMin = 0;
+export const accessAppStatusResponseGithubProgressOneTotalStepsMultipleOf = 1;
+
+export const accessAppStatusResponseGithubProgressOneCurrentStepMax = 120;
+
 export const accessAppStatusResponseDownloadCountMin = 0;
 export const accessAppStatusResponseDownloadCountMultipleOf = 1;
 
@@ -412,6 +424,14 @@ export const AccessAppStatusResponse = zod.object({
   "queueNumber": zod.number().min(1).multipleOf(accessAppStatusResponseQueueNumberMultipleOf).nullable(),
   "estimatedWaitMinutes": zod.number().min(1).multipleOf(accessAppStatusResponseEstimatedWaitMinutesMultipleOf).nullable(),
   "estimatedReadyAt": zod.coerce.date().nullable(),
+  "githubProgress": zod.union([zod.object({
+  "runStatus": zod.string().max(accessAppStatusResponseGithubProgressOneRunStatusMax),
+  "conclusion": zod.string().max(accessAppStatusResponseGithubProgressOneConclusionMax).nullable(),
+  "completedSteps": zod.number().min(accessAppStatusResponseGithubProgressOneCompletedStepsMin).multipleOf(accessAppStatusResponseGithubProgressOneCompletedStepsMultipleOf),
+  "totalSteps": zod.number().min(accessAppStatusResponseGithubProgressOneTotalStepsMin).multipleOf(accessAppStatusResponseGithubProgressOneTotalStepsMultipleOf),
+  "currentStep": zod.string().max(accessAppStatusResponseGithubProgressOneCurrentStepMax).nullable()
+}),zod.null()]).optional(),
+  "githubBuildStartedAt": zod.coerce.date().nullish(),
   "downloadCount": zod.number().min(accessAppStatusResponseDownloadCountMin).multipleOf(accessAppStatusResponseDownloadCountMultipleOf),
   "errorMessage": zod.string().nullish()
 })
@@ -430,6 +450,18 @@ export const getCurrentAppStatusResponseQueueNumberMultipleOf = 1;
 
 export const getCurrentAppStatusResponseEstimatedWaitMinutesMultipleOf = 1;
 
+export const getCurrentAppStatusResponseGithubProgressOneRunStatusMax = 32;
+
+export const getCurrentAppStatusResponseGithubProgressOneConclusionMax = 32;
+
+export const getCurrentAppStatusResponseGithubProgressOneCompletedStepsMin = 0;
+export const getCurrentAppStatusResponseGithubProgressOneCompletedStepsMultipleOf = 1;
+
+export const getCurrentAppStatusResponseGithubProgressOneTotalStepsMin = 0;
+export const getCurrentAppStatusResponseGithubProgressOneTotalStepsMultipleOf = 1;
+
+export const getCurrentAppStatusResponseGithubProgressOneCurrentStepMax = 120;
+
 export const getCurrentAppStatusResponseDownloadCountMin = 0;
 export const getCurrentAppStatusResponseDownloadCountMultipleOf = 1;
 
@@ -446,6 +478,14 @@ export const GetCurrentAppStatusResponse = zod.object({
   "queueNumber": zod.number().min(1).multipleOf(getCurrentAppStatusResponseQueueNumberMultipleOf).nullable(),
   "estimatedWaitMinutes": zod.number().min(1).multipleOf(getCurrentAppStatusResponseEstimatedWaitMinutesMultipleOf).nullable(),
   "estimatedReadyAt": zod.coerce.date().nullable(),
+  "githubProgress": zod.union([zod.object({
+  "runStatus": zod.string().max(getCurrentAppStatusResponseGithubProgressOneRunStatusMax),
+  "conclusion": zod.string().max(getCurrentAppStatusResponseGithubProgressOneConclusionMax).nullable(),
+  "completedSteps": zod.number().min(getCurrentAppStatusResponseGithubProgressOneCompletedStepsMin).multipleOf(getCurrentAppStatusResponseGithubProgressOneCompletedStepsMultipleOf),
+  "totalSteps": zod.number().min(getCurrentAppStatusResponseGithubProgressOneTotalStepsMin).multipleOf(getCurrentAppStatusResponseGithubProgressOneTotalStepsMultipleOf),
+  "currentStep": zod.string().max(getCurrentAppStatusResponseGithubProgressOneCurrentStepMax).nullable()
+}),zod.null()]).optional(),
+  "githubBuildStartedAt": zod.coerce.date().nullish(),
   "downloadCount": zod.number().min(getCurrentAppStatusResponseDownloadCountMin).multipleOf(getCurrentAppStatusResponseDownloadCountMultipleOf),
   "errorMessage": zod.string().nullish()
 })

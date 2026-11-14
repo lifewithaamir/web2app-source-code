@@ -5,9 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
-const { buildEstimateMinutesFromEnv, estimateQueueWaitMinutes } = await import(
-  pathToFileURL(path.join(testDirectory, "../dist/build-estimate.mjs")).href
-);
+const {
+  buildEstimateMinutesFromEnv,
+  estimateBuildMinutesFromRecentDurations,
+  estimateQueueWaitMinutes,
+} = await import(pathToFileURL(path.join(testDirectory, "../dist/build-estimate.mjs")).href);
 
 function withEstimate(value, run) {
   const previous = process.env.BUILD_ESTIMATE_MINUTES;
@@ -35,6 +37,28 @@ test("keeps the build estimate configurable", () => {
     assert.equal(buildEstimateMinutesFromEnv(), 25);
     assert.equal(estimateQueueWaitMinutes(2), 25);
     assert.equal(estimateQueueWaitMinutes(3), 50);
+  });
+});
+
+test("uses the median of recent successful runs plus a five-minute buffer", () => {
+  const estimate = estimateBuildMinutesFromRecentDurations(
+    [32.6, 47.3, 36.3],
+    60,
+    5,
+  );
+  assert.deepEqual(estimate, {
+    minutes: 42,
+    sampleCount: 3,
+    source: "recent_successes",
+  });
+  assert.equal(estimateQueueWaitMinutes(3, estimate.minutes), 84);
+});
+
+test("uses the configured estimate until at least three valid runs exist", () => {
+  assert.deepEqual(estimateBuildMinutesFromRecentDurations([25, 30], 60), {
+    minutes: 60,
+    sampleCount: 2,
+    source: "configured_fallback",
   });
 });
 

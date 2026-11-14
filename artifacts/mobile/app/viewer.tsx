@@ -141,10 +141,12 @@ export default function ViewerScreen() {
   const [websiteHasBackToTop, setWebsiteHasBackToTop] = useState(false);
   const [pageCanScroll, setPageCanScroll] = useState(false);
   const [scrollY, setScrollY] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(1);
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const [startupPageReady, setStartupPageReady] = useState(false);
   const [showStartupSplash, setShowStartupSplash] = useState(true);
   const webviewRef = useRef<any>(null);
+  const initialLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initialLoadCycleRef = useRef(0);
   const hideStartupSplash = useCallback(() => {
     setShowStartupSplash(false);
   }, []);
@@ -175,19 +177,40 @@ export default function ViewerScreen() {
 
   const onLoadEnd = () => {
     setRefreshing(false);
-    setStartupPageReady(true);
+    if (startupPageReady) return;
+    if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
+    const loadCycle = initialLoadCycleRef.current;
+    initialLoadTimerRef.current = setTimeout(() => {
+      if (loadCycle === initialLoadCycleRef.current) setStartupPageReady(true);
+      initialLoadTimerRef.current = null;
+    }, 650);
   };
 
-  const onLoadFailure = () => {
+  const onLoadFailure = (event?: { nativeEvent?: { isForMainFrame?: boolean } }) => {
+    if (event?.nativeEvent?.isForMainFrame === false) return;
+    if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
+    initialLoadTimerRef.current = null;
     setRefreshing(false);
     setStartupPageReady(true);
   };
 
   const onLoadStart = () => {
+    if (!startupPageReady) {
+      initialLoadCycleRef.current += 1;
+      if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
+      initialLoadTimerRef.current = null;
+    }
     setWebsiteHasBackToTop(false);
     setPageCanScroll(false);
     setScrollY(0);
   };
+
+  useEffect(
+    () => () => {
+      if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
+    },
+    [],
+  );
 
   const onWebViewMessage = (event: { nativeEvent: { data: string } }) => {
     try {
@@ -220,14 +243,17 @@ export default function ViewerScreen() {
           paddingBottom: insets.bottom,
         },
       ]}
-      onLayout={(event) =>
-        setViewportHeight(
-          Math.max(
-            1,
-            event.nativeEvent.layout.height - insets.top - insets.bottom,
-          ),
-        )
-      }
+      onLayout={(event) => {
+        const measuredHeight = Math.max(
+          1,
+          event.nativeEvent.layout.height - insets.top - insets.bottom,
+        );
+        setViewportHeight((current) =>
+          current !== null && Math.abs(current - measuredHeight) < 1
+            ? current
+            : measuredHeight,
+        );
+      }}
     >
       <StatusBar barStyle="light-content" backgroundColor={theme.bg} />
       <ScrollView
@@ -247,7 +273,7 @@ export default function ViewerScreen() {
           />
         }
       >
-        <NativeWebView
+        {viewportHeight !== null && <NativeWebView
           ref={webviewRef}
           source={{ uri: appConfig.websiteUrl }}
           style={[styles.webview, { height: viewportHeight }]}
@@ -266,7 +292,7 @@ export default function ViewerScreen() {
           onError={onLoadFailure}
           onHttpError={onLoadFailure}
           onMessage={onWebViewMessage}
-        />
+        />}
       </ScrollView>
       {appConfig.enableBackToTop !== false &&
         !websiteHasBackToTop &&

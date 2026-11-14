@@ -51,14 +51,13 @@ const client = new QueryClient();
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') || '';
 setBaseUrl(API_BASE_URL || null);
 let activePublicAdSurfaces = 0;
-const languages = buildContract.languages.map(({ code, name }) => [code, name] as const);
 
 type LogoRatio = '1:1' | '4:3' | '16:9' | '9:16';
 const logoRatioOptions: { value: LogoRatio; label: string; width: number; height: number }[] = [
-  { value: '1:1', label: 'Square · 1:1', width: 768, height: 768 },
-  { value: '4:3', label: 'Classic · 4:3', width: 768, height: 576 },
-  { value: '16:9', label: 'Wide · 16:9', width: 768, height: 432 },
-  { value: '9:16', label: 'Portrait · 9:16', width: 432, height: 768 },
+  { value: '1:1', label: 'Square · 1:1', width: 512, height: 512 },
+  { value: '4:3', label: 'Classic · 4:3', width: 512, height: 384 },
+  { value: '16:9', label: 'Wide · 16:9', width: 512, height: 288 },
+  { value: '9:16', label: 'Portrait · 9:16', width: 288, height: 512 },
 ];
 async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> {
   const preset = logoRatioOptions.find((option) => option.value === ratio) ?? logoRatioOptions[0];
@@ -84,7 +83,7 @@ async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> 
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, bounds.x, bounds.y, bounds.width, bounds.height);
     const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error('The logo image could not be processed.')), 'image/webp', 0.92);
+      canvas.toBlob((result) => result ? resolve(result) : reject(new Error('The logo image could not be processed.')), 'image/webp', 0.82);
     });
     const contentType = blob.type === 'image/webp' ? 'image/webp' : 'image/png';
     const extension = contentType === 'image/webp' ? 'webp' : 'png';
@@ -785,7 +784,7 @@ function Home() {
   useHealthCheck();
   usePageMeta(
     'WebToAppCloud - Convert Web to App Easily',
-    'Turn your website into an Android app with WebToAppCloud. Choose a theme, logo, and languages, then submit a build request and track progress using your PIN.',
+    'Turn your website into an Android app with WebToAppCloud. Choose a theme and logo, submit a build request, and track progress with your private PIN.',
     false,
     cfg.data?.siteUrl,
   );
@@ -809,7 +808,7 @@ function Home() {
     ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
     ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
     ['Can I hide my website’s own install banner in the app?','Yes. In the Android app, your website can check window.__WEBTOAPPCLOUD_NATIVE_APP__ and hide only its own PWA install prompt. On the request form, expand the install-banner guidance below the website address for a scoped example.'],
-    ['Will the language option translate my website?','No. Language choices apply to WebToApp Cloud’s own app interface. Your website content stays in the language and wording published on your website.'],
+    ['Does the Android app translate my website?','No. The Android wrapper uses English for its built-in controls. Your website opens as published and keeps its own language and features.'],
     ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
     ['Can you publish my app on Google Play?','Yes. We offer an optional service to help publish your app on Google Play. '+(publishing===undefined?'Contact us to discuss the current offer.':publishing>0?`The current offer is $${publishing.toFixed(2)}. Contact us to get started.`:'Contact us to discuss the current offer.')+' Google sets the account requirements and makes the final approval decision.'],
     ['Do I need an account or email?','No. A unique PIN is used to return to your request. Keep it private and somewhere safe.'],
@@ -925,7 +924,7 @@ function Home() {
       <section id="how" className="how-section shell">
         <div className="section-heading"><div><div className="eyebrow">A SMALL, CLEAR PROCESS</div><h2>Three steps.<br/><em>Then it’s yours.</em></h2></div><p>We keep the process straightforward, so you can get back to the work of running your business.</p></div>
         <div className="steps-grid">
-          <article className="step-card"><span className="step-index">01 / DETAILS</span><div className="step-icon"><Globe2/></div><h3>Start with your website</h3><p>Share your URL, choose a name and color, then pick the languages your customers use.</p></article>
+          <article className="step-card"><span className="step-index">01 / DETAILS</span><div className="step-icon"><Globe2/></div><h3>Start with your website</h3><p>Share your URL, choose an app name and color, and add an optional logo.</p></article>
           <article className="step-card step-featured"><span className="step-index">02 / BUILD</span><div className="step-icon"><Cloud/></div><h3>We prepare the app</h3><p>Keep your unique PIN. Use it whenever you want to revisit the build status.</p></article>
           <article className="step-card"><span className="step-index">03 / LAUNCH</span><div className="step-icon"><Smartphone/></div><h3>Install and share</h3><p>When it’s ready, unlock the download and install your Android app on a device.</p></article>
         </div>
@@ -943,9 +942,9 @@ function Home() {
             <p>Set an app name, select a theme, and add a logo so the package reflects your business.</p>
           </article>
           <article>
-            <span className="site-value-number">02 / LANGUAGES</span>
-            <h3>App interface languages</h3>
-            <p>Language choices apply to WebToApp Cloud’s own app interface. They do not automatically translate the content of your website.</p>
+            <span className="site-value-number">02 / WEBSITE</span>
+            <h3>Your website stays unchanged</h3>
+            <p>The Android wrapper uses English for its built-in controls. Your pages, content, and website language continue to come from your site.</p>
           </article>
           <article>
             <span className="site-value-number">03 / CONNECTIVITY</span>
@@ -1007,7 +1006,7 @@ function CreatePage() {
   const { t } = useLanguage();
   usePageMeta(
     'Create an Android App — WebToApp Cloud',
-    'Enter your website URL, choose an app name, theme, logo and languages, then request an Android APK. Save your PIN to track the build and download it when ready.',
+    'Enter your website URL, choose an app name, theme, and optional logo, then request an Android APK. Save your PIN to track the build and download it when ready.',
     true,
     cfg.data?.siteUrl,
   );
@@ -1017,8 +1016,7 @@ function CreatePage() {
   const submit = useCreateAppRequest();
    const [name,setName] = useState(''); const [url,setUrl] = useState('');
    const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [previewMode,setPreviewMode] = useState<'app'|'launcher'|'splash'>('app'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
-  const [selected,setSelected] = useState<string[]>([buildContract.defaultLanguage]);
-  const [defaultLang,setDefaultLang] = useState(buildContract.defaultLanguage); const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
+   const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
   const logoInputRef=useRef<HTMLInputElement>(null);
   const deviceFingerprintRef=useRef<string|undefined>(undefined);
@@ -1068,10 +1066,6 @@ function CreatePage() {
   useEffect(() => () => { if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl); }, [logoPreviewUrl]);
   const challenge = cap.data;
   const refresh = () => {setCaptchaAnswer(''); cap.mutate();};
-  const toggleLanguage = (code: string) => {
-    const next = selected.includes(code) ? selected.filter(x => x !== code) : [...selected,code];
-    if (next.length) {setSelected(next); if (!next.includes(defaultLang)) setDefaultLang(next[0]);}
-  };
   const prepareLogoPreview = async (file: File, ratio: LogoRatio) => {
     const prepared=await prepareLogoForRatio(file,ratio);
     if (prepared.size > 5 * 1024 * 1024) throw new Error('The prepared logo is too large. Choose a smaller image.');
@@ -1170,7 +1164,7 @@ function CreatePage() {
       }
     }
     const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:selected as AppRequestInput['selectedLanguages'],defaultLanguage:defaultLang as AppRequestInput['defaultLanguage'],captchaId:challenge.id,captchaAnswer,...(deviceFingerprintRef.current?{deviceFingerprint:deviceFingerprintRef.current}:{})};
+     const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:['en'],defaultLanguage:'en',captchaId:challenge.id,captchaAnswer,...(deviceFingerprintRef.current?{deviceFingerprint:deviceFingerprintRef.current}:{})};
     submit.mutate(
       {data:input},
       {
@@ -1318,14 +1312,11 @@ function CreatePage() {
            </div>}
           {logoPreviewUrl&&<div className="logo-actions"><button className="btn-quiet logo-action-button" type="button" onClick={()=>logoInputRef.current?.click()} disabled={logoProcessing||logoUploadPending} data-testid="button-change-logo">Change logo</button><button className="btn-quiet logo-action-button logo-action-remove" type="button" onClick={removeLogo} disabled={logoProcessing||logoUploadPending} data-testid="button-remove-logo">Remove</button></div>}
           {logoProcessing&&<small className="field-help">Preparing logo preview…</small>}
-          {pendingLogo&&<small className="field-help">Logo uploads securely when you submit your request.</small>}
+           {pendingLogo&&<small className="field-help">A 512 px WebP logo uploads securely when you submit your request. Older browsers use an optimized PNG.</small>}
           {logoUploadError&&<small className="logo-upload-error" role="alert" data-testid="error-logo-upload">{logoUploadError}</small>}
         </div>
       </div>
-      <div className="form-step-title form-step-languages"><span>02</span><div><b>Languages</b><small>Choose what your app should support</small></div></div>
-      <div className="language-list">{languages.map(([code,label])=><label className={`language-choice ${selected.includes(code)?'selected':''}`} key={code} data-testid={`language-option-${code}`}><input type="checkbox" checked={selected.includes(code)} onChange={()=>toggleLanguage(code)}/><span className="check-square">{selected.includes(code)&&<Check size={12}/>}</span>{label}</label>)}</div>
-      <label className="default-language"><span className="label">Choose your app default language</span><select className="field" value={defaultLang} onChange={e=>setDefaultLang(e.target.value)} data-testid="select-default-language">{languages.filter(([code])=>selected.includes(code)).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select></label>
-      <div className="form-step-title form-step-languages"><span>03</span><div><b>One last check</b><small>Help us keep automated requests out</small></div></div>
+      <div className="form-step-title"><span>02</span><div><b>One last check</b><small>Help us keep automated requests out</small></div></div>
       <div className="captcha-area"><Captcha image={challenge?.imageDataUrl} onRefresh={refresh} disabled={cap.isPending}/><label className="captcha-input"><span className="label">Enter the 4 characters shown</span><input className="field font-mono" value={captchaAnswer} onChange={e=>setCaptchaAnswer(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" minLength={4} maxLength={4} pattern="[0-9]{4}" title="Enter the four digits shown" required data-testid="input-captcha-answer" placeholder="0000"/></label></div>
       {submit.isError && <LoadError retry={()=>submit.reset()} message={errorMessage(submit.error)}/>}
       <button
@@ -1460,6 +1451,19 @@ function StatusPage() {
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 60;
   const statusQueueNumber=status?.queueNumber??null;
   const estimatedWaitMinutes=status?.estimatedWaitMinutes??(statusQueueNumber??1)*estimateMinutes;
+   const buildStartedAt=status?.githubBuildStartedAt?new Date(status.githubBuildStartedAt):null;
+   const buildElapsedMinutes=buildStartedAt?Math.max(0,Math.floor((now-buildStartedAt.getTime())/60_000)):null;
+   const githubProgressPercent=status?.githubProgress&&status.githubProgress.totalSteps>0
+     ?Math.min(100,Math.round(status.githubProgress.completedSteps/status.githubProgress.totalSteps*100)):0;
+   const githubProgressMessage=status?.githubProgress?.runStatus==='queued'
+     ?'Waiting for a GitHub runner to start this build.'
+     :status?.githubProgress?.runStatus==='completed'&&status.githubProgress.conclusion==='success'
+       ?'GitHub finished the workflow; the app upload is being confirmed.'
+       :status?.githubProgress?.runStatus==='completed'
+         ?'GitHub stopped this workflow. The request status is being synchronized.'
+         :status?.githubProgress?.currentStep
+           ?`Current step: ${status.githubProgress.currentStep}`
+           :'GitHub Actions is preparing the build.';
   const estimatedReadyAt=status
     ? status.estimatedReadyAt
       ? new Date(status.estimatedReadyAt)
@@ -1503,6 +1507,13 @@ function StatusPage() {
       <div className="result-top"><div className="status-app-heading"><img className="status-brand-logo" src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="WebToApp Cloud logo" data-testid="img-status-brand-logo"/><div><div className="eyebrow">BUILD STATUS</div><h2 data-testid="text-status-app-name">{status.appName}</h2></div></div><span className={`status-pill status-${status.status}`} data-testid="status-build">{status.status==='ready'?<Check size={13}/>:<span className="status-dot"/>}{status.status}</span></div>
       <a href={status.websiteUrl} target="_blank" rel="noreferrer" className="site-link" data-testid="link-status-website">{status.websiteUrl}<ExternalLink size={14}/></a>
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
+       {(status.status==='building'||status.status==='queued')&&status.githubProgress&&<div className="github-step-progress" data-testid="github-build-progress" aria-live="polite">
+         <div className="github-step-progress-heading"><b>{status.githubProgress.runStatus==='queued'?'GitHub runner queue':status.githubProgress.runStatus==='completed'?'GitHub workflow':'Live GitHub build progress'}</b><span>{status.githubProgress.totalSteps>0?`${status.githubProgress.completedSteps} of ${status.githubProgress.totalSteps} steps`:status.githubProgress.runStatus}</span></div>
+         {status.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label="GitHub build steps completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={githubProgressPercent}><span style={{width:`${githubProgressPercent}%`}}/></div>}
+         <p>{githubProgressMessage}</p>
+         {buildElapsedMinutes!==null&&<small>GitHub build started {buildElapsedMinutes} minutes ago.</small>}
+         {status.githubProgress.totalSteps>0&&<small>Step count is live workflow progress, not a precise time percentage.</small>}
+       </div>}
       {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} ({estimatedReadyAt.toLocaleDateString([], {month:'short',day:'numeric'})}) · about {Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))} minutes left</b><p>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. {statusQueueNumber!==null?`Queue position #${statusQueueNumber}. `:''}{statusQueueNumber!==null&&statusQueueNumber>1?`The queue is busy, with ${statusQueueNumber-1} earlier active request${statusQueueNumber===2?'':'s'} included in the estimate. `:''}This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary. Keep this PIN and check again after the estimated time; there is no need to submit another request.</p></>:<><b>This build is taking longer than the estimate</b><p>The estimate has passed, but your request is still active. Received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. Your PIN remains valid for 73 hours; check again shortly. Do not submit a duplicate request.</p></>}</div></div>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.status==='failed'?'We could not complete this build. Please contact support and share your PIN.':errorMessage(status.errorMessage)}</div>}
         <div className={`unlock-panel ${status.status==='ready'&&status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">

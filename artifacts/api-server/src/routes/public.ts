@@ -24,8 +24,7 @@ import {
   visitorAnalyticsTable,
 } from "@workspace/db/schema";
 import { requireAdmin } from "../lib/auth";
-import { buildEstimateMinutesFromEnv } from "../lib/build-estimate";
-import { publicUrlOrRelative } from "../lib/builds";
+import { publicUrlOrRelative, getApkBuildEstimate } from "../lib/builds";
 import { logger } from "../lib/logger";
 import { persistSystemLog } from "../lib/system-logs";
 import { siteUrl } from "../lib/marketing";
@@ -129,13 +128,14 @@ router.get("/public/config", async (req, res) => {
       .orderBy(desc(adUnitsTable.id)),
   ]);
   const settings = siteSettings[0];
+  const buildEstimate = await getApkBuildEstimate();
   const data = GetPublicConfigResponse.parse({
     brandName: process.env.BRAND_NAME ?? "WebToApp Cloud",
     slogan: process.env.BRAND_SLOGAN ?? "Build, convert, launch.",
     downloadFeeUsd: feeFromEnv("DOWNLOAD_FEE_USD", 5),
     downloadFeeRequired: settings?.downloadFeeRequired ?? false,
     playStoreOfferUsd: Number(settings?.playStoreOfferUsd ?? 0),
-    buildEstimateMinutes: buildEstimateMinutesFromEnv(),
+    buildEstimateMinutes: buildEstimate.minutes,
     siteUrl: siteUrl(),
     demoVideoTitle: settings?.demoVideoTitle ?? "How to Create & Download Your App",
     demoVideoEmbedUrl: settings?.demoVideoUrl ?? null,
