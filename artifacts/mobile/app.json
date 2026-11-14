@@ -16,9 +16,7 @@
     "ios": {
       "supportsTablet": false
     },
-    "android": {
-      "supportsRTL": true
-    },
+    "android": {},
     "web": {
       "favicon": "./assets/images/icon.png"
     },

@@ -1034,15 +1034,15 @@ describe('customer PIN return flow', () => {
     expect((await screen.findByTestId('button-submit-app')).hasAttribute('disabled')).toBe(false);
   });
 
-  it('submits the selected theme and RTL language settings from the form', async () => {
+  it('submits the selected theme and fixed English wrapper settings', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     await user.click(
       (await screen.findByTestId('option-theme-emerald-pro')).querySelector('input')!,
     );
-    await user.click(screen.getByTestId('language-option-ar').querySelector('input')!);
-    await user.selectOptions(screen.getByTestId('select-default-language'), 'ar');
+    expect(screen.queryByTestId('language-option-ar')).toBeNull();
+    expect(screen.queryByTestId('select-default-language')).toBeNull();
     expect(screen.getByTestId('option-theme-emerald-pro').classList.contains('selected')).toBe(true);
     expect(screen.getByTestId('theme-live-preview').getAttribute('data-theme-id')).toBe('emerald-pro');
     expect(screen.getByTestId('theme-live-preview').textContent).toContain('Emerald Pro');
@@ -1059,8 +1059,8 @@ describe('customer PIN return flow', () => {
     expect(mocks.createRequest).toHaveBeenCalledWith({
       data: expect.objectContaining({
         themeColor: '#14532d',
-        selectedLanguages: ['en', 'ar'],
-        defaultLanguage: 'ar',
+        selectedLanguages: ['en'],
+        defaultLanguage: 'en',
       }),
     });
   });
