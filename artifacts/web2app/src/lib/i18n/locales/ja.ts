@@ -31,8 +31,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: '別のPINを確認', tryAgain: '再試行', adminOverview: '概要', adminRequests: 'アプリ申請',
   adminLogs: 'ログ', adminSettings: '設定', adminSiteOffers: 'サイト設定とオファー', adminGoogleAds: 'Google Ads',
   signOut: 'ログアウト', administrator: '管理者', systemReady: 'システム稼働中', refresh: '更新',
-  cooldownButton: '{time}後に再試行', cooldownTitle: 'この端末またはネットワークから最近ビルドが開始されました',
-  cooldownMessage: '約{time}後に次のアプリをリクエストできます。',
+  cooldownButton: '{time}後に新しいアプリのビルドを申請', cooldownTitle: 'この端末またはネットワークから最近ビルドが開始されました',
+  cooldownMessage: '約{time}後に次のアプリのビルドを申請できます。',
   requestLimitPrivacyNotice: '繰り返しのリクエストを防ぐため、ネットワークアドレスとハッシュ化した端末フィンガープリントを使用します。元の信号は保存されず、管理者にも表示されません。',
   checkAvailability: '利用可能か再確認', checkingAvailability: '利用状況を確認中…',
 };

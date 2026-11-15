@@ -619,7 +619,7 @@ describe('app request cooldown', () => {
     render(<App />);
     await userEvent.click(screen.getByTestId('link-create-app'));
 
-    expect((await screen.findByTestId('link-create-app')).textContent).toMatch(/Try again in \d+h \d+m/);
+    expect((await screen.findByTestId('link-create-app')).textContent).toMatch(/New build request in \d+h \d+m/);
     expect(screen.queryByTestId('form-create-app')).toBeNull();
     expect(mocks.createRequest).not.toHaveBeenCalled();
   });
@@ -638,6 +638,7 @@ describe('app request cooldown', () => {
     expect(await screen.findByTestId('request-cooldown')).toBeTruthy();
     expect(screen.queryByTestId('form-create-app')).toBeNull();
     expect(screen.getByText(/hashed device fingerprint/i)).toBeTruthy();
+    expect(screen.getByText(/next app build request in about/i)).toBeTruthy();
   });
 
   it('saves the enabled state and selected cooldown duration from admin settings', async () => {

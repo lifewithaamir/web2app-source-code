@@ -31,8 +31,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'Проверить другой PIN', tryAgain: 'Повторить', adminOverview: 'Обзор', adminRequests: 'Запросы приложений',
   adminLogs: 'Журналы', adminSettings: 'Настройки', adminSiteOffers: 'Настройки сайта и предложения', adminGoogleAds: 'Google Ads',
   signOut: 'Выйти', administrator: 'Администратор', systemReady: 'СИСТЕМА ГОТОВА', refresh: 'Обновить',
-  cooldownButton: 'Повторить через {time}', cooldownTitle: 'С этого устройства или сети недавно запускалась сборка',
-  cooldownMessage: 'Вы сможете отправить следующий запрос примерно через {time}.',
+  cooldownButton: 'Новый запрос на сборку через {time}', cooldownTitle: 'С этого устройства или сети недавно запускалась сборка',
+  cooldownMessage: 'Примерно через {time} вы сможете отправить запрос на следующую сборку приложения.',
   requestLimitPrivacyNotice: 'Для защиты от повторных запросов мы используем сетевой адрес и хешированный отпечаток устройства. Исходный сигнал не сохраняется и не показывается администраторам.',
   checkAvailability: 'Проверить доступность снова', checkingAvailability: 'Проверка доступности…',
 };

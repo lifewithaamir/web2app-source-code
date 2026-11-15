@@ -31,8 +31,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: '다른 PIN 확인', tryAgain: '다시 시도', adminOverview: '개요', adminRequests: '앱 요청',
   adminLogs: '로그', adminSettings: '설정', adminSiteOffers: '사이트 설정 및 혜택', adminGoogleAds: 'Google Ads',
   signOut: '로그아웃', administrator: '관리자', systemReady: '시스템 준비 완료', refresh: '새로고침',
-  cooldownButton: '{time} 후 다시 시도', cooldownTitle: '이 기기 또는 네트워크에서 최근 빌드가 시작되었습니다',
-  cooldownMessage: '약 {time} 후에 다음 앱을 요청할 수 있습니다.',
+  cooldownButton: '{time} 후 새 앱 빌드 요청', cooldownTitle: '이 기기 또는 네트워크에서 최근 빌드가 시작되었습니다',
+  cooldownMessage: '약 {time} 후에 다음 앱 빌드를 요청할 수 있습니다.',
   requestLimitPrivacyNotice: '반복 요청을 방지하기 위해 네트워크 주소와 해시 처리된 기기 지문을 사용합니다. 원본 신호는 저장되지 않으며 관리자에게 표시되지 않습니다.',
   checkAvailability: '가용성 다시 확인', checkingAvailability: '가용성을 확인하는 중…',
 };

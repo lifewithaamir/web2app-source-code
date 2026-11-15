@@ -31,8 +31,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: '查询另一个 PIN', tryAgain: '重试', adminOverview: '概览', adminRequests: '应用申请',
   adminLogs: '日志', adminSettings: '设置', adminSiteOffers: '网站设置与优惠', adminGoogleAds: 'Google Ads',
   signOut: '退出登录', administrator: '管理员', systemReady: '系统正常', refresh: '刷新',
-  cooldownButton: '{time}后重试', cooldownTitle: '此设备或网络最近已提交过构建请求',
-  cooldownMessage: '大约 {time} 后可以再次请求应用构建。',
+  cooldownButton: '{time}后可提交新的应用构建请求', cooldownTitle: '此设备或网络最近已提交过构建请求',
+  cooldownMessage: '您可以在约 {time} 后提交下一次应用构建请求。',
   requestLimitPrivacyNotice: '为防止重复请求，我们会使用网络地址和经过哈希处理的设备指纹。原始信号不会被保存，也不会向管理员显示。',
   checkAvailability: '重新检查是否可用', checkingAvailability: '正在检查是否可用…',
 };

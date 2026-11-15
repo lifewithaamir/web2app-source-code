@@ -31,8 +31,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'Sprawdź inny PIN', tryAgain: 'Spróbuj ponownie', adminOverview: 'Przegląd', adminRequests: 'Zamówienia aplikacji',
   adminLogs: 'Logi', adminSettings: 'Ustawienia', adminSiteOffers: 'Ustawienia strony i oferty', adminGoogleAds: 'Google Ads',
   signOut: 'Wyloguj się', administrator: 'Administrator', systemReady: 'SYSTEM GOTOWY', refresh: 'Odśwież',
-  cooldownButton: 'Spróbuj ponownie za {time}', cooldownTitle: 'Niedawno rozpoczęto kompilację z tego urządzenia lub sieci',
-  cooldownMessage: 'Kolejną aplikację możesz zamówić za około {time}.',
+  cooldownButton: 'Nowe zgłoszenie aplikacji za {time}', cooldownTitle: 'Niedawno rozpoczęto kompilację z tego urządzenia lub sieci',
+  cooldownMessage: 'O kolejną kompilację aplikacji możesz poprosić za około {time}.',
   requestLimitPrivacyNotice: 'Aby zapobiegać powtarzającym się zgłoszeniom, używamy adresu sieciowego i skrótu odcisku urządzenia. Surowy sygnał nie jest przechowywany ani widoczny dla administratorów.',
   checkAvailability: 'Sprawdź dostępność ponownie', checkingAvailability: 'Sprawdzanie dostępności…',
 };

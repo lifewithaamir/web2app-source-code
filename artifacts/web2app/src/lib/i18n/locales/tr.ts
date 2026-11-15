@@ -31,8 +31,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   checkAnotherPin: 'Başka bir PIN’i kontrol et', tryAgain: 'Tekrar deneyin', adminOverview: 'Genel bakış', adminRequests: 'Uygulama istekleri',
   adminLogs: 'Kayıtlar', adminSettings: 'Ayarlar', adminSiteOffers: 'Site ayarları ve teklifler', adminGoogleAds: 'Google Ads',
   signOut: 'Çıkış yap', administrator: 'Yönetici', systemReady: 'SİSTEM HAZIR', refresh: 'Yenile',
-  cooldownButton: '{time} sonra tekrar deneyin', cooldownTitle: 'Bu cihaz veya ağdan yakın zamanda bir derleme başlatıldı',
-  cooldownMessage: 'Yaklaşık {time} sonra yeni bir uygulama isteğinde bulunabilirsiniz.',
+  cooldownButton: '{time} sonra yeni uygulama derleme isteği', cooldownTitle: 'Bu cihaz veya ağdan yakın zamanda bir derleme başlatıldı',
+  cooldownMessage: 'Yaklaşık {time} sonra yeni bir uygulama derleme isteği gönderebilirsiniz.',
   requestLimitPrivacyNotice: 'Tekrarlanan istekleri önlemek için ağ adresinizi ve karma hâline getirilmiş cihaz parmak izini kullanırız. Ham sinyal saklanmaz veya yöneticilere gösterilmez.',
   checkAvailability: 'Uygunluğu yeniden kontrol et', checkingAvailability: 'Uygunluk kontrol ediliyor…',
 };
