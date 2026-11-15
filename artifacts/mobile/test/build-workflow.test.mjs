@@ -94,6 +94,7 @@ test("APK workflow shell blocks are valid and failure callbacks survive checkout
   assert.match(failed, /request_callback 2/);
   assert.match(failed, /sleep "\$recovery_delay"/);
   assert.match(failed, /request_callback 0/);
+  assert.match(failed, /--arg runId "\$GITHUB_RUN_ID"/);
 });
 
 test("failure callback fallback works without checkout and retries a temporary API error", async () => {

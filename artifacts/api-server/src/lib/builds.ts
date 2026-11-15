@@ -242,6 +242,40 @@ export async function listApkWorkflowRuns(): Promise<ApkWorkflowRun[]> {
     );
 }
 
+export function findMatchingApkWorkflowRun(
+  runs: ApkWorkflowRun[],
+  options: {
+    pin: string;
+    runId?: string | null;
+    dispatchedAt?: number | null;
+    requestedAt: number;
+  },
+): ApkWorkflowRun | null {
+  if (options.runId) {
+    return runs.find((run) => run.id === options.runId) ?? null;
+  }
+
+  const expectedTitles = new Set([
+    `Native Android APK build for PIN ${options.pin}`,
+    `Build APK for PIN ${options.pin}`,
+  ]);
+  const referenceTime = options.dispatchedAt ?? options.requestedAt;
+  const matching = runs
+    .filter((run) => {
+      const createdAt = Date.parse(run.createdAt);
+      return (
+        expectedTitles.has(run.displayTitle) &&
+        Number.isFinite(createdAt) &&
+        createdAt >= referenceTime - 90_000
+      );
+    })
+    .sort(
+      (left, right) =>
+        Date.parse(right.createdAt) - Date.parse(left.createdAt),
+    );
+  return matching[0] ?? null;
+}
+
 export async function getApkWorkflowRun(
   runId: string,
 ): Promise<ApkWorkflowRun | null> {

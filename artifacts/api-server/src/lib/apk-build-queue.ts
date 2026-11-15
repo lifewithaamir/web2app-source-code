@@ -5,6 +5,7 @@ import { appRequestsTable, uploadTicketsTable } from "@workspace/db/schema";
 import { createUploadUrl, deleteStoredObject, isValidObjectKey } from "./storage";
 import {
   dispatchBuild,
+  findMatchingApkWorkflowRun,
   getWorkflowFailedSteps,
   getApkWorkflowRun,
   listApkWorkflowRuns,
@@ -253,28 +254,6 @@ async function markBuildFailed(
   }
 }
 
-function matchingRun(
-  app: typeof appRequestsTable.$inferSelect,
-  runs: ApkWorkflowRun[],
-): ApkWorkflowRun | null {
-  if (app.githubRunId) {
-    return runs.find((run) => run.id === app.githubRunId) ?? null;
-  }
-  const dispatchedAt = app.githubBuildDispatchedAt?.getTime();
-  const requestedAt = dispatchedAt ?? app.createdAt.getTime();
-  const matching = runs
-    .filter((run) => {
-      const createdAt = Date.parse(run.createdAt);
-      return (
-        run.displayTitle === `Build APK for PIN ${app.pin}` &&
-        Number.isFinite(createdAt) &&
-        createdAt >= requestedAt - 90_000
-      );
-    })
-    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
-  return matching[0] ?? null;
-}
-
 async function reconcileDispatchedBuilds(): Promise<void> {
   if (Date.now() - lastRunReconcileAt < RUN_RECONCILE_INTERVAL_MS) return;
   lastRunReconcileAt = Date.now();
@@ -297,7 +276,12 @@ async function reconcileDispatchedBuilds(): Promise<void> {
       const dispatchAge =
         Date.now() - (app.githubBuildDispatchedAt?.getTime() ?? Date.now());
       if (dispatchAge < 90_000) continue;
-      let run = matchingRun(app, runs);
+      let run = findMatchingApkWorkflowRun(runs, {
+        pin: app.pin,
+        runId: app.githubRunId,
+        dispatchedAt: app.githubBuildDispatchedAt?.getTime(),
+        requestedAt: app.createdAt.getTime(),
+      });
       if (app.githubRunId && !run) {
         run = await getApkWorkflowRun(app.githubRunId).catch(() => null);
       }

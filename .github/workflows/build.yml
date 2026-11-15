@@ -239,7 +239,9 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$callback_url"
-          callback_body='{"errorMessage":"The Android build failed. Review the GitHub Actions run for details."}'
+          callback_body="$(jq -cn \
+            --arg runId "$GITHUB_RUN_ID" \
+            '{errorMessage:"The Android build failed. Review the GitHub Actions run for details.", runId:$runId}')"
 
           if [[ -f .github/scripts/retry-api-callback.sh ]]; then
             CALLBACK_URL="$callback_url" \

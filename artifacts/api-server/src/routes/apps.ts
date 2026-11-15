@@ -854,12 +854,22 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
     typeof req.body?.errorMessage === "string"
       ? req.body.errorMessage.slice(0, 250)
       : "The Android build failed. Check the build log for details.";
-  const failedSteps = build.app.githubRunId
-    ? await getWorkflowFailedSteps(build.app.githubRunId).catch(() => [])
+  const reportedRunId =
+    typeof req.body?.runId === "string" && /^\d{1,24}$/.test(req.body.runId)
+      ? req.body.runId
+      : null;
+  const failureRunId = reportedRunId ?? build.app.githubRunId;
+  const failedSteps = failureRunId
+    ? await getWorkflowFailedSteps(failureRunId).catch(() => [])
     : [];
   await db
     .update(appRequestsTable)
-    .set({ status: "failed", buildError: message, buildUploadObjectKey: null })
+    .set({
+      status: "failed",
+      buildError: message,
+      buildUploadObjectKey: null,
+      githubRunId: failureRunId,
+    })
     .where(eq(appRequestsTable.id, build.app.id));
   await persistSystemLog({
     level: "error",
@@ -869,7 +879,7 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
       source: "github_actions",
       workflow: "build.yml",
       appRequestId: build.app.id,
-      runId: build.app.githubRunId,
+      runId: failureRunId,
       failureMessage: message,
       failedSteps,
     },
