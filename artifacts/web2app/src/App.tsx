@@ -1152,6 +1152,28 @@ function CreatePage() {
     setLogoUploadError('');
     if (logoInputRef.current) logoInputRef.current.value='';
   };
+  const updateWebsiteAddress = (value: string) => {
+    const explicitScheme = value.trim().match(/^(https?):\/\//i)?.[1]?.toLowerCase();
+    if (explicitScheme === 'http' || explicitScheme === 'https') {
+      setUrlMode(explicitScheme);
+    }
+    setUrl(value);
+    if (urlError) setUrlError('');
+  };
+  const normalizeWebsiteAddressOnBlur = () => {
+    if (!url.trim()) return;
+    try {
+      setUrl(normalizeWebsiteAddress(url, urlMode));
+      setUrlError('');
+    } catch {
+      // Keep incomplete input editable; submission shows the useful validation message.
+    }
+  };
+  const selectWebsiteAddressMode = (mode: WebsiteAddressMode) => {
+    setUrlMode(mode);
+    setUrl((current) => current.replace(/^https?:\/\//i, ''));
+    setUrlError('');
+  };
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (requestSubmissionInProgressRef.current || submit.isPending || logoProcessing || logoUploadPending || eligibilityChecking) return;
@@ -1307,15 +1329,16 @@ function CreatePage() {
            <fieldset className="website-address-field">
              <legend className="label">Website address</legend>
              <div className="website-address-modes" role="radiogroup" aria-label="Website address type">
-               <label className={urlMode==='https'?'selected':''}><input type="radio" name="website-address-mode" value="https" checked={urlMode==='https'} onChange={()=>{setUrlMode('https');setUrlError('');}} data-testid="radio-url-https"/><span>HTTPS</span><small>Recommended</small></label>
-               <label className={urlMode==='http'?'selected':''}><input type="radio" name="website-address-mode" value="http" checked={urlMode==='http'} onChange={()=>{setUrlMode('http');setUrlError('');}} data-testid="radio-url-http"/><span>HTTP</span></label>
-               <label className={urlMode==='ip'?'selected':''}><input type="radio" name="website-address-mode" value="ip" checked={urlMode==='ip'} onChange={()=>{setUrlMode('ip');setUrlError('');}} data-testid="radio-url-ip"/><span>IP address</span></label>
+               <label className={urlMode==='https'?'selected':''}><input type="radio" name="website-address-mode" value="https" checked={urlMode==='https'} onChange={()=>selectWebsiteAddressMode('https')} data-testid="radio-url-https"/><span>HTTPS</span><small>Recommended</small></label>
+               <label className={urlMode==='http'?'selected':''}><input type="radio" name="website-address-mode" value="http" checked={urlMode==='http'} onChange={()=>selectWebsiteAddressMode('http')} data-testid="radio-url-http"/><span>HTTP</span></label>
+               <label className={urlMode==='ip'?'selected':''}><input type="radio" name="website-address-mode" value="ip" checked={urlMode==='ip'} onChange={()=>selectWebsiteAddressMode('ip')} data-testid="radio-url-ip"/><span>IP address</span></label>
              </div>
              <input
                className="field"
                data-testid="input-website-url"
                value={url}
-               onChange={e=>{setUrl(e.target.value);if(urlError)setUrlError('');}}
+                onChange={e=>updateWebsiteAddress(e.target.value)}
+                onBlur={normalizeWebsiteAddressOnBlur}
                required
                type="text"
                inputMode="url"

@@ -770,6 +770,33 @@ describe('customer PIN return flow', () => {
     }));
   });
 
+  it('automatically selects and preserves a manually entered HTTP scheme', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'http://www.northside.example/shop');
+    expect((screen.getByTestId('radio-url-http') as HTMLInputElement).checked).toBe(true);
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect(mocks.createRequest).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ websiteUrl: 'http://www.northside.example/shop' }),
+    }));
+  });
+
+  it('completes a plain website address when the URL field loses focus', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const urlInput = await screen.findByTestId('input-website-url');
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(urlInput, 'www.northside.example');
+    await user.tab();
+
+    expect((urlInput as HTMLInputElement).value).toBe('https://www.northside.example/');
+  });
+
   it('shows the current Play Store offer and keeps the single ad after substantial homepage content', () => {
     goTo('/');
     mocks.config.playStoreOfferUsd = 47.5;

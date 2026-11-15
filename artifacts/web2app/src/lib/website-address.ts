@@ -1,21 +1,31 @@
 export type WebsiteAddressMode = 'https' | 'http' | 'ip';
 
-function stripHttpScheme(value: string): string {
+function parseWebsiteAddressInput(value: string): {
+  address: string;
+  explicitMode: WebsiteAddressMode | null;
+} {
   const trimmed = value.trim();
-  if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/^https?:\/\//i, '');
+  const httpScheme = trimmed.match(/^(https?):\/\//i);
+  if (httpScheme) {
+    return {
+      address: trimmed.slice(httpScheme[0].length),
+      explicitMode: httpScheme[1].toLowerCase() as 'https' | 'http',
+    };
+  }
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
     throw new Error('Use HTTPS, HTTP, or choose the IP address option.');
   }
-  return trimmed.replace(/^\/+/, '');
+  return { address: trimmed.replace(/^\/+/, ''), explicitMode: null };
 }
 
 export function normalizeWebsiteAddress(value: string, mode: WebsiteAddressMode): string {
-  const address = stripHttpScheme(value);
+  const { address, explicitMode } = parseWebsiteAddressInput(value);
+  const selectedMode = explicitMode ?? mode;
   if (!address || /\s/.test(address)) {
     throw new Error('Enter a website address to continue.');
   }
 
-  if (mode === 'ip') {
+  if (selectedMode === 'ip') {
     const authority = address.split(/[/?#]/, 1)[0] ?? '';
     const ipHost = authority.replace(/:\d+$/, '');
     const octets = ipHost.split('.');
@@ -33,7 +43,7 @@ export function normalizeWebsiteAddress(value: string, mode: WebsiteAddressMode)
   }
 
   try {
-    const parsed = new URL(`${mode}://${address}`);
+    const parsed = new URL(`${selectedMode}://${address}`);
     if (!parsed.hostname || parsed.username || parsed.password) {
       throw new Error();
     }

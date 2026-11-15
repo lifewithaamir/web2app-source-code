@@ -7,9 +7,15 @@ describe('normalizeWebsiteAddress', () => {
     expect(normalizeWebsiteAddress('testapk.com', 'https')).toBe('https://testapk.com/');
   });
 
-  it('uses the selected HTTP scheme even if the user pasted another HTTP scheme', () => {
+  it('preserves an explicitly entered HTTPS or HTTP scheme regardless of the selected mode', () => {
     expect(normalizeWebsiteAddress('https://www.testapk.com/store', 'http')).toBe(
+      'https://www.testapk.com/store',
+    );
+    expect(normalizeWebsiteAddress('http://www.testapk.com/store', 'https')).toBe(
       'http://www.testapk.com/store',
+    );
+    expect(normalizeWebsiteAddress('HTTPS://testapk.com', 'ip')).toBe(
+      'https://testapk.com/',
     );
   });
 
