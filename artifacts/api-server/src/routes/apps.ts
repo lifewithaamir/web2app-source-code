@@ -862,7 +862,7 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
   const failedSteps = failureRunId
     ? await getWorkflowFailedSteps(failureRunId).catch(() => [])
     : [];
-  await db
+  const [failedApp] = await db
     .update(appRequestsTable)
     .set({
       status: "failed",
@@ -870,7 +870,17 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
       buildUploadObjectKey: null,
       githubRunId: failureRunId,
     })
-    .where(eq(appRequestsTable.id, build.app.id));
+    .where(
+      and(
+        eq(appRequestsTable.id, build.app.id),
+        inArray(appRequestsTable.status, ["queued", "building"]),
+      ),
+    )
+    .returning({ id: appRequestsTable.id });
+  if (!failedApp) {
+    res.json({ success: true, alreadyFinalized: true });
+    return;
+  }
   await persistSystemLog({
     level: "error",
     message: "GitHub APK build workflow reported a failure.",
@@ -887,6 +897,17 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
   await db
     .delete(uploadTicketsTable)
     .where(eq(uploadTicketsTable.tokenHash, build.ticket.tokenHash));
+  if (
+    build.app.buildUploadObjectKey &&
+    isValidObjectKey(build.app.buildUploadObjectKey)
+  ) {
+    await deleteStoredObject(build.app.buildUploadObjectKey).catch((error) =>
+      logger.warn(
+        { err: error, pin: build.app.pin },
+        "Could not remove a partial APK after a failed build callback",
+      ),
+    );
+  }
   void processApkBuildQueue();
   res.json({ success: true });
 });

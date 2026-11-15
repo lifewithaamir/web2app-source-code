@@ -137,6 +137,7 @@ test("failure callback fallback works without checkout and retries a temporary A
         ...process.env,
         PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
         GITHUB_EVENT_PATH: eventFile,
+        GITHUB_RUN_ID: "815",
         CALLBACK_CURL_COUNT: callCountFile,
         API_CALLBACK_RECOVERY_DELAY_SECONDS: "0",
       },
