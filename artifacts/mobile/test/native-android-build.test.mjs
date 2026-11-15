@@ -13,6 +13,14 @@ test("customer APK workflow uses the slim native wrapper and records its size", 
   );
 
   assert.match(workflow, /Native Android APK build for PIN/);
+  assert.match(workflow, /test_app_name:/);
+  assert.match(workflow, /test_website_url:/);
+  assert.match(workflow, /test_application_id:/);
+  assert.match(workflow, /Apply request branding or manual test profile/);
+  assert.match(workflow, /TEST_APP_NAME/);
+  assert.match(workflow, /TEST_WEBSITE_URL/);
+  assert.match(workflow, /TEST_APPLICATION_ID/);
+  assert.match(workflow, /com\.webtoappcloud\.testapp/);
   assert.match(workflow, /working-directory: artifacts\/mobile\/native-android/);
   assert.match(workflow, /Prepare APK signing key/);
   assert.match(workflow, /keytool -genkeypair/);

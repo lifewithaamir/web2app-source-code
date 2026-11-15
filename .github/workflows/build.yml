@@ -3,6 +3,22 @@ run-name: Native Android APK build for PIN ${{ github.event.client_payload.pin |
 
 on:
   workflow_dispatch:
+    inputs:
+      test_app_name:
+        description: App name for the branded verification APK
+        required: true
+        type: string
+        default: WebToApp Cloud Test
+      test_website_url:
+        description: Website URL opened by the verification APK
+        required: true
+        type: string
+        default: https://webtoappcloud.com/
+      test_application_id:
+        description: Unique Android package ID for the verification APK
+        required: true
+        type: string
+        default: com.webtoappcloud.testapp
   repository_dispatch:
     types:
       - web2app_build
@@ -55,12 +71,35 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Apply request branding
-        if: github.event_name == 'repository_dispatch'
+      - name: Apply request branding or manual test profile
+        env:
+          TEST_APP_NAME: ${{ inputs.test_app_name }}
+          TEST_WEBSITE_URL: ${{ inputs.test_website_url }}
+          TEST_APPLICATION_ID: ${{ inputs.test_application_id }}
         run: |
           set -euo pipefail
-          WEB2APP_BUILD_CONFIG="$(jq -c '.client_payload.app // empty' "$GITHUB_EVENT_PATH")" \
-            node artifacts/mobile/scripts/apply-cloud-build-config.mjs
+          if [[ "$GITHUB_EVENT_NAME" == "repository_dispatch" ]]; then
+            build_config="$(jq -c '.client_payload.app // empty' "$GITHUB_EVENT_PATH")"
+          else
+            build_config="$(jq -cn \
+              --arg appName "$TEST_APP_NAME" \
+              --arg websiteUrl "$TEST_WEBSITE_URL" \
+              --arg applicationId "$TEST_APPLICATION_ID" \
+              '{
+                appName: $appName,
+                websiteUrl: $websiteUrl,
+                applicationId: $applicationId,
+                themeColor: "#d4af37",
+                defaultLanguage: "en",
+                selectedLanguages: ["en"],
+                logoRatio: "1:1"
+              }')"
+          fi
+          if [[ -z "$build_config" || "$build_config" == "null" ]]; then
+            echo "The Android build configuration is missing." >&2
+            exit 1
+          fi
+          WEB2APP_BUILD_CONFIG="$build_config" node artifacts/mobile/scripts/apply-cloud-build-config.mjs
 
       - name: Set up Java
         uses: actions/setup-java@v4
