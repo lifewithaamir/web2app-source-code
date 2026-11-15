@@ -676,11 +676,6 @@ body {
 .form-intro h1 { font-size:46px;margin:12px 0 10px; }
 .form-intro>p,.status-heading p { color:#687c8d;font-size:13px;line-height:1.7;margin:0; }
 .builder-form { padding:30px 34px 25px;display:grid;gap:21px; }
-.pwa-banner-guidance { border:1px solid #dbe3df;border-radius:13px;padding:13px 15px;background:#f8fbf9;color:#506574; }
-.pwa-banner-guidance summary { color:#31556a;font-size:12px;font-weight:800;cursor:pointer; }
-.pwa-banner-guidance p { margin:10px 0 0;font-size:11px;line-height:1.7; }
-.pwa-banner-guidance pre { overflow:auto;margin:12px 0 0;padding:12px;border-radius:9px;background:#172a35;color:#e8f4f5;font:11px/1.7 'DM Mono',monospace;white-space:pre; }
-.pwa-banner-guidance code { font-family:'DM Mono',monospace; }
 .form-step-title { display:flex;align-items:center;gap:12px; }
 .form-step-title>span { width:32px;height:32px;background:#e6f2f7;border-radius:11px;display:grid;place-items:center;color:#287db5;font:500 11px 'DM Mono',monospace; }
 .form-step-title b { display:block;font-size:14px;color:#293d53; }

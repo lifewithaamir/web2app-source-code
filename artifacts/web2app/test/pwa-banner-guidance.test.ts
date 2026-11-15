@@ -4,15 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 const appSource = await fs.readFile(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
 
-describe('customer PWA install-banner guidance', () => {
-  it('documents the native signal and hides only explicitly marked install UI', () => {
-    expect(appSource).toContain('data-testid="pwa-banner-guidance"');
-    expect(appSource).toContain('window.__WEBTOAPPCLOUD_NATIVE_APP__');
-    expect(appSource).toContain('data-webtoapp-pwa-install');
-    expect(appSource).toContain(
-      '.webtoappcloud-native-app [data-webtoapp-pwa-install]',
-    );
-    expect(appSource).toContain('Your regular navigation, buttons, and other website features remain visible.');
+describe('customer PWA install help placement', () => {
+  it('keeps technical guidance off the request form and preserves a short FAQ answer', () => {
+    expect(appSource).not.toContain('data-testid="pwa-banner-guidance"');
+    expect(appSource).not.toContain('data-webtoapp-pwa-install');
+    expect(appSource).not.toContain('expand the install-banner guidance below the website address');
     expect(appSource).toContain('Can I hide my website’s own install banner in the app?');
   });
 });
