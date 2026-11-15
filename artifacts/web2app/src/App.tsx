@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
+import { normalizeWebsiteAddress, type WebsiteAddressMode } from '@/lib/website-address';
 import { createDeviceFingerprint } from '@/lib/device-fingerprint';
 import { createPlayStoreSigningBundle, suggestPlayStorePackageName } from '@/lib/playstore-package';
 import { redirectToAdminLogin } from '@/lib/admin-session-navigation';
@@ -1015,7 +1016,7 @@ function CreatePage() {
   const upload = useRequestUploadUrl();
   const submit = useCreateAppRequest();
   const queryClient = useQueryClient();
-   const [name,setName] = useState(''); const [url,setUrl] = useState('');
+   const [name,setName] = useState(''); const [url,setUrl] = useState(''); const [urlMode,setUrlMode] = useState<WebsiteAddressMode>('https'); const [urlError,setUrlError] = useState('');
    const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [previewMode,setPreviewMode] = useState<'app'|'launcher'|'splash'>('app'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
    const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
@@ -1129,6 +1130,14 @@ function CreatePage() {
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (requestSubmissionInProgressRef.current || submit.isPending || logoProcessing || logoUploadPending || eligibilityChecking) return;
+    let cleanUrl: string;
+    try {
+      cleanUrl = normalizeWebsiteAddress(url, urlMode);
+      setUrlError('');
+    } catch (error) {
+      setUrlError(error instanceof Error ? error.message : 'Enter a valid website address.');
+      return;
+    }
     requestSubmissionInProgressRef.current = true;
     setRequestSubmissionActive(true);
     const eligibility = await checkRequestAvailability(false);
@@ -1174,8 +1183,8 @@ function CreatePage() {
         setLogoUploadPending(false);
       }
     }
-    const cleanUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
      const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:['en'],defaultLanguage:'en',captchaId:challenge.id,captchaAnswer,...(deviceFingerprintRef.current?{deviceFingerprint:deviceFingerprintRef.current}:{})};
+    setUrl(cleanUrl);
     submit.mutate(
       {data:input},
       {
@@ -1262,7 +1271,34 @@ function CreatePage() {
       <div className="form-step-title"><span>01</span><div><b>App details</b><small>The name and website customers know</small></div></div>
       <div className="field-grid mobile-stack">
         <label><span className="label">App name</span><input className="field" data-testid="input-app-name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Northside Bakery"/></label>
-          <label><span className="label">Website address</span><input className="field" data-testid="input-website-url" value={url} onChange={e=>setUrl(e.target.value)} required type="url" placeholder="https://yourbusiness.com"/></label>
+           <fieldset className="website-address-field">
+             <legend className="label">Website address</legend>
+             <div className="website-address-modes" role="radiogroup" aria-label="Website address type">
+               <label className={urlMode==='https'?'selected':''}><input type="radio" name="website-address-mode" value="https" checked={urlMode==='https'} onChange={()=>{setUrlMode('https');setUrlError('');}} data-testid="radio-url-https"/><span>HTTPS</span><small>Recommended</small></label>
+               <label className={urlMode==='http'?'selected':''}><input type="radio" name="website-address-mode" value="http" checked={urlMode==='http'} onChange={()=>{setUrlMode('http');setUrlError('');}} data-testid="radio-url-http"/><span>HTTP</span></label>
+               <label className={urlMode==='ip'?'selected':''}><input type="radio" name="website-address-mode" value="ip" checked={urlMode==='ip'} onChange={()=>{setUrlMode('ip');setUrlError('');}} data-testid="radio-url-ip"/><span>IP address</span></label>
+             </div>
+             <input
+               className="field"
+               data-testid="input-website-url"
+               value={url}
+               onChange={e=>{setUrl(e.target.value);if(urlError)setUrlError('');}}
+               required
+               type="text"
+               inputMode="url"
+               autoCapitalize="none"
+               spellCheck={false}
+               aria-invalid={Boolean(urlError)}
+               aria-describedby={urlError ? 'website-address-help website-address-error' : 'website-address-help'}
+               placeholder={urlMode==='ip'?'e.g. 192.168.1.1':'e.g. example.com or www.example.com'}
+             />
+             <small id="website-address-help" className="website-address-help">
+               {urlMode==='ip'
+                 ? 'Enter an IPv4 address without www or a scheme. IP addresses use HTTP; private addresses only work on the same network.'
+                 : 'Enter a real website such as example.com or www.example.com. The selected scheme is added automatically; www is optional.'}
+             </small>
+             {urlError&&<small id="website-address-error" className="website-address-error" role="alert">{urlError}</small>}
+           </fieldset>
       </div>
       <details className="pwa-banner-guidance" data-testid="pwa-banner-guidance">
         <summary>Does your website have its own install banner?</summary>

@@ -733,15 +733,33 @@ describe('customer PIN return flow', () => {
     render(<App />);
 
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
-    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-website-url'), 'www.northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
     await user.click(screen.getByTestId('button-submit-app'));
 
+    expect(mocks.createRequest).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ websiteUrl: 'https://www.northside.example/' }),
+    }));
     const contactLink = await screen.findByTestId('link-created-playstore-contact') as HTMLAnchorElement;
     const message = new URL(contactLink.href).searchParams.get('text');
     expect(message).toBe('Hello! My App PIN is: 482913. Please share the details.');
     expect(message).not.toContain('[Enter PIN]');
     expect(message).not.toContain('PIN: 482913');
+  });
+
+  it('submits a direct private IPv4 address as an HTTP WebView URL', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByTestId('input-app-name'), 'Local dashboard');
+    await user.click(screen.getByTestId('radio-url-ip'));
+    await user.type(screen.getByTestId('input-website-url'), '192.168.1.1');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect(mocks.createRequest).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ websiteUrl: 'http://192.168.1.1/' }),
+    }));
   });
 
   it('shows the current Play Store offer and keeps the single ad after substantial homepage content', () => {

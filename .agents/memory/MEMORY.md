@@ -32,3 +32,4 @@
 - [SPA HTML cache validators](spa-html-cache-validators.md) — serve the app shell with content-based validators; fixed build timestamps can make stale HTML return 304 across releases.
 - [Homepage Play Store promo placement](homepage-promo-placement.md) — keep the publishing promo before the hero and preserve a visible gap below the fixed header.
 - [System log retention](system-log-retention.md) — retain logs for three days, aggregate exact duplicates, and show occurrence counts with latest-seen times.
+- [Website address input](website-address-input.md) — accept HTTPS, HTTP, or raw IPv4 for on-device WebView loading; private IPs are only useful on the same network.

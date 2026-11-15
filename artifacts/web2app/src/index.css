@@ -687,6 +687,16 @@ body {
 .form-step-title small { display:block;color:#82909b;font-size:11px;margin-top:3px; }
 .field-grid { display:grid;grid-template-columns:1fr 1fr;gap:18px; }
 .field-grid>label,.builder-form>label,.login-form>label,.status-access>label,.settings-form>label { display:block; }
+.website-address-field { min-width:0;margin:0;padding:0;border:0; }
+.website-address-field legend { margin-bottom:8px; }
+.website-address-modes { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:9px; }
+.website-address-modes label { position:relative;min-height:38px;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 9px;border:1px solid #dce5e3;border-radius:10px;background:#fff;color:#516b7b;font-size:11px;font-weight:800;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s; }
+.website-address-modes label.selected { border-color:#438bb0;background:#f0f7f8;box-shadow:0 0 0 2px rgba(67,139,176,.1);color:#246a91; }
+.website-address-modes input { width:14px;height:14px;margin:0;accent-color:#2678c9; }
+.website-address-modes small { color:#82909b;font-size:9px;font-weight:600; }
+.website-address-help,.website-address-error { display:block;margin-top:7px;font-size:10px;line-height:1.5; }
+.website-address-help { color:#718590; }
+.website-address-error { color:#a34b3f; }
 .label { letter-spacing:.075em; }
 .optional { font-size:10px;color:#96a2a9;text-transform:none;letter-spacing:0;font-weight:600;margin-left:5px; }
 .color-field { display:flex;gap:9px;align-items:center; }
@@ -1195,6 +1205,7 @@ td>small { display:block;margin-top:4px; }
   .form-intro h1 { font-size:38px; }
   .builder-form { padding:22px 17px;gap:18px; }
   .field-grid { grid-template-columns:1fr; }
+  .website-address-modes label { flex-wrap:wrap;gap:4px;padding:7px 4px;font-size:10px; }
   .captcha-area { grid-template-columns:1fr;gap:14px; }
   .success-card { padding:32px 21px;margin-top:30px; }
   .queue-confirmation { grid-template-columns:82px minmax(0,1fr);gap:10px;padding:11px; }

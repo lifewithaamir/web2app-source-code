@@ -156,23 +156,8 @@ function validWebsiteUrl(value: string): boolean {
     if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
       return false;
     }
-    const octets = host.split(".").map(Number);
-    if (
-      octets.length === 4 &&
-      octets.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)
-    ) {
-      const [a, b] = octets;
-      if (
-        a === 10 ||
-        a === 127 ||
-        a === 0 ||
-        (a === 169 && b === 254) ||
-        (a === 172 && b >= 16 && b <= 31) ||
-        (a === 192 && b === 168)
-      ) {
-        return false;
-      }
-    }
+    // Website URLs are stored for the generated Android WebView; the API does not fetch them.
+    // This intentionally permits private IPv4 addresses for apps used on the same local network.
     return true;
   } catch {
     return false;
@@ -374,7 +359,7 @@ router.post("/apps", async (req, res) => {
   const appName = input.appName.trim();
   const websiteUrl = input.websiteUrl.trim();
   if (!validWebsiteUrl(websiteUrl)) {
-    res.status(400).json({ message: "Enter a public website URL that starts with http:// or https://." });
+    res.status(400).json({ message: "Enter a valid HTTP or HTTPS website address. Localhost and .local/.internal hostnames are not supported." });
     return;
   }
   if (
