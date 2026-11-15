@@ -805,7 +805,7 @@ function Home() {
   const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
   const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 60;
   const faq=[
-    ['How long does an Android app build take?',`This is an estimate, not a guarantee. Recent GitHub Actions builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`],
+    ['How long does an Android app build take?',estimateMinutes>10?`This is an estimate, not a guarantee. Recent native Android builds typically take about ${estimateMinutes} minutes, but queue and build times can vary. Save your PIN and check the status after this estimate.`:'For quick builds, the PIN screen updates automatically with GitHub progress. You can keep that page open; the PIN stays visible if you return later.'],
     ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
     ['Can I hide my website’s own install banner in the app?','Yes. In the Android app, your website can check window.__WEBTOAPPCLOUD_NATIVE_APP__ and hide only its own PWA install prompt. On the request form, expand the install-banner guidance below the website address for a scoped example.'],
     ['Does the Android app translate my website?','No. The Android wrapper uses English for its built-in controls. Your website opens as published and keeps its own language and features.'],
@@ -841,7 +841,7 @@ function Home() {
             <BuildStartAction className="btn-primary" testId="link-create-app">Make my app <ArrowRight size={17}/></BuildStartAction>
             <a href="/status" className="btn-quiet" data-testid="link-check-status">I have a PIN <ArrowRight size={16}/></a>
           </div>
-          {cfg.data&&<div className="hero-meta-notes"><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> Typical APK build: about {cfg.data.buildEstimateMinutes} minutes. This is an estimate, not a guarantee; actual queue and build times vary. Save your PIN to check later.</p></div>}
+          {cfg.data&&cfg.data.buildEstimateMinutes>10&&<div className="hero-meta-notes"><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> Typical APK build: about {cfg.data.buildEstimateMinutes} minutes. This is an estimate, not a guarantee; actual queue and build times vary. Save your PIN to check later.</p></div>}
         </div>
         <div className="hero-art page-enter delay-2" aria-label="Cloud phone illustration">
           <div className="art-sun"/><div className="art-cloud cloud-drift"><Cloud size={158} strokeWidth={1.3}/><span>your site</span></div>
@@ -1014,6 +1014,7 @@ function CreatePage() {
   const eligibilityCheck = useCheckAppRequestEligibility();
   const upload = useRequestUploadUrl();
   const submit = useCreateAppRequest();
+  const queryClient = useQueryClient();
    const [name,setName] = useState(''); const [url,setUrl] = useState('');
    const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [previewMode,setPreviewMode] = useState<'app'|'launcher'|'splash'>('app'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
    const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
@@ -1027,6 +1028,16 @@ function CreatePage() {
   const [eligibilityLoading,setEligibilityLoading]=useState(true);
   const [eligibilityChecking,setEligibilityChecking]=useState(false);
   const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string;estimatedReadyAt:string|null;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
+   const submittedBuildStatus = useGetCurrentAppStatus({
+     query: {
+       enabled: Boolean(complete && complete.status !== 'failed'),
+       queryKey: getGetCurrentAppStatusQueryKey(),
+       refetchInterval: (query) => {
+         const status = query.state.data?.status;
+         return !status || status === 'queued' || status === 'building' ? 10_000 : false;
+       },
+     },
+   });
   const [requestSubmissionActive,setRequestSubmissionActive] = useState(false);
   const selectedTheme=themes.find(theme=>theme.id===themeId)??themes[0];
    const previewAppName=name.trim()||'Your app name';
@@ -1171,6 +1182,7 @@ function CreatePage() {
         onSuccess: created => {
           requestSubmissionInProgressRef.current = false;
           setRequestSubmissionActive(false);
+          queryClient.removeQueries({queryKey:getGetCurrentAppStatusQueryKey()});
           setComplete({
             pin: created.pin,
             expiresAt: created.expiresAt,
@@ -1190,7 +1202,14 @@ function CreatePage() {
     );
   };
   if (complete) {
-    const isQueued=complete.status!=='failed'&&complete.queueNumber!==null&&complete.estimatedWaitMinutes!==null;
+    const liveStatus=submittedBuildStatus.data;
+    const buildStatus=liveStatus?.status??complete.status;
+    const isActive=buildStatus==='queued'||buildStatus==='building';
+    const isReady=buildStatus==='ready';
+    const isFailed=buildStatus==='failed';
+    const queueNumber=liveStatus?.queueNumber??complete.queueNumber;
+    const estimatedMinutes=liveStatus?.estimatedWaitMinutes??complete.estimatedWaitMinutes;
+    const showQueueEstimate=isActive&&queueNumber!==null&&estimatedMinutes!==null&&estimatedMinutes>10;
     const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
     const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
     const publishingMessage=formatContactMessage(publishingContact?.messageTemplate??'',{
@@ -1203,16 +1222,27 @@ function CreatePage() {
       ? `https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(publishingMessage)}`
       : null;
     return <PublicFrame><main className="form-wrap shell page-enter"><div className="success-card card-surface">
-      <div className="success-seal"><Check size={28}/></div><div className="eyebrow">REQUEST RECEIVED</div><h1>{isQueued?'Your app is in the queue.':'Your build has a PIN.'}</h1>
+      <div className="success-seal">{isReady?<Check size={28}/>:isFailed?<X size={24}/>:<Check size={28}/>}</div><div className="eyebrow">REQUEST RECEIVED</div><h1>{isReady?'Your app is ready.':isFailed?'This build did not complete.':buildStatus==='building'?'Your app is building.':'Your app is in the queue.'}</h1>
       <p>Save this unique PIN. You’ll need it to check your build; no account is required.</p>
       <div className="pin-reveal font-mono" data-testid="text-created-pin">{complete.pin}</div>
       <button className="copy-pin-button" type="button" onClick={copyPin} data-testid="button-copy-pin">{pinCopied?<Check size={14}/>:<Copy size={14}/>} {pinCopied?'PIN copied':'Copy PIN'}</button>
       <div className="success-expiry">Customer build access until {new Date(complete.expiresAt).toLocaleDateString()}</div>
-      <div className={`build-guidance ${isQueued?'queue-confirmation':''}`} data-testid="notice-build-estimate">
-        {isQueued
-          ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{complete.queueNumber}</strong></div><div className="queue-estimate-copy"><b>Estimated wait: about {complete.estimatedWaitMinutes} minutes</b><p>Request received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. Estimated ready around {complete.estimatedReadyAt?new Date(complete.estimatedReadyAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'an approximate time'}.</p><p>{complete.queueNumber!==null&&complete.queueNumber>1?`The queue is busy, with ${complete.queueNumber-1} earlier active request${complete.queueNumber===2?'':'s'} included in this estimate. Your request will continue—please don’t submit it again.`:'Times can vary.'} Return around the estimate and choose “I have a PIN” to check progress and download when ready.</p></div></>
-          : <><Clock size={17}/><div><b>We couldn’t start the build.</b><p>Your PIN is saved. Check the build status or contact support if it remains failed.</p></div></>}
+      <div className={`build-guidance ${isActive?'queue-confirmation':''}`} data-testid="notice-build-estimate">
+        {isReady
+          ? <><Check size={17}/><div><b>Your APK is ready.</b><p>Keep your PIN; use “I have a PIN” below to open the download page.</p></div></>
+          : isFailed
+            ? <><Clock size={17}/><div><b>We couldn’t complete this build.</b><p>No payment is due for a failed build. Your PIN is still shown above if you contact support.</p></div></>
+            : showQueueEstimate
+              ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{queueNumber}</strong></div><div className="queue-estimate-copy"><b>Estimated wait: about {estimatedMinutes} minutes</b><p>Received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. The estimate can change as the queue and builds progress.</p><p>Keep this page open for live updates, or return later with the PIN above. Please do not submit the request again.</p></div></>
+              : <><RefreshCw size={17} className="spin"/><div><b>We’re checking the build as it runs.</b><p>Keep this page open to see progress here. Your PIN stays visible if you need to return later.</p></div></>}
       </div>
+      {isActive&&<div className="github-step-progress created-build-progress" data-testid="created-build-progress" aria-live="polite">
+        <div className="github-step-progress-heading"><b>{liveStatus?.githubProgress?.runStatus==='queued'?'Waiting for a GitHub runner':buildStatus==='building'?'Live GitHub build progress':'Preparing build status'}</b><span>{liveStatus?.githubProgress&&liveStatus.githubProgress.totalSteps>0?`${liveStatus.githubProgress.completedSteps} of ${liveStatus.githubProgress.totalSteps} steps`:liveStatus?.status??'Checking'}</span></div>
+        {liveStatus?.githubProgress&&liveStatus.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label="GitHub build steps completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,Math.round(liveStatus.githubProgress.completedSteps/liveStatus.githubProgress.totalSteps*100))}><span style={{width:`${Math.min(100,Math.round(liveStatus.githubProgress.completedSteps/liveStatus.githubProgress.totalSteps*100))}%`}}/></div>}
+        <p>{liveStatus?.githubProgress?.currentStep?`Current step: ${liveStatus.githubProgress.currentStep}`:liveStatus?.githubProgress?.runStatus==='queued'?'GitHub has accepted the request and is assigning a runner.':'The PIN is active; this page checks status automatically.'}</p>
+        {liveStatus?.githubBuildStartedAt&&<small>Build started {new Date(liveStatus.githubBuildStartedAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.</small>}
+        <small>Status refreshes automatically. Step count is progress, not a time percentage.</small>
+      </div>}
       <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days after your request. Starting a Google Play package build renews that 14-day period. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
       <div className="success-actions">
         {publishingHref&&<a className="btn-quiet playstore-publishing-cta" href={publishingHref} target="_blank" rel="noreferrer noopener" data-testid="link-created-playstore-contact"><GooglePlayMark/><WhatsAppMark/> Ask about Google Play publishing <ExternalLink size={14}/></a>}
@@ -1331,7 +1361,7 @@ function CreatePage() {
           ? <><RefreshCw size={15} className="spin" aria-hidden="true"/>{eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':submit.isPending?'Sending your request…':'Preparing your request…'}</>
           : <>Request my app <ArrowRight size={17}/></>}
       </button>
-       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN is shown once after submission. Save it; the build estimate is about {cfg.data?.buildEstimateMinutes ?? 60} minutes, not a guarantee. App profiles are retained for up to 14 days; starting a Google Play package build renews that period.</p>
+       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN stays on the confirmation screen; build progress updates there automatically{(cfg.data?.buildEstimateMinutes??60)>10?` · typical estimate about ${cfg.data?.buildEstimateMinutes??60} minutes, not a guarantee`:''}. App profiles are retained for up to 14 days; starting a Google Play package build renews that period.</p>
        <p className="request-limit-privacy" data-testid="notice-request-limit-privacy">{t(ENGLISH_MESSAGES.requestLimitPrivacyNotice)}</p>
         </form></div></div>
   </main></PublicFrame>;
@@ -1514,7 +1544,7 @@ function StatusPage() {
          {buildElapsedMinutes!==null&&<small>GitHub build started {buildElapsedMinutes} minutes ago.</small>}
          {status.githubProgress.totalSteps>0&&<small>Step count is live workflow progress, not a precise time percentage.</small>}
        </div>}
-      {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} ({estimatedReadyAt.toLocaleDateString([], {month:'short',day:'numeric'})}) · about {Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))} minutes left</b><p>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. {statusQueueNumber!==null?`Queue position #${statusQueueNumber}. `:''}{statusQueueNumber!==null&&statusQueueNumber>1?`The queue is busy, with ${statusQueueNumber-1} earlier active request${statusQueueNumber===2?'':'s'} included in the estimate. `:''}This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary. Keep this PIN and check again after the estimated time; there is no need to submit another request.</p></>:<><b>This build is taking longer than the estimate</b><p>The estimate has passed, but your request is still active. Received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. Your PIN remains valid for 73 hours; check again shortly. Do not submit a duplicate request.</p></>}</div></div>}
+      {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&estimatedWaitMinutes>10&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} ({estimatedReadyAt.toLocaleDateString([], {month:'short',day:'numeric'})}) · about {Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))} minutes left</b><p>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. {statusQueueNumber!==null?`Queue position #${statusQueueNumber}. `:''}{statusQueueNumber!==null&&statusQueueNumber>1?`The queue is busy, with ${statusQueueNumber-1} earlier active request${statusQueueNumber===2?'':'s'} included in the estimate. `:''}This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary. Keep this PIN and check again after the estimated time; there is no need to submit another request.</p></>:<><b>This build is taking longer than the estimate</b><p>The estimate has passed, but your request is still active. Received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. Your PIN remains valid for 73 hours; check again shortly. Do not submit a duplicate request.</p></>}</div></div>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.status==='failed'?'We could not complete this build. Please contact support and share your PIN.':errorMessage(status.errorMessage)}</div>}
         <div className={`unlock-panel ${status.status==='ready'&&status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">
           <div className="unlock-panel-copy">

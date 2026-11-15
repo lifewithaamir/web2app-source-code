@@ -275,7 +275,8 @@ export async function getApkBuildEstimate(): Promise<BuildEstimate> {
         (run) =>
           run.status === "completed" &&
           run.conclusion === "success" &&
-          run.startedAt !== null,
+          run.startedAt !== null &&
+          run.displayTitle.startsWith("Native Android APK build"),
       )
       .sort(
         (left, right) =>

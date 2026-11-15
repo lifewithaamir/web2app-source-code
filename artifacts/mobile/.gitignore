@@ -12,6 +12,9 @@ expo-env.d.ts
 # Native
 ios/
 android/
+native-android/.gradle/
+native-android/**/build/
+native-android/local.properties
 *.orig.*
 *.jks
 *.keystore

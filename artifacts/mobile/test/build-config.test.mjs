@@ -11,6 +11,17 @@ async function makeProject() {
   const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), "web2app-build-config-"));
   await fs.mkdir(path.join(projectRoot, "assets/images"), { recursive: true });
   await fs.writeFile(
+    path.join(projectRoot, "assets/images/icon.png"),
+    await sharp({
+      create: {
+        width: 512,
+        height: 512,
+        channels: 3,
+        background: { r: 30, g: 41, b: 59 },
+      },
+    }).png().toBuffer(),
+  );
+  await fs.writeFile(
     path.join(projectRoot, "config.js"),
     "export default { themeSettings: { defaultTheme: 'dark-luxury', splashTagline: 'Keep this tagline' } };",
   );
@@ -62,6 +73,24 @@ for (const theme of contract.themes) {
     assert.equal(appJson.expo.splash.backgroundColor, theme.colors.bg);
     assert.equal(appJson.expo.android.supportsRTL, true);
     assert.equal(appJson.expo.android.package, "com.webtoappcloud.apps.app123456");
+    const nativeConfig = JSON.parse(
+      await fs.readFile(
+        path.join(projectRoot, "native-android/app/src/main/assets/web2app-config.json"),
+        "utf8",
+      ),
+    );
+    assert.equal(nativeConfig.appName, "Test Bakery");
+    assert.equal(nativeConfig.websiteUrl, "https://bakery.example/");
+    assert.equal(nativeConfig.applicationId, "com.webtoappcloud.apps.app123456");
+    assert.equal(nativeConfig.backgroundColor, theme.colors.bg);
+    assert.equal(nativeConfig.accentColor, theme.colors.accent);
+    assert.equal(nativeConfig.enableBackToTop, true);
+    assert.equal(
+      (await fs.stat(
+        path.join(projectRoot, "native-android/app/src/main/res/drawable-nodpi/app_icon.png"),
+      )).size,
+      (await fs.stat(path.join(projectRoot, "assets/images/icon.png"))).size,
+    );
   });
 }
 
@@ -84,6 +113,14 @@ test("Play Store builds apply their package version and monotonic version code",
   assert.equal(appJson.expo.version, "2.4.1");
   assert.equal(appJson.expo.android.package, "com.webtoappcloud.apps.testbakery");
   assert.equal(appJson.expo.android.versionCode, 17);
+  const nativeConfig = JSON.parse(
+    await fs.readFile(
+      path.join(projectRoot, "native-android/app/src/main/assets/web2app-config.json"),
+      "utf8",
+    ),
+  );
+  assert.equal(nativeConfig.versionName, "2.4.1");
+  assert.equal(nativeConfig.versionCode, 17);
 });
 
 test("Play Store builds reject incomplete or unsafe version values", async (t) => {
@@ -208,4 +245,14 @@ test("wide logos are contained in the icon and the splash uses contain", async (
   assert.equal(appJson.expo.splash.image, "./assets/images/icon.png");
   assert.equal(appJson.expo.splash.resizeMode, "contain");
   assert.equal(appJson.expo.splash.backgroundColor, contract.themes[0].colors.bg);
+  const nativeIcon = path.join(
+    projectRoot,
+    "native-android/app/src/main/res/drawable-nodpi/app_icon.png",
+  );
+  const { data: nativeData, info: nativeInfo } = await sharp(nativeIcon)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  assert.equal(nativeInfo.width, 512);
+  assert.equal(nativeInfo.height, 512);
+  assert.equal(nativeData.length, data.length);
 });

@@ -86,7 +86,7 @@ export function AboutPage() {
                 <span className="about-step-number">01</span>
                 <div className="about-step-mark about-mark-url">URL</div>
                 <h3>Tell us what to package</h3>
-                <p>Submit your website URL and app name. Choose a theme or color, add a logo, and select the languages for the app interface.</p>
+                <p>Submit your website URL and app name. Choose a theme or color, and add an optional logo. The app’s built-in controls are in English; your website keeps its own language and content.</p>
                 <a href="/create" className="about-inline-link">See the request form <span aria-hidden="true">↗</span></a>
               </article>
               <article className="about-step about-step-featured">

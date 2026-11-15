@@ -109,6 +109,16 @@ export async function applyCloudBuildConfig({
       splashTagline: currentTaglineMatch?.[1] ?? "Build, convert, launch",
     },
   };
+  const nativeBuildConfig = {
+    appName,
+    websiteUrl: websiteUrl.toString(),
+    applicationId: applicationId ?? "com.anonymous.mobile",
+    versionName: versionName ?? String(appJson.expo.version ?? "1.0.0"),
+    versionCode: versionCode ?? Number(appJson.expo.android?.versionCode ?? 1),
+    backgroundColor: splashBackground,
+    accentColor: selectedTheme.colors.accent,
+    enableBackToTop: true,
+  };
 
   appJson.expo.name = appName;
   if (versionName !== null) appJson.expo.version = versionName;
@@ -155,6 +165,25 @@ export async function applyCloudBuildConfig({
       png,
     );
   }
+
+  const nativeResourceDirectory = path.join(
+    projectRoot,
+    "native-android/app/src/main/res/drawable-nodpi",
+  );
+  const nativeAssetDirectory = path.join(
+    projectRoot,
+    "native-android/app/src/main/assets",
+  );
+  await fs.mkdir(nativeResourceDirectory, { recursive: true });
+  await fs.mkdir(nativeAssetDirectory, { recursive: true });
+  await fs.copyFile(
+    path.join(projectRoot, "assets/images/icon.png"),
+    path.join(nativeResourceDirectory, "app_icon.png"),
+  );
+  await fs.writeFile(
+    path.join(nativeAssetDirectory, "web2app-config.json"),
+    `${JSON.stringify(nativeBuildConfig, null, 2)}\n`,
+  );
 
   await fs.writeFile(
     projectConfigPath,

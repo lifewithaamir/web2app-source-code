@@ -17,10 +17,9 @@ RESULT_DEPENDENCIES|dependency installation
 RESULT_VALIDATE_CONFIG|Play Store package configuration
 RESULT_APPLY_PROFILE|saved app profile
 RESULT_FEATURE_GRAPHIC|feature graphic generation
-RESULT_PREBUILD|Android project generation
+RESULT_NATIVE_CONFIG|native Android build configuration
 RESULT_JAVA_SETUP|Java setup
 RESULT_SIGNING|signing key preparation
-RESULT_CONFIGURE_SIGNING|release signing configuration
 RESULT_UPLOAD_VAULT|signing key vault upload
 RESULT_BUILD_BUNDLE|Android App Bundle build
 RESULT_PACKAGE|package assembly

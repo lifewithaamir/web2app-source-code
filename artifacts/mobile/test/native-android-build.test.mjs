@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+
+const projectRoot = new URL("../native-android/", import.meta.url);
+const text = async (relativePath) =>
+  readFile(new URL(relativePath, projectRoot), "utf8");
+
+test("customer APK workflow uses the slim native wrapper and records its size", async () => {
+  const workflow = await readFile(
+    new URL("../../../.github/workflows/build.yml", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(workflow, /Native Android APK build for PIN/);
+  assert.match(workflow, /working-directory: artifacts\/mobile\/native-android/);
+  assert.match(workflow, /assembleRelease --no-daemon/);
+  assert.match(workflow, /Record release APK size/);
+  assert.match(workflow, /native-android\/app\/build\/outputs\/apk\/release/);
+  assert.doesNotMatch(workflow, /expo prebuild/);
+});
+
+test("native wrapper keeps only internet access and opens configured websites", async () => {
+  const [manifest, activity, gradle, config] = await Promise.all([
+    text("app/src/main/AndroidManifest.xml"),
+    text("app/src/main/java/com/webtoappcloud/wrapper/MainActivity.java"),
+    text("app/build.gradle"),
+    text("app/src/main/assets/web2app-config.json"),
+  ]);
+
+  assert.match(manifest, /android\.permission\.INTERNET/);
+  assert.doesNotMatch(manifest, /READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW/);
+  assert.match(activity, /WebViewCompat\.addDocumentStartJavaScript/);
+  assert.match(activity, /setJavaScriptEnabled\(true\)/);
+  assert.match(activity, /setDomStorageEnabled\(true\)/);
+  assert.match(activity, /onShowFileChooser/);
+  assert.match(activity, /setDownloadListener/);
+  assert.match(activity, /window\.scrollTo/);
+  assert.match(gradle, /minifyEnabled true/);
+  assert.match(gradle, /shrinkResources true/);
+  assert.match(gradle, /androidx\.webkit:webkit/);
+  assert.equal(JSON.parse(config).websiteUrl, "https://webtoappcloud.com/");
+});

@@ -85,11 +85,6 @@ jobs:
           WEB2APP_BUILD_CONFIG: ${{ toJson(github.event.client_payload.playStore) }}
         run: node artifacts/mobile/scripts/create-playstore-feature-graphic.mjs
 
-      - name: Generate Android project
-        id: prebuild
-        working-directory: artifacts/mobile
-        run: pnpm exec expo prebuild --platform android --no-install
-
       - name: Set up Java
         id: java_setup
         uses: actions/setup-java@v4
@@ -97,13 +92,21 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Validate native Android build inputs
+        id: native_config
+        working-directory: artifacts/mobile/native-android
+        run: |
+          set -euo pipefail
+          test -s app/src/main/assets/web2app-config.json
+          test -s app/src/main/res/drawable-nodpi/app_icon.png
+
       - name: Create a private app upload key
         id: signing
         working-directory: artifacts/mobile
         shell: bash
         run: |
           set -euo pipefail
-          KEYSTORE="android/app/play-store-upload-key.p12"
+          KEYSTORE="native-android/app/play-store-upload-key.p12"
           if [[ -n "${SIGNING_SOURCE_URL:-}" && "$SIGNING_SOURCE_URL" != "null" ]]; then
             SOURCE_ZIP="$RUNNER_TEMP/previous-playstore-package.zip"
             CREDENTIALS="$RUNNER_TEMP/previous-upload-key-credentials.txt"
@@ -157,16 +160,6 @@ jobs:
             echo "certificate_sha256=$CERTIFICATE_SHA256"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Configure Android release signing
-        id: configure_signing
-        working-directory: artifacts/mobile
-        env:
-          ANDROID_KEYSTORE_FILE: play-store-upload-key.p12
-          ANDROID_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
-          ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
-          ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
-        run: node scripts/configure-android-ci.js
-
       - name: Upload signing-key recovery bundle to private storage
         id: upload_vault
         env:
@@ -180,7 +173,7 @@ jobs:
           VAULT_ZIP="$RUNNER_TEMP/webtoappcloud-signing-vault.zip"
           rm -rf "$VAULT_DIR" "$VAULT_ZIP"
           mkdir -p "$VAULT_DIR/signing"
-          cp artifacts/mobile/android/app/play-store-upload-key.p12 \
+          cp artifacts/mobile/native-android/app/play-store-upload-key.p12 \
             "$VAULT_DIR/signing/upload-key.p12"
           printf '%s\n' \
             'CONFIDENTIAL — keep this file and the matching upload-key.p12 private.' \
@@ -237,13 +230,13 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('pnpm-lock.yaml', 'artifacts/mobile/app.json', 'artifacts/mobile/app.config.*') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('pnpm-lock.yaml', 'artifacts/mobile/native-android/**/*.gradle', 'artifacts/mobile/native-android/gradle.properties', 'artifacts/mobile/native-android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
       - name: Build signed Android App Bundle
         id: build_bundle
-        working-directory: artifacts/mobile/android
+        working-directory: artifacts/mobile/native-android
         env:
           ANDROID_KEYSTORE_FILE: play-store-upload-key.p12
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
@@ -303,14 +296,14 @@ jobs:
             `${JSON.stringify(listing, null, 2)}\n`,
           );
           NODE
-          AAB="$(find artifacts/mobile/android/app/build/outputs/bundle/release -name '*.aab' -print -quit)"
+          AAB="$(find artifacts/mobile/native-android/app/build/outputs/bundle/release -name '*.aab' -print -quit)"
           test -n "$AAB"
           APP_SLUG="$(node -e 'const c=JSON.parse(process.env.PLAYSTORE_CONFIG);const s=String(c.appName||"app").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48);process.stdout.write(s||"app")')"
           VERSION_NAME="$(node -e 'const c=JSON.parse(process.env.PLAYSTORE_CONFIG);process.stdout.write(String(c.versionName))')"
           VERSION_CODE="$(node -e 'const c=JSON.parse(process.env.PLAYSTORE_CONFIG);process.stdout.write(String(c.versionCode))')"
           AAB_NAME="WebToAppCloud-${APP_SLUG}-v${VERSION_NAME}.aab"
           cp "$AAB" "generated-playstore-package/$AAB_NAME"
-          cp artifacts/mobile/android/app/play-store-upload-key.p12 \
+          cp artifacts/mobile/native-android/app/play-store-upload-key.p12 \
             generated-playstore-package/signing/upload-key.p12
           cat > generated-playstore-package/signing/UPLOAD-KEY-CREDENTIALS.txt <<EOF
           CONFIDENTIAL — keep this file and the matching upload-key.p12 private.
@@ -397,10 +390,9 @@ jobs:
           VALIDATION_REASON: ${{ steps.validate_config.outputs.reason }}
           RESULT_APPLY_PROFILE: ${{ steps.apply_profile.outcome }}
           RESULT_FEATURE_GRAPHIC: ${{ steps.feature_graphic.outcome }}
-          RESULT_PREBUILD: ${{ steps.prebuild.outcome }}
+          RESULT_NATIVE_CONFIG: ${{ steps.native_config.outcome }}
           RESULT_JAVA_SETUP: ${{ steps.java_setup.outcome }}
           RESULT_SIGNING: ${{ steps.signing.outcome }}
-          RESULT_CONFIGURE_SIGNING: ${{ steps.configure_signing.outcome }}
           RESULT_UPLOAD_VAULT: ${{ steps.upload_vault.outcome }}
           UPLOAD_VAULT_FAILURE_REASON: ${{ steps.upload_vault.outputs.failure_reason }}
           RESULT_BUILD_BUNDLE: ${{ steps.build_bundle.outcome }}

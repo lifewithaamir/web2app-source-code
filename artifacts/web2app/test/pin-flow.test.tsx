@@ -1077,13 +1077,14 @@ describe('customer PIN return flow', () => {
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect((await screen.findByTestId('text-created-pin')).textContent).toContain('482913');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your app is in the queue.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your app is building.');
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain('QUEUE POSITION');
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain('#2');
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
       'Estimated wait: about 50 minutes',
     );
-    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('I have a PIN');
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('Keep this page open for live updates');
+    expect(screen.getByTestId('created-build-progress')).toBeTruthy();
     expect(screen.getByTestId('notice-build-estimate').querySelector('small')).toBeNull();
     expect(screen.getByTestId('link-view-status').textContent).toContain('I have a PIN');
 

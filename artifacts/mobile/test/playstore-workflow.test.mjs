@@ -18,6 +18,10 @@ test("signing-key storage is checked before the slow Android bundle build", asyn
   assert.notEqual(bundleBuild, -1, "the Android bundle step must exist");
   assert.ok(vaultUpload < bundleBuild, "the signing-key upload should fail before Gradle runs");
   assert.match(workflow, /name: Cache Gradle dependencies[\s\S]*?~\/\.gradle\/caches/);
+  assert.match(workflow, /working-directory: artifacts\/mobile\/native-android/);
+  assert.match(workflow, /ANDROID_KEYSTORE_FILE: play-store-upload-key\.p12/);
+  assert.match(workflow, /native-android\/app\/build\/outputs\/bundle\/release/);
+  assert.doesNotMatch(workflow, /expo prebuild/);
 });
 
 test("failure callback reporter is standalone and has valid Bash syntax", async () => {
@@ -33,6 +37,7 @@ test("failure callback reporter is standalone and has valid Bash syntax", async 
     /name: Mark Play Store package failed[\s\S]*?run: \|[\s\S]*?bash \.github\/scripts\/report-playstore-package-failure\.sh/,
   );
   assert.match(reporter, /RESULT_UPLOAD_VAULT\|signing key vault upload/);
+  assert.match(reporter, /RESULT_NATIVE_CONFIG\|native Android build configuration/);
   assert.match(reporter, /RESULT_BUILD_BUNDLE\|Android App Bundle build/);
 });
 
