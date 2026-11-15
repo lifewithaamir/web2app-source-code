@@ -336,6 +336,10 @@ async function createAppRequest(
   assert.equal(dispatch.client_payload.app.appName, appName);
   assert.equal(dispatch.client_payload.app.websiteUrl, requestBody.websiteUrl);
   assert.equal(dispatch.client_payload.app.themeColor, requestBody.themeColor);
+  assert.equal(
+    dispatch.client_payload.app.applicationId,
+    `com.webtoappcloud.app.p${created.data.pin.toLowerCase()}`,
+  );
   assert.deepEqual(
     dispatch.client_payload.app.selectedLanguages,
     requestBody.selectedLanguages,

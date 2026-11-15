@@ -12,6 +12,7 @@ export type BuildDispatchPayload = {
     appName: string;
     websiteUrl: string;
     themeColor: string;
+    applicationId: string;
     logoUrl: string | null;
     selectedLanguages: string[];
     defaultLanguage: string;

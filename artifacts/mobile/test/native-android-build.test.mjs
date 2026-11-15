@@ -14,8 +14,14 @@ test("customer APK workflow uses the slim native wrapper and records its size", 
 
   assert.match(workflow, /Native Android APK build for PIN/);
   assert.match(workflow, /working-directory: artifacts\/mobile\/native-android/);
+  assert.match(workflow, /Prepare APK signing key/);
+  assert.match(workflow, /keytool -genkeypair/);
+  assert.match(workflow, /ANDROID_DEBUG_KEYSTORE_FILE/);
   assert.match(workflow, /assembleRelease --no-daemon/);
+  assert.match(workflow, /Build release AAB for native verification/);
+  assert.match(workflow, /bundleRelease --no-daemon/);
   assert.match(workflow, /Record release APK size/);
+  assert.match(workflow, /Record release AAB size/);
   assert.match(workflow, /native-android\/app\/build\/outputs\/apk\/release/);
   assert.doesNotMatch(workflow, /expo prebuild/);
 });
@@ -38,6 +44,7 @@ test("native wrapper keeps only internet access and opens configured websites", 
   assert.match(activity, /window\.scrollTo/);
   assert.match(gradle, /def appVersionCode = Integer\.valueOf/);
   assert.match(gradle, /versionCode appVersionCode/);
+  assert.match(gradle, /ANDROID_DEBUG_KEYSTORE_FILE/);
   assert.match(gradle, /minifyEnabled true/);
   assert.match(gradle, /shrinkResources true/);
   assert.match(gradle, /androidx\.webkit:webkit/);

@@ -69,6 +69,24 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Prepare APK signing key
+        run: |
+          set -euo pipefail
+          key_dir="${RUNNER_TEMP}/webtoapp-apk-signing"
+          key_path="${key_dir}/android-apk.p12"
+          mkdir -p "$key_dir"
+          keytool -genkeypair -noprompt \
+            -keystore "$key_path" \
+            -storetype PKCS12 \
+            -storepass android \
+            -alias webtoapp-apk \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=WebToApp APK,O=WebToApp Cloud,C=PK"
+          echo "ANDROID_DEBUG_KEYSTORE_FILE=$key_path" >> "$GITHUB_ENV"
+
       - name: Validate native Android build inputs
         working-directory: artifacts/mobile/native-android
         run: |
@@ -92,6 +110,26 @@ jobs:
             echo "### Release APK size"
             echo "- File: \`$(basename "$APK")\`"
             echo "- Size: ${APK_SIZE_MIB} MiB (${APK_SIZE_BYTES} bytes)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build release AAB for native verification
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: artifacts/mobile/native-android
+        run: ./gradlew bundleRelease --no-daemon
+
+      - name: Record release AAB size
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: artifacts/mobile/native-android
+        run: |
+          set -euo pipefail
+          AAB="$(find app/build/outputs/bundle/release -name '*.aab' -print -quit)"
+          test -n "$AAB"
+          AAB_SIZE_BYTES="$(stat -c%s "$AAB")"
+          AAB_SIZE_MIB="$(awk -v bytes="$AAB_SIZE_BYTES" 'BEGIN { printf "%.1f", bytes / 1048576 }')"
+          {
+            echo "### Release AAB size (internal verification)"
+            echo "- File: \`$(basename "$AAB")\`"
+            echo "- Size: ${AAB_SIZE_MIB} MiB (${AAB_SIZE_BYTES} bytes)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK to the app request
@@ -123,6 +161,15 @@ jobs:
         with:
           name: web2app-apk-${{ github.event.client_payload.pin || 'manual' }}
           path: artifacts/mobile/native-android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 4
+
+      - name: Upload AAB verification artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web2app-aab-native-verification
+          path: artifacts/mobile/native-android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 4
 

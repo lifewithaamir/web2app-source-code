@@ -123,6 +123,9 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
         appName: app.appName,
         websiteUrl: app.websiteUrl,
         themeColor: app.themeColor,
+        applicationId:
+          app.playStoreApplicationId ??
+          `com.webtoappcloud.app.p${app.pin.toLowerCase()}`,
         logoUrl: app.logoObjectKey
           ? publicUrl(`/api/files/${app.logoObjectKey}`)
           : null,

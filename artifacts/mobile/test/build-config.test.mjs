@@ -85,6 +85,7 @@ for (const theme of contract.themes) {
     assert.equal(nativeConfig.backgroundColor, theme.colors.bg);
     assert.equal(nativeConfig.accentColor, theme.colors.accent);
     assert.equal(nativeConfig.enableBackToTop, true);
+    assert.equal("selectedLanguages" in nativeConfig, false);
     assert.equal(
       (await fs.stat(
         path.join(projectRoot, "native-android/app/src/main/res/drawable-nodpi/app_icon.png"),
@@ -93,6 +94,31 @@ for (const theme of contract.themes) {
     );
   });
 }
+
+test("native build preserves app names in the user's original language", async (t) => {
+  const projectRoot = await makeProject();
+  t.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
+  const appName = "میری ایپ 漢字";
+
+  await applyCloudBuildConfig({
+    projectRoot,
+    payload: {
+      ...basePayload,
+      appName,
+      themeColor: contract.themes[0].buildColor,
+    },
+  });
+
+  const nativeConfig = JSON.parse(
+    await fs.readFile(
+      path.join(projectRoot, "native-android/app/src/main/assets/web2app-config.json"),
+      "utf8",
+    ),
+  );
+  const appJson = JSON.parse(await fs.readFile(path.join(projectRoot, "app.json"), "utf8"));
+  assert.equal(nativeConfig.appName, appName);
+  assert.equal(appJson.expo.name, appName);
+});
 
 test("Play Store builds apply their package version and monotonic version code", async (t) => {
   const projectRoot = await makeProject();

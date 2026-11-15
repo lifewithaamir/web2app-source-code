@@ -36,9 +36,19 @@ android {
                 keyAlias System.getenv("ANDROID_KEY_ALIAS")
                 keyPassword System.getenv("ANDROID_KEY_PASSWORD")
             } else {
-                // Customer APKs use the generated debug key; Play Store builds
+                // Customer APK builds use a disposable CI key; Play Store builds
                 // pass the customer's persistent upload-key environment values.
-                initWith signingConfigs.debug
+                def apkKeystorePath = System.getenv("ANDROID_DEBUG_KEYSTORE_FILE")
+                def apkKeystoreFile = apkKeystorePath ? file(apkKeystorePath) : null
+                if (apkKeystoreFile != null && apkKeystoreFile.exists()) {
+                    storeFile apkKeystoreFile
+                    storeType "PKCS12"
+                    storePassword "android"
+                    keyAlias "webtoapp-apk"
+                    keyPassword "android"
+                } else {
+                    initWith signingConfigs.debug
+                }
             }
         }
     }
