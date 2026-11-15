@@ -40,15 +40,15 @@ test("keeps the build estimate configurable", () => {
   });
 });
 
-test("uses the median of recent successful runs plus a five-minute buffer", () => {
+test("uses the median of up to seven recent successful runs plus a five-minute buffer", () => {
   const estimate = estimateBuildMinutesFromRecentDurations(
-    [32.6, 47.3, 36.3],
+    [32.6, 47.3, 36.3, 30.2, 38.1, 29.4, 40.5, 150],
     60,
     5,
   );
   assert.deepEqual(estimate, {
     minutes: 42,
-    sampleCount: 3,
+    sampleCount: 7,
     source: "recent_successes",
   });
   assert.equal(estimateQueueWaitMinutes(3, estimate.minutes), 84);

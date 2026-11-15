@@ -136,6 +136,8 @@ router.get("/public/config", async (req, res) => {
     downloadFeeRequired: settings?.downloadFeeRequired ?? false,
     playStoreOfferUsd: Number(settings?.playStoreOfferUsd ?? 0),
     buildEstimateMinutes: buildEstimate.minutes,
+    buildEstimateSampleCount: buildEstimate.sampleCount,
+    buildEstimateSource: buildEstimate.source,
     siteUrl: siteUrl(),
     demoVideoTitle: settings?.demoVideoTitle ?? "How to Create & Download Your App",
     demoVideoEmbedUrl: settings?.demoVideoUrl ?? null,

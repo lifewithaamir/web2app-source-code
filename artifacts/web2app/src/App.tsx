@@ -52,6 +52,15 @@ const client = new QueryClient();
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') || '';
 setBaseUrl(API_BASE_URL || null);
 let activePublicAdSurfaces = 0;
+const AUTO_OPEN_CURRENT_BUILD_KEY = 'webtoapp:auto-open-current-build';
+
+declare global {
+  interface Window {
+    WebToApp?: {
+      downloadFile: (url: string, fileName: string, mimeType: string) => void;
+    };
+  }
+}
 
 type LogoRatio = '1:1' | '4:3' | '16:9' | '9:16';
 const logoRatioOptions: { value: LogoRatio; label: string; width: number; height: number }[] = [
@@ -1003,6 +1012,7 @@ function RequestCooldownCard({
 }
 
 function CreatePage() {
+  const [, navigate] = useLocation();
   const cfg = useGetPublicConfig();
   const { t } = useLanguage();
   usePageMeta(
@@ -1028,7 +1038,8 @@ function CreatePage() {
   const [requestEligibility,setRequestEligibility]=useState<AppRequestEligibility|null>(null);
   const [eligibilityLoading,setEligibilityLoading]=useState(true);
   const [eligibilityChecking,setEligibilityChecking]=useState(false);
-  const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string;estimatedReadyAt:string|null;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false);
+  const [captchaAnswer,setCaptchaAnswer] = useState(''); const [complete,setComplete] = useState<{pin:string;expiresAt:string;createdAt:string;estimatedReadyAt:string|null;status:'queued'|'building'|'ready'|'failed';queueNumber:number|null;estimatedWaitMinutes:number|null}|null>(null); const [pinCopied,setPinCopied] = useState(false); const [estimateNow,setEstimateNow] = useState(Date.now());
+  const redirectedToReadyBuildRef = useRef(false);
    const submittedBuildStatus = useGetCurrentAppStatus({
      query: {
        enabled: Boolean(complete && complete.status !== 'failed'),
@@ -1039,6 +1050,20 @@ function CreatePage() {
        },
      },
    });
+  useEffect(() => {
+    if (!complete || submittedBuildStatus.data?.status !== 'ready' || redirectedToReadyBuildRef.current) return;
+    redirectedToReadyBuildRef.current = true;
+    try {
+      window.sessionStorage.setItem(AUTO_OPEN_CURRENT_BUILD_KEY, '1');
+    } catch {
+      // Status access will fall back to the regular PIN form if storage is unavailable.
+    }
+    navigate('/status');
+  }, [complete, submittedBuildStatus.data?.status, navigate]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setEstimateNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [requestSubmissionActive,setRequestSubmissionActive] = useState(false);
   const selectedTheme=themes.find(theme=>theme.id===themeId)??themes[0];
    const previewAppName=name.trim()||'Your app name';
@@ -1219,6 +1244,14 @@ function CreatePage() {
     const queueNumber=liveStatus?.queueNumber??complete.queueNumber;
     const estimatedMinutes=liveStatus?.estimatedWaitMinutes??complete.estimatedWaitMinutes;
     const showQueueEstimate=isActive&&queueNumber!==null&&estimatedMinutes!==null&&estimatedMinutes>10;
+    const liveEstimatedReadyAt = liveStatus?.estimatedReadyAt ?? complete.estimatedReadyAt;
+    const liveEstimatedReadyAtMs = liveEstimatedReadyAt ? Date.parse(liveEstimatedReadyAt) : Number.NaN;
+    const minutesUntilReady = Number.isFinite(liveEstimatedReadyAtMs)
+      ? Math.max(0, Math.ceil((liveEstimatedReadyAtMs - estimateNow) / 60_000))
+      : estimatedMinutes;
+    const estimateBasis = cfg.data?.buildEstimateSource === 'recent_successes'
+      ? `Based on ${cfg.data.buildEstimateSampleCount} recent successful GitHub APK builds, with a 5-minute buffer.`
+      : `Recent GitHub build history is still limited; using the ${cfg.data?.buildEstimateMinutes ?? 60}-minute fallback estimate.`;
     const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
     const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
     const publishingMessage=formatContactMessage(publishingContact?.messageTemplate??'',{
@@ -1238,11 +1271,11 @@ function CreatePage() {
       <div className="success-expiry">Customer build access until {new Date(complete.expiresAt).toLocaleDateString()}</div>
       <div className={`build-guidance ${isActive?'queue-confirmation':''}`} data-testid="notice-build-estimate">
         {isReady
-          ? <><Check size={17}/><div><b>Your APK is ready.</b><p>Keep your PIN; use “I have a PIN” below to open the download page.</p></div></>
+          ? <><Check size={17}/><div><b>Your APK is ready.</b><p>Opening your download page…</p></div></>
           : isFailed
             ? <><Clock size={17}/><div><b>We couldn’t complete this build.</b><p>No payment is due for a failed build. Your PIN is still shown above if you contact support.</p></div></>
             : showQueueEstimate
-              ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{queueNumber}</strong></div><div className="queue-estimate-copy"><b>Estimated wait: about {estimatedMinutes} minutes</b><p>Received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. The estimate can change as the queue and builds progress.</p><p>Keep this page open for live updates, or return later with the PIN above. Please do not submit the request again.</p></div></>
+              ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{queueNumber}</strong></div><div className="queue-estimate-copy"><b>{Number.isFinite(liveEstimatedReadyAtMs)&&minutesUntilReady!==null&&liveEstimatedReadyAtMs>estimateNow?`Estimated ready around ${new Date(liveEstimatedReadyAtMs).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · about ${minutesUntilReady} minutes left`:`Estimated wait: about ${estimatedMinutes} minutes`}</b><p>Received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. This estimate updates with the live GitHub build and queue status.</p><p>{estimateBasis} GitHub shows live build steps and elapsed time, but it does not provide an exact remaining-time prediction. Keep this page open; your PIN is saved above.</p></div></>
               : <><RefreshCw size={17} className="spin"/><div><b>We’re checking the build as it runs.</b><p>Keep this page open to see progress here. Your PIN stays visible if you need to return later.</p></div></>}
       </div>
       {isActive&&<div className="github-step-progress created-build-progress" data-testid="created-build-progress" aria-live="polite">
@@ -1415,11 +1448,39 @@ function StatusPage() {
   const trackContact = useRecordContactClick();
   const [pin,setPin] = useState(''); const [answer,setAnswer] = useState(''); const [now,setNow] = useState(Date.now());
   const [pinVerified,setPinVerified] = useState(false);
+  const [autoOpeningCurrent,setAutoOpeningCurrent] = useState(false);
   const [downloadStarted,setDownloadStarted] = useState(false);
+  const [downloadViaNative,setDownloadViaNative] = useState(false);
   const [downloadRetentionUpdated,setDownloadRetentionUpdated] = useState(false);
   const [downloadError,setDownloadError] = useState<string | null>(null);
   const current = useGetCurrentAppStatus({query:{enabled:pinVerified,queryKey:getGetCurrentAppStatusQueryKey(),refetchInterval:15_000}});
   const status=pinVerified ? current.data : undefined;
+  useEffect(() => {
+    let autoOpen = false;
+    try {
+      autoOpen = window.sessionStorage.getItem(AUTO_OPEN_CURRENT_BUILD_KEY) === '1';
+      if (autoOpen) window.sessionStorage.removeItem(AUTO_OPEN_CURRENT_BUILD_KEY);
+    } catch {
+      autoOpen = false;
+    }
+    if (autoOpen) {
+      setAutoOpeningCurrent(true);
+      setPinVerified(true);
+    } else {
+      cap.mutate();
+    }
+  }, []);
+  useEffect(() => {
+    if (!autoOpeningCurrent) return;
+    if (current.data) {
+      setPin(current.data.pin);
+      setAutoOpeningCurrent(false);
+    } else if (current.isError) {
+      setAutoOpeningCurrent(false);
+      setPinVerified(false);
+      cap.mutate();
+    }
+  }, [autoOpeningCurrent, current.data, current.isError]);
   useEffect(() => {
     if (!pinVerified) return;
     const refreshAccess = () => {
@@ -1435,7 +1496,6 @@ function StatusPage() {
       : 'Securely check the progress of an Android app build with your PIN.',
     true,
   );
-  useEffect(()=>{cap.mutate();},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30_000);return()=>window.clearInterval(timer);},[]);
   useEffect(() => {
     if (!downloadStarted || downloadRetentionUpdated || !status) return;
@@ -1490,6 +1550,19 @@ function StatusPage() {
       if (!result.data?.available) {
         throw new Error("We couldn't confirm that your APK is available. Please try again shortly.");
       }
+      if (typeof window.WebToApp?.downloadFile === 'function') {
+        const downloadUrl = new URL(`${API_BASE_URL}/api/apps/current/download`, window.location.origin).toString();
+        const fileName = `${status.appName.replace(/[^a-zA-Z0-9_-]/g, '_')}.apk`;
+        window.WebToApp.downloadFile(
+          downloadUrl,
+          fileName,
+          'application/vnd.android.package-archive',
+        );
+        setDownloadViaNative(true);
+        setDownloadStarted(true);
+        return;
+      }
+      setDownloadViaNative(false);
       setDownloadStarted(true);
       window.location.assign(`${API_BASE_URL}/api/apps/current/download`);
     } catch (error) {
@@ -1561,6 +1634,9 @@ function StatusPage() {
         fallback:`Hello, I would like help publishing ${status?.appName||'my app'} on Google Play.`,
       });
    };
+   if (autoOpeningCurrent && !status) {
+     return <PublicFrame><main className="status-wrap shell page-enter"><div className="request-cooldown-card card-surface" role="status" data-testid="state-auto-opening-download"><span className="quick-icon"><RefreshCw size={18} className="spin"/></span><p>Opening your ready APK download page…</p></div></main></PublicFrame>;
+   }
    return <PublicFrame><main className="status-wrap shell page-enter"><div className="status-heading"><div><Link href="/" className="back-link page-home-link" data-testid="link-status-home"><ArrowLeft size={16}/> Home</Link><div className="eyebrow">YOUR BUILD, AT A GLANCE</div><h1>Where’s your app?</h1><p>Enter the PIN you received when you requested your build.</p></div><div className="status-illustration"><Cloud/><Smartphone/></div></div>
    {!status ? <form className="status-access card-surface" onSubmit={submit} data-testid="form-status-access"><div className="form-step-title"><span><LockKeyhole size={18}/></span><div><b>Open your build</b><small>Your unique PIN is your access key</small></div></div>
        <label><span className="label">Build PIN</span><input className="field pin-input font-mono" inputMode="text" autoCapitalize="off" autoComplete="one-time-code" value={pin} onChange={e=>setPin(e.target.value.replace(/[^A-Za-z0-9_~-]/g,'').slice(0,12))} maxLength={12} required placeholder="Enter your PIN" data-testid="input-pin"/></label>
@@ -1606,7 +1682,7 @@ function StatusPage() {
         <div className="playstore-offer-copy"><div className="eyebrow">OPTIONAL GOOGLE PLAY PUBLISHING</div><h3>Would you like us to publish your app on Google Play?</h3><p>Contact us on WhatsApp and share your PIN. We can prepare the Play Store package and help publish it through your developer account. Your profile and logo are kept for up to 14 days after your request; starting a package build renews that period. Customer PIN and APK access expire separately.</p></div>
         {playStoreContacts.length>0?<div className="playstore-offer-actions">{playStoreContacts.map((contact,index)=><a key={`${contact.phoneNumber}-${index}`} className="btn-quiet playstore-publishing-cta" href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(playStoreMessage(contact.messageTemplate))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-status-playstore-contact-${index}`}><GooglePlayMark/><WhatsAppMark/> Contact for publishing <ExternalLink size={14}/></a>)}</div>:<small className="field-help">Publishing contact is not configured yet.</small>}
       </section>
-      {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/> Download started in your browser. Check its Downloads panel for progress.</p>}
+      {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/>{downloadViaNative?'Android is preparing your APK download. Check the notification or Downloads folder.':'Download started in your browser. Check its Downloads panel for progress.'}</p>}
       <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span><span data-testid="text-download-count">Successful downloads <b>{status.downloadCount}</b></span></div>
       <button className="text-button" onClick={checkAnotherPin} data-testid="button-check-another">Check another PIN</button>
     </section>}

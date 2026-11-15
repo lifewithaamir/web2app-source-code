@@ -323,7 +323,7 @@ export async function getApkBuildEstimate(): Promise<BuildEstimate> {
         return Number.isFinite(duration) && duration > 0 ? duration : null;
       })
       .filter((duration): duration is number => duration !== null)
-      .slice(0, 5);
+      .slice(0, 7);
 
     const value = estimateBuildMinutesFromRecentDurations(
       recentDurations,

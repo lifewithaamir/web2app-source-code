@@ -23,7 +23,7 @@ export function estimateBuildMinutesFromRecentDurations(
       (duration) =>
         Number.isFinite(duration) && duration > 0 && duration <= 180,
     )
-    .slice(0, 5);
+    .slice(0, 7);
 
   if (samples.length < 3) {
     return {
