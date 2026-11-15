@@ -35,7 +35,11 @@ import {
   publicUrl,
   requestPlayStoreWorkflowCancellation,
 } from "../lib/builds";
-import { processApkBuildQueue } from "../lib/apk-build-queue";
+import {
+  APK_MIME,
+  BUILD_UPLOAD_LIMIT,
+  processApkBuildQueue,
+} from "../lib/apk-build-queue";
 import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
 import { generateNextID } from "../lib/request-id";
 import {
@@ -96,9 +100,7 @@ const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
 const APP_LIFETIME_MS = 73 * 60 * 60 * 1000;
 const APP_DOWNLOAD_RETENTION_MS = 2 * 60 * 60 * 1000;
 const PLAY_STORE_PROFILE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
-const BUILD_UPLOAD_LIMIT = 120 * 1024 * 1024;
 const PLAY_STORE_PACKAGE_LIMIT = 350 * 1024 * 1024;
-const APK_MIME: UploadMime = "application/vnd.android.package-archive";
 const PLAY_STORE_PACKAGE_MIME: UploadMime = "application/zip";
 const EXPIRED_PIN_MESSAGE =
   "This PIN has expired. It can no longer access the app and will not be reassigned.";
@@ -233,9 +235,9 @@ async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promis
         inArray(appRequestsTable.status, ["queued", "building"]),
         gt(appRequestsTable.expiresAt, now),
         or(
-          lt(appRequestsTable.createdAt, app.createdAt),
+          lt(appRequestsTable.buildQueueEnteredAt, app.buildQueueEnteredAt),
           and(
-            eq(appRequestsTable.createdAt, app.createdAt),
+            eq(appRequestsTable.buildQueueEnteredAt, app.buildQueueEnteredAt),
             lte(appRequestsTable.id, app.id),
           ),
         ),
@@ -258,7 +260,7 @@ async function appStatus(app: typeof appRequestsTable.$inferSelect) {
       ? null
       : app.status === "building" && app.githubBuildStartedAt
         ? app.githubBuildStartedAt.getTime() + buildEstimate.minutes * 60_000
-        : app.createdAt.getTime() + estimatedWaitMinutes! * 60_000;
+        : app.buildQueueEnteredAt.getTime() + estimatedWaitMinutes! * 60_000;
   const estimatedReadyAt =
     readyAt === null
       ? null
@@ -275,6 +277,7 @@ async function appStatus(app: typeof appRequestsTable.$inferSelect) {
     isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
     expiresAt: app.expiresAt.toISOString(),
     createdAt: app.createdAt.toISOString(),
+    buildQueueEnteredAt: app.buildQueueEnteredAt.toISOString(),
     queueNumber,
     estimatedWaitMinutes,
     estimatedReadyAt,
@@ -511,9 +514,9 @@ router.post("/apps", async (req, res) => {
   const estimatedReadyAt =
     estimatedWaitMinutes === null
       ? null
-      : new Date(
-          created.createdAt.getTime() + estimatedWaitMinutes * 60_000,
-        ).toISOString();
+        : new Date(
+            created.buildQueueEnteredAt.getTime() + estimatedWaitMinutes * 60_000,
+          ).toISOString();
 
   try {
     await incrementPublicMetric("appRequests");

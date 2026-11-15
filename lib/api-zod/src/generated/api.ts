@@ -427,6 +427,7 @@ export const AccessAppStatusResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
+  "buildQueueEnteredAt": zod.coerce.date(),
   "queueNumber": zod.number().min(1).multipleOf(accessAppStatusResponseQueueNumberMultipleOf).nullable(),
   "estimatedWaitMinutes": zod.number().min(1).multipleOf(accessAppStatusResponseEstimatedWaitMinutesMultipleOf).nullable(),
   "estimatedReadyAt": zod.coerce.date().nullable(),
@@ -481,6 +482,7 @@ export const GetCurrentAppStatusResponse = zod.object({
   "isUnlocked": zod.boolean(),
   "expiresAt": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
+  "buildQueueEnteredAt": zod.coerce.date(),
   "queueNumber": zod.number().min(1).multipleOf(getCurrentAppStatusResponseQueueNumberMultipleOf).nullable(),
   "estimatedWaitMinutes": zod.number().min(1).multipleOf(getCurrentAppStatusResponseEstimatedWaitMinutesMultipleOf).nullable(),
   "estimatedReadyAt": zod.coerce.date().nullable(),
@@ -1010,6 +1012,8 @@ export const ListAdminAppsResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
+  "buildQueueEnteredAt": zod.coerce.date(),
+  "buildError": zod.string().nullable(),
   "githubBuildDispatchedAt": zod.coerce.date().nullable(),
   "githubBuildStartedAt": zod.coerce.date().nullable(),
   "downloadCount": zod.number().min(listAdminAppsResponseItemsItemDownloadCountMin).multipleOf(listAdminAppsResponseItemsItemDownloadCountMultipleOf),
@@ -1027,6 +1031,25 @@ export const ListAdminAppsResponse = zod.object({
   "pageSize": zod.number(),
   "total": zod.number(),
   "apkConcurrencyLimit": zod.number().min(1).max(listAdminAppsResponseApkConcurrencyLimitMax)
+})
+
+
+/**
+ * @summary Restart a failed APK build using its saved request data
+ */
+export const restartAdminAppBuildPathPinMin = 6;
+export const restartAdminAppBuildPathPinMax = 12;
+
+
+export const restartAdminAppBuildPathPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
+
+
+export const RestartAdminAppBuildParams = zod.object({
+  "pin": zod.coerce.string().min(restartAdminAppBuildPathPinMin).max(restartAdminAppBuildPathPinMax).regex(restartAdminAppBuildPathPinRegExp)
+})
+
+export const RestartAdminAppBuildResponse = zod.object({
+  "success": zod.boolean()
 })
 
 
@@ -1556,6 +1579,8 @@ export const UpdateAdminAppResponse = zod.object({
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
+  "buildQueueEnteredAt": zod.coerce.date(),
+  "buildError": zod.string().nullable(),
   "githubBuildDispatchedAt": zod.coerce.date().nullable(),
   "githubBuildStartedAt": zod.coerce.date().nullable(),
   "downloadCount": zod.number().min(updateAdminAppResponseDownloadCountMin).multipleOf(updateAdminAppResponseDownloadCountMultipleOf),

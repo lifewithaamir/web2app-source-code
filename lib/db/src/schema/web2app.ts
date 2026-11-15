@@ -36,6 +36,9 @@ export const appRequestsTable = pgTable(
     githubBuildStartedAt: timestamp("github_build_started_at", {
       withTimezone: true,
     }),
+    buildQueueEnteredAt: timestamp("build_queue_entered_at", {
+      withTimezone: true,
+    }).notNull().defaultNow(),
     githubArtifactId: text("github_artifact_id"),
     buildUploadObjectKey: text("build_upload_object_key"),
     apkObjectKey: text("apk_object_key"),

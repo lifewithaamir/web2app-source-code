@@ -444,6 +444,7 @@ export interface AppStatus {
   isUnlocked: boolean;
   expiresAt: string;
   createdAt: string;
+  buildQueueEnteredAt: string;
   /**
      * @minimum 1
      * @nullable
@@ -667,6 +668,9 @@ export interface AdminApp {
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: string;
+  buildQueueEnteredAt: string;
+  /** @nullable */
+  buildError: string | null;
   /** @nullable */
   githubBuildDispatchedAt: string | null;
   /** @nullable */

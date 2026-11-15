@@ -133,6 +133,7 @@ import {
 import { logger } from "../lib/logger";
 import {
   dispatchPlayStoreBuild,
+  getApkWorkflowRun,
   getGitHubActionsCapacity,
   findPlayStoreWorkflowRun,
   getPlayStoreWorkflowFailureStep,
@@ -147,7 +148,12 @@ import {
   getGitHubActionsIncludedMinutes,
   saveGitHubActionsIncludedMinutes,
 } from "../lib/github-actions-settings";
-import { apkBuildConcurrencyLimit } from "../lib/apk-build-queue";
+import {
+  APK_MIME,
+  BUILD_UPLOAD_LIMIT,
+  apkBuildConcurrencyLimit,
+  processApkBuildQueue,
+} from "../lib/apk-build-queue";
 import { deleteBuildArtifact } from "../lib/github-artifacts";
 import { finalizePlayStoreBuildCancellation } from "../lib/playstore-build-cancellation";
 import {
@@ -752,11 +758,11 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         WHERE ${queueAlias}.${sql.identifier("status")} IN ('queued', 'building')
           AND ${queueAlias}.${sql.identifier("expires_at")} > ${now}
           AND (
-            ${queueAlias}.${sql.identifier("created_at")} <
-              ${appsTableIdentifier}.${sql.identifier("created_at")}
+            ${queueAlias}.${sql.identifier("build_queue_entered_at")} <
+              ${appsTableIdentifier}.${sql.identifier("build_queue_entered_at")}
             OR (
-              ${queueAlias}.${sql.identifier("created_at")} =
-                ${appsTableIdentifier}.${sql.identifier("created_at")}
+              ${queueAlias}.${sql.identifier("build_queue_entered_at")} =
+                ${appsTableIdentifier}.${sql.identifier("build_queue_entered_at")}
               AND ${queueAlias}.${sql.identifier("id")} <=
                 ${appsTableIdentifier}.${sql.identifier("id")}
             )
@@ -766,7 +772,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
     END
   `;
   const ordering = params.queueOnly
-    ? [asc(appRequestsTable.createdAt), asc(appRequestsTable.id)]
+    ? [asc(appRequestsTable.buildQueueEnteredAt), asc(appRequestsTable.id)]
     : [desc(appRequestsTable.createdAt), desc(appRequestsTable.id)];
   const [rows, totalRows] = await Promise.all([
     db
@@ -777,6 +783,8 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         status: appRequestsTable.status,
         isUnlocked: appRequestsTable.isUnlocked,
         createdAt: appRequestsTable.createdAt,
+        buildQueueEnteredAt: appRequestsTable.buildQueueEnteredAt,
+        buildError: appRequestsTable.buildError,
         githubBuildDispatchedAt: appRequestsTable.githubBuildDispatchedAt,
         githubBuildStartedAt: appRequestsTable.githubBuildStartedAt,
         downloadCount: appRequestsTable.successfulDownloadCount,
@@ -812,6 +820,7 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
         isUnlocked: isAppDownloadUnlocked(app.isUnlocked, downloadFeeRequired),
         status: app.expiresAt <= now ? "expired" : app.status,
         createdAt: toIsoTimestamp(app.createdAt),
+        buildQueueEnteredAt: toIsoTimestamp(app.buildQueueEnteredAt),
         expiresAt: toIsoTimestamp(app.expiresAt),
         profileExpiresAt: toIsoTimestamp(app.profileExpiresAt),
         githubBuildDispatchedAt: app.githubBuildDispatchedAt
@@ -830,6 +839,176 @@ router.get("/admin/apps", requireAdmin, async (req, res) => {
       apkConcurrencyLimit: apkBuildConcurrencyLimit(),
     }),
   );
+});
+
+router.post("/admin/apps/:pin/restart", requireAdmin, async (req, res): Promise<void> => {
+  const params = DeleteAdminAppParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ message: "The app request PIN is invalid." });
+    return;
+  }
+
+  const [app] = await db
+    .select()
+    .from(appRequestsTable)
+    .where(eq(appRequestsTable.pin, params.data.pin))
+    .limit(1);
+  if (!app) {
+    res.status(404).json({ message: "App request not found." });
+    return;
+  }
+
+  const now = new Date();
+  if (app.expiresAt <= now) {
+    res.status(410).json({
+      message: "This PIN has expired and cannot be restarted.",
+    });
+    return;
+  }
+  if (app.status !== "failed") {
+    res.status(409).json({
+      message: "Only a failed APK build can be restarted.",
+    });
+    return;
+  }
+
+  if (app.githubRunId) {
+    let previousRun;
+    try {
+      previousRun = await getApkWorkflowRun(app.githubRunId);
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: app.id, runId: app.githubRunId },
+        "Could not verify the previous APK workflow before restart",
+      );
+      res.status(503).json({
+        message:
+          "GitHub could not confirm the previous build status. Refresh and try again.",
+      });
+      return;
+    }
+    if (
+      previousRun?.status === "queued" ||
+      previousRun?.status === "in_progress"
+    ) {
+      res.status(409).json({
+        message:
+          "The previous GitHub build is still active. Refresh the request before restarting.",
+      });
+      return;
+    }
+  }
+
+  if (app.logoObjectKey) {
+    let logoExists = false;
+    try {
+      logoExists =
+        isValidObjectKey(app.logoObjectKey) &&
+        (await storedObjectExists(app.logoObjectKey));
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: app.id },
+        "Could not verify the saved app logo before APK restart",
+      );
+      res.status(503).json({
+        message:
+          "Saved app files could not be checked right now. No build was started.",
+      });
+      return;
+    }
+    if (!logoExists) {
+      res.status(409).json({
+        message:
+          "The saved logo is no longer available, so this request cannot be restarted without uploading it again.",
+      });
+      return;
+    }
+  }
+
+  const objectKey = createObjectKey(APK_MIME);
+  const placeholderToken = randomBytes(32).toString("hex");
+  try {
+    await createUploadTicketWithCapacity({
+      tokenHash: tokenDigest(placeholderToken),
+      objectKey,
+      contentType: APK_MIME,
+      sizeBytes: BUILD_UPLOAD_LIMIT,
+      purpose: "apk_build",
+      expiresAt: app.expiresAt,
+    });
+  } catch (error) {
+    logger.error(
+      { err: error, appRequestId: app.id },
+      "Could not reserve storage for an admin APK restart",
+    );
+    res.status(error instanceof StorageCapacityError ? 507 : 503).json({
+      message:
+        error instanceof StorageCapacityError
+          ? error.message
+          : "Storage is temporarily unavailable. No build was started.",
+    });
+    return;
+  }
+
+  let requeued = false;
+  try {
+    const [updated] = await db
+      .update(appRequestsTable)
+      .set({
+        status: "queued",
+        buildQueueEnteredAt: now,
+        buildUploadObjectKey: objectKey,
+        githubRunId: null,
+        githubBuildDispatchedAt: null,
+        githubBuildStartedAt: null,
+        githubArtifactId: null,
+        apkObjectKey: null,
+        buildError: null,
+      })
+      .where(
+        and(
+          eq(appRequestsTable.pin, params.data.pin),
+          eq(appRequestsTable.status, "failed"),
+          gt(appRequestsTable.expiresAt, now),
+        ),
+      )
+      .returning({ id: appRequestsTable.id });
+    requeued = Boolean(updated);
+  } catch (error) {
+    logger.error(
+      { err: error, appRequestId: app.id },
+      "Could not requeue the failed APK request",
+    );
+  }
+
+  if (!requeued) {
+    await db
+      .delete(uploadTicketsTable)
+      .where(eq(uploadTicketsTable.objectKey, objectKey))
+      .catch((error) =>
+        logger.warn(
+          { err: error, appRequestId: app.id },
+          "Could not release an unused APK restart reservation",
+        ),
+      );
+    res.status(409).json({
+      message:
+        "This request changed while it was being restarted. Refresh the app request and try again.",
+    });
+    return;
+  }
+
+  logger.info(
+    { appRequestId: app.id, pin: app.pin },
+    "Admin restarted a failed APK build using its saved request data",
+  );
+  void processApkBuildQueue().catch((error) =>
+    logger.warn(
+      { err: error, appRequestId: app.id },
+      "APK restart was queued, but immediate queue processing failed",
+    ),
+  );
+  res.json({ success: true });
 });
 
 function playStoreProfileExpiry(

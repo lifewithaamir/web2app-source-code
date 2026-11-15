@@ -19,7 +19,8 @@ import { tokenDigest } from "./security";
 const BUILD_QUEUE_LOCK_NAMESPACE = 73_002;
 const BUILD_QUEUE_LOCK_ID = 1;
 const BUILD_QUEUE_INTERVAL_MS = 5_000;
-const APK_MIME = "application/vnd.android.package-archive";
+export const APK_MIME = "application/vnd.android.package-archive";
+export const BUILD_UPLOAD_LIMIT = 120 * 1024 * 1024;
 const RUN_RECONCILE_INTERVAL_MS = 60_000;
 const NO_RUN_START_TIMEOUT_MS = 10 * 60_000;
 let lastRunReconcileAt = 0;
@@ -41,7 +42,7 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
           gt(appRequestsTable.expiresAt, new Date()),
         ),
       )
-      .orderBy(asc(appRequestsTable.createdAt))
+      .orderBy(asc(appRequestsTable.buildQueueEnteredAt), asc(appRequestsTable.id))
       .for("update", { skipLocked: true })
       .limit(1);
     if (!app) return null;
@@ -119,7 +120,7 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
     dispatchStage = "github_dispatch";
     await dispatchBuild({
       pin: app.pin,
-      buildRequestedAt: app.createdAt.toISOString(),
+      buildRequestedAt: app.buildQueueEnteredAt.toISOString(),
       app: {
         appName: app.appName,
         websiteUrl: app.websiteUrl,
@@ -268,7 +269,7 @@ async function reconcileDispatchedBuilds(): Promise<void> {
           gt(appRequestsTable.expiresAt, new Date()),
         ),
       )
-      .orderBy(asc(appRequestsTable.createdAt))
+      .orderBy(asc(appRequestsTable.buildQueueEnteredAt), asc(appRequestsTable.id))
       .limit(100);
     if (!activeApps.length) return;
     const runs = await listApkWorkflowRuns();
@@ -280,7 +281,7 @@ async function reconcileDispatchedBuilds(): Promise<void> {
         pin: app.pin,
         runId: app.githubRunId,
         dispatchedAt: app.githubBuildDispatchedAt?.getTime(),
-        requestedAt: app.createdAt.getTime(),
+        requestedAt: app.buildQueueEnteredAt.getTime(),
       });
       if (app.githubRunId && !run) {
         run = await getApkWorkflowRun(app.githubRunId).catch(() => null);

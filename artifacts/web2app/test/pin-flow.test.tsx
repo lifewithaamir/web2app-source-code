@@ -64,6 +64,7 @@ const mocks = vi.hoisted(() => ({
   },
   adminAppsQueryArgs: [] as unknown[],
   adminAppsResult: { items: [], page: 1, pageSize: 10, total: 11 } as unknown,
+  restartAdminBuild: vi.fn(),
   adminPlayStoreQueryArgs: [] as unknown[],
   adminPlayStoreResult: { items: [], page: 1, pageSize: 10, total: 0 } as unknown,
   adminSystemLogsQueryArgs: [] as unknown[],
@@ -132,6 +133,16 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       mocks.adminAppsQueryArgs.push(params);
       return { data: mocks.adminAppsResult, isLoading: false, isError: false, refetch: vi.fn() };
     }),
+    useRestartAdminAppBuild: vi.fn(() => ({
+      isPending: false,
+      isError: false,
+      error: null,
+      reset: vi.fn(),
+      mutate: (input: unknown, callbacks?: { onSuccess?: (result: unknown) => void }) => {
+        mocks.restartAdminBuild(input);
+        callbacks?.onSuccess?.({ success: true });
+      },
+    })),
     useGetAdminSiteSettings: vi.fn(() => ({
       data: mocks.adminSiteSettings,
       isLoading: false,
@@ -1826,6 +1837,46 @@ describe('customer PIN return flow', () => {
     const downloadCount = await screen.findByTestId('text-app-download-count-609434');
     expect(downloadCount.textContent).toContain('APK downloads');
     expect(downloadCount.textContent).toContain('2');
+  });
+
+  it('shows failed build details and lets an admin restart the saved request', async () => {
+    mocks.adminAuthenticated = true;
+    mocks.adminAppsResult = {
+      items: [{
+        pin: '522237',
+        appName: 'Failed customer app',
+        websiteUrl: 'https://example.com',
+        status: 'failed',
+        isUnlocked: true,
+        downloadCount: 0,
+        createdAt: '2026-11-15T15:00:00.000Z',
+        buildQueueEnteredAt: '2026-11-15T15:00:00.000Z',
+        buildError: 'GitHub stopped this build (failure) before completion.',
+        githubBuildDispatchedAt: '2026-11-15T15:00:05.000Z',
+        githubBuildStartedAt: null,
+        expiresAt: '2026-11-18T16:00:00.000Z',
+        profileExpiresAt: '2026-11-29T15:00:00.000Z',
+        playStoreStatus: 'available',
+        queueNumber: null,
+      }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    };
+    goTo('/admin/apps');
+    render(<App />);
+
+    expect((await screen.findByTestId('text-build-error-522237')).textContent).toContain(
+      'GitHub stopped this build',
+    );
+    fireEvent.click(screen.getByTestId('button-restart-app-522237'));
+
+    await waitFor(() => {
+      expect(mocks.restartAdminBuild).toHaveBeenCalledWith({ pin: '522237' });
+      expect(screen.getByTestId('state-restart-app-success').textContent).toContain(
+        'Saved request data',
+      );
+    });
   });
 
   it('requires an explicit Play Store package name before starting a package', async () => {

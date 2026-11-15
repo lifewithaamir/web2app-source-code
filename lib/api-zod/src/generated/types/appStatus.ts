@@ -16,6 +16,7 @@ export interface AppStatus {
   isUnlocked: boolean;
   expiresAt: Date;
   createdAt: Date;
+  buildQueueEnteredAt: Date;
   /**
      * @minimum 1
      * @nullable

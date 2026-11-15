@@ -881,6 +881,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminAppPage"
+  /admin/apps/{pin}/restart:
+    post:
+      operationId: restartAdminAppBuild
+      tags: [admin]
+      summary: Restart a failed APK build using its saved request data
+      security:
+        - adminSession: []
+      parameters:
+        - in: path
+          name: pin
+          required: true
+          schema:
+            type: string
+            minLength: 6
+            maxLength: 12
+            pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
+      responses:
+        "200":
+          description: The saved APK request was queued again
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: App request not found
+        "409":
+          description: The request is not failed or its saved files are unavailable
+        "410":
+          description: The app request has expired and cannot be restarted
+        "503":
+          description: Storage or GitHub status could not be verified
+        "507":
+          description: There is not enough storage for a new APK attempt
   /admin/playstore-requests:
     get:
       operationId: listAdminPlayStoreRequests
@@ -2059,6 +2092,9 @@ components:
         createdAt:
           type: string
           format: date-time
+        buildQueueEnteredAt:
+          type: string
+          format: date-time
         queueNumber:
           type: ["number", "null"]
           minimum: 1
@@ -2083,7 +2119,7 @@ components:
           multipleOf: 1
         errorMessage:
           type: ["string", "null"]
-      required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt, queueNumber, estimatedWaitMinutes, estimatedReadyAt, downloadCount]
+      required: [pin, appName, websiteUrl, status, isUnlocked, expiresAt, createdAt, buildQueueEnteredAt, queueNumber, estimatedWaitMinutes, estimatedReadyAt, downloadCount]
     ApkWorkflowProgress:
       type: object
       properties:
@@ -2344,6 +2380,11 @@ components:
         createdAt:
           type: string
           format: date-time
+        buildQueueEnteredAt:
+          type: string
+          format: date-time
+        buildError:
+          type: ["string", "null"]
         githubBuildDispatchedAt:
           type: ["string", "null"]
           format: date-time
@@ -2377,7 +2418,7 @@ components:
           type: ["number", "null"]
           minimum: 1
           multipleOf: 1
-      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, githubBuildDispatchedAt, githubBuildStartedAt, downloadCount, expiresAt, profileExpiresAt, playStoreStatus]
+      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, buildQueueEnteredAt, buildError, githubBuildDispatchedAt, githubBuildStartedAt, downloadCount, expiresAt, profileExpiresAt, playStoreStatus]
     AdminAppStatus:
       type: string
       enum: [queued, building, ready, failed, expired]

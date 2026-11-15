@@ -3178,6 +3178,77 @@ export function useListAdminApps<TData = Awaited<ReturnType<typeof listAdminApps
 
 
 
+export const getRestartAdminAppBuildUrl = (pin: string,) => {
+
+
+
+
+  return `/api/admin/apps/${pin}/restart`
+}
+
+/**
+ * @summary Restart a failed APK build using its saved request data
+ */
+export const restartAdminAppBuild = async (pin: string, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getRestartAdminAppBuildUrl(pin),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRestartAdminAppBuildMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restartAdminAppBuild>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restartAdminAppBuild>>, TError,{pin: string}, TContext> => {
+
+const mutationKey = ['restartAdminAppBuild'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restartAdminAppBuild>>, {pin: string}> = (props) => {
+          const {pin} = props ?? {};
+
+          return  restartAdminAppBuild(pin,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestartAdminAppBuildMutationResult = NonNullable<Awaited<ReturnType<typeof restartAdminAppBuild>>>
+
+    export type RestartAdminAppBuildMutationError = ErrorType<void>
+
+    /**
+ * @summary Restart a failed APK build using its saved request data
+ */
+export const useRestartAdminAppBuild = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restartAdminAppBuild>>, TError,{pin: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof restartAdminAppBuild>>,
+        TError,
+        {pin: string},
+        TContext
+      > => {
+      return useMutation(getRestartAdminAppBuildMutationOptions(options));
+    }
+
 export const getListAdminPlayStoreRequestsUrl = (params?: ListAdminPlayStoreRequestsParams,) => {
   const normalizedParams = new URLSearchParams();
 

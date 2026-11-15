@@ -15,6 +15,9 @@ export interface AdminApp {
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: Date;
+  buildQueueEnteredAt: Date;
+  /** @nullable */
+  buildError: string | null;
   /** @nullable */
   githubBuildDispatchedAt: Date | null;
   /** @nullable */

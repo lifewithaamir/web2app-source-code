@@ -1715,6 +1715,104 @@ async function runFailedBuildPath() {
   assert.equal(access.response.status, 200);
   assert.equal(access.data.status, "failed");
   assert.match(access.data.errorMessage, /Android build failed/i);
+
+  const failedRequest = await pool.query(
+    `SELECT id, app_name, website_url, created_at, expires_at,
+            build_queue_entered_at, build_upload_object_key
+       FROM web2app_app_requests
+      WHERE pin = $1`,
+    [created.pin],
+  );
+  const failedRow = failedRequest.rows[0];
+  assert.ok(failedRow);
+  const failedAdminList = await requestJson(
+    `/api/admin/apps?page=1&pageSize=10&pin=${created.pin}`,
+    { ip, cookie: adminCookie },
+  );
+  assert.equal(failedAdminList.response.status, 200);
+  assert.match(
+    failedAdminList.data.items[0].buildError,
+    /Android build failed/i,
+    "admins should see the saved build failure reason",
+  );
+
+  const restarted = await requestJson(
+    `/api/admin/apps/${created.pin}/restart`,
+    { method: "POST", ip, cookie: adminCookie },
+  );
+  assert.equal(restarted.response.status, 200, JSON.stringify(restarted.data));
+  assert.deepEqual(restarted.data, { success: true });
+
+  let attempts = globalThis.__capturedDispatches
+    ?.filter((entry) => entry.client_payload?.pin === created.pin) ?? [];
+  for (let attempt = 0; attempts.length < 2 && attempt < 40; attempt += 1) {
+    if (attempt >= 40) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    attempts = globalThis.__capturedDispatches
+      ?.filter((entry) => entry.client_payload?.pin === created.pin) ?? [];
+  }
+  const retryDispatch = attempts.at(-1);
+  assert.ok(retryDispatch, "admin restart should dispatch a new GitHub APK workflow");
+  assert.equal(attempts.length, 2, "the same request should be dispatched only once more");
+  assert.equal(retryDispatch.client_payload.app.appName, "Failed integration build");
+  assert.equal(retryDispatch.client_payload.app.websiteUrl, "https://example.org");
+  assert.ok(
+    Date.parse(retryDispatch.client_payload.buildRequestedAt) >
+      new Date(failedRow.build_queue_entered_at).getTime(),
+    "the retry should use a fresh queue-entered timestamp",
+  );
+
+  const requeuedRequest = await pool.query(
+    `SELECT status, app_name, website_url, created_at, expires_at,
+            build_queue_entered_at, build_upload_object_key, build_error
+       FROM web2app_app_requests
+      WHERE pin = $1`,
+    [created.pin],
+  );
+  const requeuedRow = requeuedRequest.rows[0];
+  assert.equal(requeuedRow.status, "queued");
+  assert.equal(requeuedRow.app_name, failedRow.app_name);
+  assert.equal(requeuedRow.website_url, failedRow.website_url);
+  assert.equal(
+    new Date(requeuedRow.created_at).getTime(),
+    new Date(failedRow.created_at).getTime(),
+    "restarting should preserve the original request date",
+  );
+  assert.equal(
+    new Date(requeuedRow.expires_at).getTime(),
+    new Date(failedRow.expires_at).getTime(),
+    "restarting should not silently extend the PIN expiry",
+  );
+  assert.ok(
+    new Date(requeuedRow.build_queue_entered_at) >
+      new Date(failedRow.build_queue_entered_at),
+    "restarted requests should rejoin the queue at the back",
+  );
+  assert.ok(requeuedRow.build_upload_object_key);
+  assert.notEqual(
+    requeuedRow.build_upload_object_key,
+    failedRow.build_upload_object_key,
+    "the new attempt should have a fresh APK upload reservation",
+  );
+  assert.equal(requeuedRow.build_error, null);
+  objectKeys.add(requeuedRow.build_upload_object_key);
+  const retryTicket = await pool.query(
+    `SELECT token_hash
+       FROM web2app_upload_tickets
+      WHERE object_key = $1 AND purpose = 'apk_build'`,
+    [requeuedRow.build_upload_object_key],
+  );
+  assert.equal(retryTicket.rowCount, 1, "the new attempt should have its own upload ticket");
+
+  const duplicateRestart = await requestJson(
+    `/api/admin/apps/${created.pin}/restart`,
+    { method: "POST", ip, cookie: adminCookie },
+  );
+  assert.equal(
+    duplicateRestart.response.status,
+    409,
+    "an active retry must not be dispatched a second time",
+  );
 }
 
 async function runRejectedUploadPath(driver) {

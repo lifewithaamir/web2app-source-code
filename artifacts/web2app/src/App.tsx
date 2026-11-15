@@ -13,7 +13,7 @@ import {
   useCreateAppRequest, useAccessAppStatus, useGetCurrentAppStatus,
   useLogoutAppSession, useCheckCurrentAppDownloadAvailability,
   useAdminLogin, useGetAdminLoginOptions, useGetAdminSession, useAdminLogout, useExtendAdminSession, useGetAdminDashboard, useGetAdminGitHubActionsCapacity, useUpdateAdminGitHubActionsCapacity, useListAdminApps,
-  useUpdateAdminApp, useDeleteAdminApp, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
+   useUpdateAdminApp, useDeleteAdminApp, useRestartAdminAppBuild, useListPaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod,
   useDeletePaymentMethod, useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
   getGetCurrentAppStatusQueryKey, getGetPublicImpactStatsQueryKey, getListAdminAppsQueryKey, getListPaymentMethodsQueryKey, getListContactsQueryKey,
   useGetAdminSiteSettings, useUpdateAdminSiteSettings, getGetAdminSiteSettingsQueryKey, getGetPublicConfigQueryKey,
@@ -2434,6 +2434,7 @@ function PlayStorePackageDialog({
 
 function AdminApps() {
   const [page,setPage]=useState(1);const [status,setStatus]=useState('');const [pinInput,setPinInput]=useState('');const [pinFilter,setPinFilter]=useState('');
+  const [restartNotice,setRestartNotice]=useState('');
   const [deleteTarget,setDeleteTarget]=useState<AdminApp|null>(null);
   const [playStoreTarget,setPlayStoreTarget]=useState<PlayStorePackageTarget|null>(null);
   const queueOnly=status==='queue';
@@ -2445,7 +2446,7 @@ function AdminApps() {
   const publicConfig=useGetPublicConfig();
   const buildEstimateMinutes=publicConfig.data?.buildEstimateMinutes??60;
   const downloadPolicy=useGetAdminSiteSettings({query:{queryKey:getGetAdminSiteSettingsQueryKey()}});
-  const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const updatePolicy=useUpdateAdminSiteSettings();const qc=useQueryClient();const result=query.data;
+  const update=useUpdateAdminApp();const deleteRequest=useDeleteAdminApp();const restartBuild=useRestartAdminAppBuild();const updatePolicy=useUpdateAdminSiteSettings();const qc=useQueryClient();const result=query.data;
   const apkConcurrencyLimit=result?.apkConcurrencyLimit??2;
   const changeLock=(pin:string,isUnlocked:boolean)=>update.mutate({pin,data:{isUnlocked}},{onSuccess:()=>qc.invalidateQueries({queryKey:getListAdminAppsQueryKey(listParams)})});
   const toggleGlobalDownloadPolicy=()=>{
@@ -2475,6 +2476,16 @@ function AdminApps() {
       setPinFilter('');
       void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
       void qc.invalidateQueries({queryKey:getListAdminPlayStoreRequestsQueryKey()});
+      void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()});
+    }});
+  };
+  const restartFailedBuild=(app:AdminApp)=>{
+    if(restartBuild.isPending)return;
+    setRestartNotice('');
+    restartBuild.reset();
+    restartBuild.mutate({pin:app.pin},{onSuccess:()=>{
+      setRestartNotice(`Build restart queued for PIN ${app.pin}. Saved request data, including any saved logo, was reused.`);
+      void qc.invalidateQueries({queryKey:getListAdminAppsQueryKey()});
       void qc.invalidateQueries({queryKey:getGetAdminDashboardQueryKey()});
     }});
   };
@@ -2547,8 +2558,8 @@ function AdminApps() {
             {queueOnly&&<td className="font-mono" data-testid={`text-queue-number-${app.pin}`}>{app.queueNumber===null||app.queueNumber===undefined?'—':`#${app.queueNumber}`}</td>}
             <td><b>{app.appName}</b><small className="pin-small font-mono">PIN {app.pin}</small><small className="app-download-summary" data-testid={`text-app-download-count-${app.pin}`}>APK downloads <b>{(app.downloadCount ?? 0).toLocaleString()}</b></small></td>
             <td><a href={app.websiteUrl} target="_blank" rel="noreferrer" className="table-link">{app.websiteUrl}<ExternalLink size={12}/></a></td>
-             <td><span className={`status-pill status-${app.status}`}>{app.status}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.status==='building'?'Running on GitHub':app.githubBuildDispatchedAt?'Waiting for a GitHub runner':'Waiting for an APK runner slot'}</small>}</td>
-             <td><span>{new Date(app.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.queueNumber!==null&&app.queueNumber!==undefined?`${app.status==='building'?'Active request':'Waiting request'} · ${Math.max(0,Math.floor((Date.now()-Date.parse(app.createdAt))/60_000))} min · queue #${app.queueNumber} · est. ready ${new Date(Date.parse(app.createdAt)+Math.ceil(app.queueNumber/apkConcurrencyLimit)*buildEstimateMinutes*60_000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}`:'Queue estimate unavailable'}</small>}</td>
+              <td><span className={`status-pill status-${app.status}`}>{app.status}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.status==='building'?'Running on GitHub':app.githubBuildDispatchedAt?'Waiting for a GitHub runner':'Waiting for an APK runner slot'}</small>}{app.status==='failed'&&app.buildError&&<small className="admin-app-build-error" data-testid={`text-build-error-${app.pin}`}>{app.buildError}</small>}</td>
+              <td><span>{new Date(app.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span>{(app.status==='queued'||app.status==='building')&&<small>{app.queueNumber!==null&&app.queueNumber!==undefined?`${app.status==='building'?'Active build':'Waiting request'} · ${Math.max(0,Math.floor((Date.now()-Date.parse(app.buildQueueEnteredAt))/60_000))} min · queue #${app.queueNumber} · est. ready ${new Date(Date.parse(app.buildQueueEnteredAt)+Math.ceil(app.queueNumber/apkConcurrencyLimit)*buildEstimateMinutes*60_000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}`:'Queue estimate unavailable'}</small>}</td>
             <td><span className={`access-tag ${app.isUnlocked?'is-unlocked':''}`}>{app.isUnlocked?'Unlocked':'Locked'}</span></td>
             <td>{Date.parse(app.profileExpiresAt)<=Date.now()
               ? <button className="small-action playstore-action" type="button" disabled aria-label={`Play Store profile expired for ${app.appName}`} title="The 14-day app profile has expired." data-testid={`button-generate-playstore-${app.pin}`}>Profile expired</button>
@@ -2559,6 +2570,15 @@ function AdminApps() {
               : <Link className="small-action playstore-action" href="/admin/playstore" data-testid={`link-playstore-package-${app.pin}`}>View package</Link>}
             </td>
              <td><div className="admin-app-actions">
+                {app.status==='failed'&&<button
+                  className="small-action restart-action"
+                  type="button"
+                  onClick={()=>restartFailedBuild(app)}
+                  disabled={restartBuild.isPending}
+                  aria-label={`Restart APK build for ${app.appName}`}
+                  title="Reuse saved request data without entering it again"
+                  data-testid={`button-restart-app-${app.pin}`}
+                ><RefreshCw size={14}/>{restartBuild.isPending?'Restarting…':'Restart'}</button>}
                <button
                  className="small-action delete-action"
                  type="button"
@@ -2575,6 +2595,8 @@ function AdminApps() {
           </tr>)}</tbody>
         </table></div>}
     </div>
+    {restartBuild.isError&&<div className="error-box admin-action-error" role="alert" data-testid="state-restart-app-error">{errorMessage(restartBuild.error)}</div>}
+    {restartNotice&&<div className="success-box admin-action-success" role="status" data-testid="state-restart-app-success">{restartNotice}</div>}
     {update.isError&&<div className="error-box admin-action-error" data-testid="state-lock-error">Could not update request-specific download access. Please retry the action.</div>}
     {deleteRequest.isError&&<div className="error-box admin-action-error" role="alert" data-testid="state-delete-app-error">The request was not removed completely. Its record was kept; check storage and GitHub access, then retry.</div>}
     <div className="pagination"><span>{result?`Page ${result.page} of ${Math.max(1,Math.ceil(result.total/result.pageSize))}`:'—'}</span><div>
