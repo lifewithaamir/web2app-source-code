@@ -36,6 +36,8 @@ test("native wrapper keeps only internet access and opens configured websites", 
   assert.match(activity, /onShowFileChooser/);
   assert.match(activity, /setDownloadListener/);
   assert.match(activity, /window\.scrollTo/);
+  assert.match(gradle, /def appVersionCode = Integer\.valueOf/);
+  assert.match(gradle, /versionCode appVersionCode/);
   assert.match(gradle, /minifyEnabled true/);
   assert.match(gradle, /shrinkResources true/);
   assert.match(gradle, /androidx\.webkit:webkit/);

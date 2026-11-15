@@ -10,6 +10,7 @@ if (!configFile.exists()) {
 }
 def appConfig = new JsonSlurper().parse(configFile)
 def appName = String.valueOf(appConfig.appName ?: "WebToApp Cloud")
+def appVersionCode = Integer.valueOf(String.valueOf(appConfig.versionCode ?: 1))
 
 android {
     namespace "com.webtoappcloud.wrapper"
@@ -19,7 +20,7 @@ android {
         applicationId String.valueOf(appConfig.applicationId ?: "com.anonymous.mobile")
         minSdk 24
         targetSdk 36
-        versionCode (appConfig.versionCode ?: 1) as int
+        versionCode appVersionCode
         versionName String.valueOf(appConfig.versionName ?: "1.0.0")
         resValue "string", "app_name", appName
     }
