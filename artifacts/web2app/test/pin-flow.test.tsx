@@ -1150,10 +1150,11 @@ describe('customer PIN return flow', () => {
       'Estimated wait: about 50 minutes',
     );
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'Based on 3 recent successful GitHub APK builds',
+      'Based on 3 recent successful native APK builds',
     );
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain('Keep this page open for live updates');
     expect(screen.getByTestId('created-build-progress')).toBeTruthy();
+    expect(screen.getByTestId('apk-activity-animation')).toBeTruthy();
     expect(screen.getByTestId('notice-build-estimate').querySelector('small')).toBeNull();
     expect(screen.getByTestId('link-view-status').textContent).toContain('I have a PIN');
 
@@ -1272,9 +1273,9 @@ describe('customer PIN return flow', () => {
   });
 
   it('calculates the in-progress ETA from creation time and the configured estimate', async () => {
-    mocks.config.buildEstimateMinutes = 25;
-    const createdAt = new Date(Date.now() - 10 * 60_000).toISOString();
-    const expectedReadyAt = new Date(Date.parse(createdAt) + 25 * 60_000);
+    mocks.config.buildEstimateMinutes = 3;
+    const createdAt = new Date(Date.now() - 10_000).toISOString();
+    const expectedReadyAt = new Date(Date.parse(createdAt) + 3 * 60_000);
     const expectedTime = expectedReadyAt.toLocaleTimeString([], {
       hour: 'numeric',
       minute: '2-digit',
@@ -1284,6 +1285,7 @@ describe('customer PIN return flow', () => {
       status: 'building',
       isUnlocked: false,
       createdAt,
+      githubBuildStartedAt: new Date(Date.now() - 30_000).toISOString(),
     };
     goTo('/status');
     render(<App />);
@@ -1294,8 +1296,14 @@ describe('customer PIN return flow', () => {
 
     const estimate = await screen.findByTestId('text-build-estimate');
     expect(estimate.textContent).toContain(`Estimated ready around ${expectedTime}`);
-    expect(estimate.textContent).toContain('recent builds take about 25 minutes');
+    expect(estimate.textContent).toContain('recent builds take about 3 minutes');
     expect(estimate.textContent).toContain('Queue and build times can vary');
+    expect(screen.getByTestId('apk-activity-animation').textContent).toContain(
+      'Your APK is being assembled',
+    );
+    expect(screen.getByTestId('apk-activity-progress').getAttribute('aria-valuetext')).toContain(
+      '% estimated',
+    );
   });
 
   it('explains the maintenance fee and opens the configured WhatsApp unlock contact', async () => {

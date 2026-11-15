@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { failedAppDataExpiresAt } from "../lib/failed-app-retention";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   AdminLoginBody,
@@ -871,6 +872,12 @@ router.post("/admin/apps/:pin/restart", requireAdmin, async (req, res): Promise<
     });
     return;
   }
+  if (app.failedDataExpiresAt && app.failedDataExpiresAt <= now) {
+    res.status(410).json({
+      message: "The 48-hour restart window has passed; this failed request is being cleaned up.",
+    });
+    return;
+  }
 
   if (app.githubRunId) {
     let previousRun;
@@ -925,6 +932,21 @@ router.post("/admin/apps/:pin/restart", requireAdmin, async (req, res): Promise<
     }
   }
 
+  if (app.buildUploadObjectKey && isValidObjectKey(app.buildUploadObjectKey)) {
+    try {
+      await deleteStoredObject(app.buildUploadObjectKey);
+    } catch (error) {
+      logger.warn(
+        { err: error, appRequestId: app.id },
+        "Could not remove the previous partial APK before restart",
+      );
+      res.status(503).json({
+        message: "The previous partial build file could not be cleared. No restart was started; try again shortly.",
+      });
+      return;
+    }
+  }
+
   const objectKey = createObjectKey(APK_MIME);
   const placeholderToken = randomBytes(32).toString("hex");
   try {
@@ -956,6 +978,7 @@ router.post("/admin/apps/:pin/restart", requireAdmin, async (req, res): Promise<
       .update(appRequestsTable)
       .set({
         status: "queued",
+        failedDataExpiresAt: null,
         buildQueueEnteredAt: now,
         buildUploadObjectKey: objectKey,
         githubRunId: null,
@@ -1765,6 +1788,8 @@ router.post(
       .set({
         playStoreSigningSourceObjectKey: input.objectKey,
         playStoreSigningSourceEncrypted: true,
+        failedDataExpiresAt:
+          app.status === "failed" ? failedAppDataExpiresAt() : null,
       })
       .where(
         and(
@@ -2111,6 +2136,7 @@ router.post(
         .update(appRequestsTable)
         .set({
           playStoreStatus: "building",
+          failedDataExpiresAt: null,
           playStoreApplicationId: applicationId,
           playStorePreviousPackageObjectKey: app.playStorePackageObjectKey,
           playStorePreviousApplicationId: app.playStoreApplicationId,
@@ -2286,6 +2312,10 @@ router.post(
         .update(appRequestsTable)
         .set({
           playStoreStatus: app.playStorePackageObjectKey ? "ready" : "failed",
+          failedDataExpiresAt:
+            app.status === "failed" && !app.playStorePackageObjectKey
+              ? failedAppDataExpiresAt()
+              : null,
           playStorePackageObjectKey: app.playStorePackageObjectKey,
           playStorePreviousPackageObjectKey: null,
           playStoreApplicationId: app.playStoreApplicationId,

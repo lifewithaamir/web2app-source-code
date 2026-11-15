@@ -15,6 +15,7 @@ import {
 import { logger } from "./logger";
 import { persistSystemLog } from "./system-logs";
 import { tokenDigest } from "./security";
+import { failedAppDataExpiresAt } from "./failed-app-retention";
 
 const BUILD_QUEUE_LOCK_NAMESPACE = 73_002;
 const BUILD_QUEUE_LOCK_ID = 1;
@@ -51,6 +52,7 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
         .update(appRequestsTable)
         .set({
           status: "failed",
+          failedDataExpiresAt: failedAppDataExpiresAt(),
           buildError: "Build storage could not be reserved. Please retry the request.",
         })
         .where(eq(appRequestsTable.id, app.id));
@@ -73,7 +75,7 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
         .update(appRequestsTable)
         .set({
           status: "failed",
-          buildUploadObjectKey: null,
+          failedDataExpiresAt: failedAppDataExpiresAt(),
           buildError: "Build storage reservation expired before a runner was available. Please retry.",
         })
         .where(eq(appRequestsTable.id, app.id));
@@ -176,7 +178,7 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
       .update(appRequestsTable)
       .set({
         status: "failed",
-        buildUploadObjectKey: null,
+        failedDataExpiresAt: failedAppDataExpiresAt(),
         buildError:
           error instanceof Error && error.message.includes("PUBLIC_BASE_URL")
             ? "Build service setup is incomplete. Please contact support."
@@ -225,8 +227,8 @@ async function markBuildFailed(
     .update(appRequestsTable)
     .set({
       status: "failed",
+      failedDataExpiresAt: failedAppDataExpiresAt(),
       githubRunId: runId ?? app.githubRunId,
-      buildUploadObjectKey: null,
       buildError: message.slice(0, 250),
     })
     .where(

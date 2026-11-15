@@ -53,6 +53,7 @@ import {
 } from "../lib/download-access";
 import { logger } from "../lib/logger";
 import { persistSystemLog } from "../lib/system-logs";
+import { failedAppDataExpiresAt } from "../lib/failed-app-retention";
 import {
   allowRequest,
   clientAddress,
@@ -869,8 +870,8 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
     .update(appRequestsTable)
     .set({
       status: "failed",
+      failedDataExpiresAt: failedAppDataExpiresAt(),
       buildError: message,
-      buildUploadObjectKey: null,
       githubRunId: failureRunId,
     })
     .where(
@@ -1334,6 +1335,7 @@ router.post("/internal/playstore-requests/:pin/complete", async (req, res) => {
         .update(appRequestsTable)
         .set({
           playStoreStatus: "ready",
+        failedDataExpiresAt: null,
           playStorePackageError: null,
           playStorePackageGeneratedAt: new Date(),
           playStorePackageFirstDownloadAt: null,
@@ -1457,6 +1459,11 @@ router.post("/internal/playstore-requests/:pin/failed", async (req, res) => {
     .update(appRequestsTable)
     .set({
       playStoreStatus: build.app.playStorePreviousPackageObjectKey ? "ready" : "failed",
+      failedDataExpiresAt:
+        build.app.status === "failed" &&
+        !build.app.playStorePreviousPackageObjectKey
+          ? failedAppDataExpiresAt()
+          : null,
       playStorePackageObjectKey: build.app.playStorePreviousPackageObjectKey,
       playStoreApplicationId:
         build.app.playStoreApplicationId ??

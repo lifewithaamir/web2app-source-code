@@ -15,6 +15,7 @@ const CLEANUP_INTERVAL_MS = 5 * 60 * 1_000;
 type ExpiredRequest = {
   id: number;
   pin: string;
+  failedDataExpiresAt: Date | null;
   logoObjectKey: string | null;
   apkObjectKey: string | null;
   buildUploadObjectKey: string | null;
@@ -208,6 +209,7 @@ async function retireExpiredCustomerAccess(
  */
 export async function cleanupExpiredRequests(): Promise<{
   deletedRequests: number;
+  deletedFailedRequests: number;
   deletedUploadTickets: number;
   skipped: boolean;
 }> {
@@ -221,7 +223,12 @@ export async function cleanupExpiredRequests(): Promise<{
     );
     lockAcquired = lock.rows[0]?.locked === true;
     if (!lockAcquired) {
-      return { deletedRequests: 0, deletedUploadTickets: 0, skipped: true };
+      return {
+        deletedRequests: 0,
+        deletedFailedRequests: 0,
+        deletedUploadTickets: 0,
+        skipped: true,
+      };
     }
 
     const deletedVisitorAnalyticsResult = await client.query<{ id: number }>(
@@ -245,9 +252,42 @@ export async function cleanupExpiredRequests(): Promise<{
 
     await retireExpiredCustomerAccess(client);
     await cleanupExpiredPlayStorePackages(client);
+    // Existing failed requests do not have a stored failure timestamp. Give
+    // them a full 48-hour grace period from the first cleanup after rollout.
+    await client.query(
+      `UPDATE web2app_app_requests
+          SET failed_data_expires_at = CURRENT_TIMESTAMP + INTERVAL '48 hours'
+        WHERE status = 'failed'
+          AND failed_data_expires_at IS NULL
+          AND play_store_status NOT IN ('building', 'ready')
+          AND play_store_package_generated_at IS NULL`,
+    );
+    const failedCleanupCandidates = await client.query<{ id: number }>(
+      `WITH candidates AS (
+         SELECT id
+           FROM web2app_app_requests
+          WHERE status = 'failed'
+            AND failed_data_expires_at IS NOT NULL
+            AND failed_data_expires_at <= CURRENT_TIMESTAMP
+            AND play_store_status NOT IN ('building', 'ready')
+          ORDER BY failed_data_expires_at
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED
+       )
+       UPDATE web2app_app_requests AS request
+          SET expires_at = LEAST(request.expires_at, CURRENT_TIMESTAMP)
+         FROM candidates
+        WHERE request.id = candidates.id
+          AND request.status = 'failed'
+          AND request.failed_data_expires_at <= CURRENT_TIMESTAMP
+          AND request.play_store_status NOT IN ('building', 'ready')
+       RETURNING request.id`,
+      [REQUEST_BATCH_SIZE],
+    );
     const expiredRequests = await client.query<ExpiredRequest>(
       `SELECT id,
               pin,
+              failed_data_expires_at AS "failedDataExpiresAt",
               logo_object_key AS "logoObjectKey",
               apk_object_key AS "apkObjectKey",
               build_upload_object_key AS "buildUploadObjectKey",
@@ -257,14 +297,25 @@ export async function cleanupExpiredRequests(): Promise<{
               github_run_id AS "githubRunId",
               github_artifact_id AS "githubArtifactId"
          FROM web2app_app_requests
-        WHERE COALESCE(
-                play_store_profile_expires_at,
-                created_at + INTERVAL '14 days'
-              ) <= CURRENT_TIMESTAMP
-        ORDER BY COALESCE(
-                   play_store_profile_expires_at,
-                   created_at + INTERVAL '14 days'
-                 )
+         WHERE COALESCE(
+                 play_store_profile_expires_at,
+                 created_at + INTERVAL '14 days'
+               ) <= CURRENT_TIMESTAMP
+            OR (
+                 status = 'failed'
+                 AND failed_data_expires_at <= CURRENT_TIMESTAMP
+                 AND play_store_status NOT IN ('building', 'ready')
+               )
+         ORDER BY CASE
+                    WHEN status = 'failed'
+                     AND failed_data_expires_at <= CURRENT_TIMESTAMP
+                     AND play_store_status NOT IN ('building', 'ready')
+                    THEN failed_data_expires_at
+                    ELSE COALESCE(
+                      play_store_profile_expires_at,
+                      created_at + INTERVAL '14 days'
+                    )
+                  END
         LIMIT $1`,
       [REQUEST_BATCH_SIZE],
     );
@@ -354,7 +405,11 @@ export async function cleanupExpiredRequests(): Promise<{
     for (const request of expiredRequests.rows) {
       // New customer builds use R2 as the source of truth and no longer create
       // duplicate customer APK artifacts in GitHub Actions.
-      if (!request.githubArtifactId && request.githubRunId) continue;
+      if (
+        !request.githubArtifactId &&
+        request.githubRunId &&
+        !request.failedDataExpiresAt
+      ) continue;
       try {
         await deleteBuildArtifact({
           pin: request.pin,
@@ -387,6 +442,7 @@ export async function cleanupExpiredRequests(): Promise<{
       .map((row) => row.id);
 
     let deletedRequests = 0;
+    let deletedFailedRequests = 0;
     let deletedUploadTickets = 0;
     if (deletableRequestIds.length) {
       const deletableRows = expiredRequests.rows.filter((row) =>
@@ -402,17 +458,30 @@ export async function cleanupExpiredRequests(): Promise<{
                   request.play_store_profile_expires_at,
                   request.created_at + INTERVAL '14 days'
                 ) <= CURRENT_TIMESTAMP
+              OR (
+                   request.status = 'failed'
+                   AND request.failed_data_expires_at <= CURRENT_TIMESTAMP
+                   AND request.play_store_status NOT IN ('building', 'ready')
+                 )
          ON CONFLICT (pin_hash) DO NOTHING`,
         [deletableRequestIds, pinHashes],
       );
       const deleted = await client.query<ExpiredRequest>(
         `DELETE FROM web2app_app_requests
           WHERE id = ANY($1::integer[])
-             AND COALESCE(
-                   play_store_profile_expires_at,
-                   created_at + INTERVAL '14 days'
-                 ) <= CURRENT_TIMESTAMP
+             AND (
+                   COALESCE(
+                     play_store_profile_expires_at,
+                     created_at + INTERVAL '14 days'
+                   ) <= CURRENT_TIMESTAMP
+                   OR (
+                     status = 'failed'
+                     AND failed_data_expires_at <= CURRENT_TIMESTAMP
+                     AND play_store_status NOT IN ('building', 'ready')
+                   )
+                 )
         RETURNING id,
+                   failed_data_expires_at AS "failedDataExpiresAt",
                   logo_object_key AS "logoObjectKey",
                   apk_object_key AS "apkObjectKey",
                   build_upload_object_key AS "buildUploadObjectKey",
@@ -422,6 +491,9 @@ export async function cleanupExpiredRequests(): Promise<{
         [deletableRequestIds],
       );
       deletedRequests = deleted.rowCount ?? 0;
+      deletedFailedRequests = deleted.rows.filter(
+        (row) => row.failedDataExpiresAt !== null,
+      ).length;
 
       const removedObjectKeys = [
         ...new Set(
@@ -516,6 +588,8 @@ export async function cleanupExpiredRequests(): Promise<{
 
     if (
       deletedRequests ||
+      deletedFailedRequests ||
+      failedCleanupCandidates.rowCount ||
       deletedUploadTickets ||
       deletedVisitorAnalytics ||
       failedObjectKeys.size ||
@@ -525,6 +599,8 @@ export async function cleanupExpiredRequests(): Promise<{
       logger.info(
         {
           deletedRequests,
+          deletedFailedRequests,
+          failedCleanupCandidates: failedCleanupCandidates.rowCount ?? 0,
           deletedUploadTickets,
           deletedVisitorAnalytics,
           retryingRequestFiles: failedObjectKeys.size,
@@ -535,7 +611,12 @@ export async function cleanupExpiredRequests(): Promise<{
       );
     }
 
-    return { deletedRequests, deletedUploadTickets, skipped: false };
+    return {
+      deletedRequests,
+      deletedFailedRequests,
+      deletedUploadTickets,
+      skipped: false,
+    };
   } finally {
     if (lockAcquired) {
       await client

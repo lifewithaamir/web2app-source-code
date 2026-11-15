@@ -49,6 +49,9 @@ export const appRequestsTable = pgTable(
       .notNull()
       .default(0),
     buildError: text("build_error"),
+    failedDataExpiresAt: timestamp("failed_data_expires_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     playStoreProfileExpiresAt: timestamp("play_store_profile_expires_at", {
@@ -102,6 +105,10 @@ export const appRequestsTable = pgTable(
     uniqueIndex("web2app_app_requests_pin_uidx").on(table.pin),
     uniqueIndex("web2app_app_requests_sequence_id_uidx").on(table.sequenceId),
     index("web2app_app_requests_status_created_idx").on(table.status, table.createdAt),
+    index("web2app_app_requests_failed_data_expiry_idx").on(
+      table.status,
+      table.failedDataExpiresAt,
+    ),
     index("web2app_app_requests_expiry_idx").on(table.expiresAt),
     index("web2app_app_requests_play_store_expiry_idx").on(table.playStoreProfileExpiresAt),
     index("web2app_app_requests_play_store_status_idx").on(table.playStoreStatus, table.createdAt),

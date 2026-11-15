@@ -1037,6 +1037,101 @@ async function runExpiredRequestPath() {
     "legacy expired build artifacts should be found by PIN and deleted",
   );
 
+  const failedIp = `198.51.100.${nextIp++}`;
+  clientIps.push(failedIp);
+  trackRateLimitKeys(failedIp);
+  const failed = await createAppRequest(failedIp, "48-hour failed cleanup");
+  const failedLogoKey = `${randomUUID()}.png`;
+  s3Objects.set(failedLogoKey, { bytes: logoBytes, contentType: "image/png" });
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET status = 'failed',
+            failed_data_expires_at = NOW() - INTERVAL '1 second',
+            expires_at = NOW() + INTERVAL '60 hours',
+            play_store_profile_expires_at = NOW() + INTERVAL '10 days',
+            logo_object_key = $2
+      WHERE pin = $1`,
+    [failed.pin, failedLogoKey],
+  );
+
+  const activePackageIp = `198.51.100.${nextIp++}`;
+  clientIps.push(activePackageIp);
+  trackRateLimitKeys(activePackageIp);
+  const activePackage = await createAppRequest(activePackageIp, "Active package build");
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET status = 'failed',
+            failed_data_expires_at = NOW() - INTERVAL '1 second',
+            expires_at = NOW() + INTERVAL '60 hours',
+            play_store_profile_expires_at = NOW() + INTERVAL '10 days',
+            play_store_status = 'building'
+      WHERE pin = $1`,
+    [activePackage.pin],
+  );
+
+  const recentFailureIp = `198.51.100.${nextIp++}`;
+  clientIps.push(recentFailureIp);
+  trackRateLimitKeys(recentFailureIp);
+  const recentFailure = await createAppRequest(recentFailureIp, "Recent failed build");
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET status = 'failed',
+            failed_data_expires_at = NOW() + INTERVAL '48 hours',
+            expires_at = NOW() + INTERVAL '60 hours',
+            play_store_profile_expires_at = NOW() + INTERVAL '10 days'
+      WHERE pin = $1`,
+    [recentFailure.pin],
+  );
+
+  const failedCleanupResult = await cleanupExpiredRequests();
+  assert.ok(
+    failedCleanupResult.deletedFailedRequests >= 1,
+    "failed requests without recent action should be removed after the 48-hour deadline",
+  );
+  assert.equal(
+    s3Objects.has(failedLogoKey),
+    false,
+    "the failed request's logo should be removed with its request data",
+  );
+  const cleanedFailedRequest = await pool.query(
+    "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+    [failed.pin],
+  );
+  assert.equal(cleanedFailedRequest.rowCount, 0);
+  const protectedDuringPackageBuild = await pool.query(
+    "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+    [activePackage.pin],
+  );
+  assert.equal(
+    protectedDuringPackageBuild.rowCount,
+    1,
+    "a Play Store package build in progress must not be removed",
+  );
+  const recentFailedRequest = await pool.query(
+    "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+    [recentFailure.pin],
+  );
+  assert.equal(
+    recentFailedRequest.rowCount,
+    1,
+    "a failed request with remaining time must stay available",
+  );
+  const expiredFailedLookup = await accessPin(failedIp, failed.pin);
+  assert.equal(expiredFailedLookup.response.status, 410);
+  assert.equal(expiredFailedLookup.data.status, "expired");
+  const failedPinReservation = await pool.query(
+    "SELECT 1 FROM web2app_request_pin_registry WHERE pin_hash = $1",
+    [
+      createHmac("sha256", TEST_SECRET)
+        .update(`webtoappcloud:request-pin-registry:v1:${failed.pin}`)
+        .digest("hex"),
+    ],
+  );
+  assert.equal(
+    failedPinReservation.rowCount,
+    1,
+    "cleaning failed data must not make its PIN available again",
+  );
 }
 
 async function runPlayStoreProfileRetentionPath() {
@@ -1718,6 +1813,7 @@ async function runFailedBuildPath() {
 
   const failedRequest = await pool.query(
     `SELECT id, app_name, website_url, created_at, expires_at,
+            failed_data_expires_at,
             build_queue_entered_at, build_upload_object_key
        FROM web2app_app_requests
       WHERE pin = $1`,
@@ -1725,6 +1821,10 @@ async function runFailedBuildPath() {
   );
   const failedRow = failedRequest.rows[0];
   assert.ok(failedRow);
+  assert.ok(
+    Date.parse(failedRow.failed_data_expires_at) > Date.now(),
+    "a failed build should receive a future cleanup deadline",
+  );
   const failedAdminList = await requestJson(
     `/api/admin/apps?page=1&pageSize=10&pin=${created.pin}`,
     { ip, cookie: adminCookie },
@@ -1742,6 +1842,15 @@ async function runFailedBuildPath() {
   );
   assert.equal(restarted.response.status, 200, JSON.stringify(restarted.data));
   assert.deepEqual(restarted.data, { success: true });
+  const restartedRetention = await pool.query(
+    "SELECT failed_data_expires_at FROM web2app_app_requests WHERE pin = $1",
+    [created.pin],
+  );
+  assert.equal(
+    restartedRetention.rows[0]?.failed_data_expires_at,
+    null,
+    "an admin restart should clear the failure cleanup deadline",
+  );
 
   let attempts = globalThis.__capturedDispatches
     ?.filter((entry) => entry.client_payload?.pin === created.pin) ?? [];
