@@ -808,7 +808,7 @@ describe('customer PIN return flow', () => {
     expect((urlInput as HTMLInputElement).value).toBe('https://www.northside.example/');
   });
 
-  it('shows the current Play Store offer and keeps the single ad after substantial homepage content', () => {
+  it('shows configured ads on the homepage after substantial publisher content', () => {
     goTo('/');
     mocks.config.playStoreOfferUsd = 47.5;
     mocks.config.contacts = [{
@@ -835,10 +835,10 @@ describe('customer PIN return flow', () => {
     expect(publishingMessage).not.toMatch(/PIN|\[Enter PIN\]/i);
     expect(publishingLink.querySelector('.whatsapp-mark')).toBeTruthy();
     expect(document.querySelector('.google-play-mark')).toBeTruthy();
-    expect(document.querySelector('.ad-header ins')).toBeNull();
+    expect(document.querySelector('.ad-header ins')).toBeTruthy();
     expect(document.querySelector('.ad-sidebar ins')).toBeNull();
     expect(document.querySelector('.ad-content ins')).toBeTruthy();
-    expect(document.querySelector('.ad-footer ins')).toBeNull();
+    expect(document.querySelector('.ad-footer ins')).toBeTruthy();
   });
 
   it('does not render ads on the PIN-entry utility page', () => {

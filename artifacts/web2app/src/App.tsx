@@ -574,6 +574,7 @@ function ApkBuildActivity({
   estimateMinutes,
   estimateSource,
   startedAt,
+  runnerPending = false,
   now,
   queuePosition,
 }: {
@@ -581,6 +582,7 @@ function ApkBuildActivity({
   estimateMinutes: number;
   estimateSource?: 'recent_successes' | 'configured_fallback' | 'github_unavailable';
   startedAt?: string | null;
+  runnerPending?: boolean;
   now: number;
   queuePosition: number | null;
 }) {
@@ -600,13 +602,13 @@ function ApkBuildActivity({
   const estimateBasis = estimateSource === 'recent_successes'
     ? `Recent successful native APK builds take about ${safeEstimateMinutes} minutes.`
     : estimateSource === 'github_unavailable'
-      ? `GitHub build history is unavailable; the fallback estimate is ${safeEstimateMinutes} minutes.`
+      ? `Recent build history is temporarily unavailable; using an estimate of ${safeEstimateMinutes} minutes.`
       : `No successful native APK history is available yet; the fallback estimate is ${safeEstimateMinutes} minutes.`;
 
   return <section
     className={`apk-activity-card ${status === 'building' ? 'is-building' : 'is-queued'}`}
     data-testid="apk-activity-animation"
-    aria-label={status === 'building' ? 'Estimated APK build activity' : 'APK build queue activity'}
+    aria-label={status === 'building' ? 'APK build progress' : 'APK build queue activity'}
   >
     <div className="apk-activity-art" aria-hidden="true">
       <span className="apk-activity-glow"/>
@@ -615,15 +617,17 @@ function ApkBuildActivity({
       <span className="apk-activity-spark apk-activity-spark-two"/>
     </div>
     <div className="apk-activity-content">
-      <div className="eyebrow">{status === 'building' ? 'APP ASSEMBLY' : 'BUILD QUEUE'}</div>
-      <h3>{status === 'building' ? 'Your APK is being assembled' : 'Your build is waiting for a runner'}</h3>
+      <div className="eyebrow">{status === 'queued' ? 'BUILD QUEUE' : runnerPending ? 'STARTING BUILD' : 'APP ASSEMBLY'}</div>
+      <h3>{status === 'queued' ? 'Your build is waiting in our queue' : runnerPending ? 'Waiting for a build runner' : 'Your APK is being assembled'}</h3>
       <p>
         {status === 'queued'
           ? `Queue position ${queuePosition === null ? 'is updating' : `#${queuePosition}`}. ${estimateBasis}`
+          : runnerPending
+            ? 'Your request is accepted and waiting for a build runner. The build timer starts when the runner begins.'
           : takingLonger
             ? `This build has passed the ${estimateSource === 'recent_successes' ? 'recent build' : 'fallback'} estimate of ${safeEstimateMinutes} minutes, but it is still active and will keep updating.`
             : elapsedMs === null
-              ? `${estimateBasis} The live build timer will appear as soon as GitHub reports its start.`
+              ? `${estimateBasis} The timer will appear when the build starts.`
               : `About ${minutesLeft} minute${minutesLeft === 1 ? '' : 's'} left by estimate; this build has been running for ${elapsedMinutes} minute${elapsedMinutes === 1 ? '' : 's'}.`}
       </p>
       <div
@@ -639,7 +643,7 @@ function ApkBuildActivity({
         <span style={estimatedProgress === null ? undefined : { width: `${estimatedProgress}%` }}/>
       </div>
       <small>
-        Animated progress is an estimate, not a GitHub percentage. Live GitHub steps appear separately when available; the server confirms when the APK is ready.
+        Animated progress is an estimate, not an exact percentage. Live build steps appear when available; the server confirms when the APK is ready.
       </small>
     </div>
   </section>;
@@ -892,10 +896,10 @@ function Home() {
   const estimateCopy=cfg.data?.buildEstimateSource==='recent_successes'
     ? `Recent native Android builds take about ${estimateMinutes} minutes.`
     : cfg.data?.buildEstimateSource==='github_unavailable'
-      ? `GitHub build history is unavailable, so the temporary fallback estimate is ${estimateMinutes} minutes.`
+      ? `Recent build history is temporarily unavailable, so the estimate is ${estimateMinutes} minutes.`
       : `No successful native build history is available yet, so the fallback estimate is ${estimateMinutes} minutes.`;
   const faq=[
-    ['How long does an Android app build take?',`${estimateCopy} This is only an estimate; queue and build times can vary. The PIN screen updates automatically with the queue and GitHub steps when available.`],
+    ['How long does an Android app build take?',`${estimateCopy} This is only an estimate; queue and build times can vary. The PIN screen updates automatically with the queue and build steps when available.`],
     ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
     ['Can I hide my website’s own install banner in the app?','The Android app blocks the standard PWA install prompt. Custom prompts built into a website may need to be hidden in that website’s own code.'],
     ['Does the Android app translate my website?','No. The Android wrapper uses English for its built-in controls. Your website opens as published and keeps its own language and features.'],
@@ -903,7 +907,7 @@ function Home() {
     ['Can you publish my app on Google Play?','Yes. We offer an optional service to help publish your app on Google Play. '+(publishing===undefined?'Contact us to discuss the current offer.':publishing>0?`The current offer is $${publishing.toFixed(2)}. Contact us to get started.`:'Contact us to discuss the current offer.')+' Google sets the account requirements and makes the final approval decision.'],
     ['Do I need an account or email?','No. A unique PIN is used to return to your request. Keep it private and somewhere safe.'],
   ];
-  return <PublicFrame>
+  return <PublicFrame ads>
     <PublicTag tagId={cfg.data?.googleTagId}/>
     <main>
       <section className="playstore-promo shell" aria-labelledby="playstore-promo-heading" data-testid="playstore-promo">
@@ -1345,16 +1349,24 @@ function CreatePage() {
     const isFailed=buildStatus==='failed';
     const queueNumber=liveStatus?.queueNumber??complete.queueNumber;
     const estimatedMinutes=liveStatus?.estimatedWaitMinutes??complete.estimatedWaitMinutes;
-    const showQueueEstimate=isActive&&queueNumber!==null&&estimatedMinutes!==null&&estimatedMinutes>0;
-    const liveEstimatedReadyAt = liveStatus?.estimatedReadyAt ?? complete.estimatedReadyAt;
+    const showQueueEstimate=buildStatus==='queued'&&estimatedMinutes!==null&&estimatedMinutes>0;
+    const liveEstimatedReadyAt = buildStatus==='building'
+      ? liveStatus?.estimatedReadyAt ?? (liveStatus?.githubBuildStartedAt
+        ? new Date(Date.parse(liveStatus.githubBuildStartedAt)+(cfg.data?.buildEstimateMinutes??60)*60_000).toISOString()
+        : null)
+      : liveStatus?.estimatedReadyAt ?? complete.estimatedReadyAt;
     const liveEstimatedReadyAtMs = liveEstimatedReadyAt ? Date.parse(liveEstimatedReadyAt) : Number.NaN;
     const minutesUntilReady = Number.isFinite(liveEstimatedReadyAtMs)
       ? Math.max(0, Math.ceil((liveEstimatedReadyAtMs - estimateNow) / 60_000))
       : estimatedMinutes;
+    const visibleEstimateMinutes = Math.max(
+      1,
+      Math.ceil(estimatedMinutes ?? cfg.data?.buildEstimateMinutes ?? 60),
+    );
     const estimateBasis = cfg.data?.buildEstimateSource === 'recent_successes'
       ? `Based on ${cfg.data.buildEstimateSampleCount} recent successful native APK build${cfg.data.buildEstimateSampleCount === 1 ? '' : 's'}.`
       : cfg.data?.buildEstimateSource === 'github_unavailable'
-        ? `GitHub build history is temporarily unavailable; using the ${cfg.data?.buildEstimateMinutes ?? 60}-minute fallback estimate.`
+        ? `Recent build history is temporarily unavailable; using an estimate of ${cfg.data?.buildEstimateMinutes ?? 60} minutes.`
         : `No successful native APK build history is available yet; using the ${cfg.data?.buildEstimateMinutes ?? 60}-minute fallback estimate.`;
     const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
     const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
@@ -1378,14 +1390,16 @@ function CreatePage() {
           ? <><Check size={17}/><div><b>Your APK is ready.</b><p>Opening your download page…</p></div></>
           : isFailed
             ? <><Clock size={17}/><div><b>We couldn’t complete this build.</b><p>No payment is due for a failed build. Your PIN is still shown above if you contact support.</p></div></>
-            : showQueueEstimate
-              ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{queueNumber}</strong></div><div className="queue-estimate-copy"><b>{Number.isFinite(liveEstimatedReadyAtMs)&&minutesUntilReady!==null&&liveEstimatedReadyAtMs>estimateNow?`Estimated ready around ${new Date(liveEstimatedReadyAtMs).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · about ${minutesUntilReady} minutes left`:`Estimated wait: about ${estimatedMinutes} minutes`}</b><p>Received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. This estimate updates with the live GitHub build and queue status.</p><p>{estimateBasis} GitHub shows live build steps and elapsed time, but it does not provide an exact remaining-time prediction. Keep this page open for live updates; your PIN is saved above.</p></div></>
-              : <><RefreshCw size={17} className="spin"/><div><b>We’re checking the build as it runs.</b><p>Keep this page open to see progress here. Your PIN stays visible if you need to return later.</p></div></>}
+            : buildStatus==='building'
+              ? <><Clock size={17}/><div><b>{Number.isFinite(liveEstimatedReadyAtMs)&&liveEstimatedReadyAtMs<=estimateNow?'The estimate has passed; your app is still building.':Number.isFinite(liveEstimatedReadyAtMs)?`Your app is estimated to be ready by ${new Date(liveEstimatedReadyAtMs).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'Your app is being built now.'}</b><p>{Number.isFinite(liveEstimatedReadyAtMs)&&liveEstimatedReadyAtMs>estimateNow&&minutesUntilReady!==null?`About ${minutesUntilReady} minutes remain by estimate. `:`Recent builds take about ${visibleEstimateMinutes} minutes. `}The build is in progress, so there is no queue position. This estimate may change; keep this page open for updates.</p></div></>
+              : showQueueEstimate
+                ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>{queueNumber===null?'…':`#${queueNumber}`}</strong></div><div className="queue-estimate-copy"><b>{Number.isFinite(liveEstimatedReadyAtMs)&&minutesUntilReady!==null&&liveEstimatedReadyAtMs>estimateNow?`Estimated ready by ${new Date(liveEstimatedReadyAtMs).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · about ${minutesUntilReady} minutes remaining`:`Estimated wait: about ${estimatedMinutes} minutes`}</b><p>Received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. This estimate updates as your request moves through the queue and build.</p><p>{estimateBasis} Build-step progress is shown when available, but it is not an exact remaining-time prediction. Keep this page open for updates; your PIN is saved above.</p></div></>
+                : <><RefreshCw size={17} className="spin"/><div><b>We’re checking the build as it runs.</b><p>Keep this page open to see progress here. Your PIN stays visible if you need to return later.</p></div></>}
       </div>
       {isActive&&<div className="github-step-progress created-build-progress" data-testid="created-build-progress" aria-live="polite">
-        <div className="github-step-progress-heading"><b>{liveStatus?.githubProgress?.runStatus==='queued'?'Waiting for a GitHub runner':buildStatus==='building'?'Live GitHub build progress':'Preparing build status'}</b><span>{liveStatus?.githubProgress&&liveStatus.githubProgress.totalSteps>0?`${liveStatus.githubProgress.completedSteps} of ${liveStatus.githubProgress.totalSteps} steps`:liveStatus?.status??'Checking'}</span></div>
-        {liveStatus?.githubProgress&&liveStatus.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label="GitHub build steps completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,Math.round(liveStatus.githubProgress.completedSteps/liveStatus.githubProgress.totalSteps*100))}><span style={{width:`${Math.min(100,Math.round(liveStatus.githubProgress.completedSteps/liveStatus.githubProgress.totalSteps*100))}%`}}/></div>}
-        <p>{liveStatus?.githubProgress?.currentStep?`Current step: ${liveStatus.githubProgress.currentStep}`:liveStatus?.githubProgress?.runStatus==='queued'?'GitHub has accepted the request and is assigning a runner.':'The PIN is active; this page checks status automatically.'}</p>
+        <div className="github-step-progress-heading"><b>{liveStatus?.githubProgress?.runStatus==='queued'?'Waiting for a build runner':buildStatus==='building'?'Live build progress':'Preparing build status'}</b><span>{liveStatus?.githubProgress&&liveStatus.githubProgress.totalSteps>0?`${liveStatus.githubProgress.completedSteps} of ${liveStatus.githubProgress.totalSteps} steps`:liveStatus?.status??'Checking'}</span></div>
+        {liveStatus?.githubProgress&&liveStatus.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label="Build steps completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,Math.round(liveStatus.githubProgress.completedSteps/liveStatus.githubProgress.totalSteps*100))}><span style={{width:`${Math.min(100,Math.round(liveStatus.githubProgress.completedSteps/liveStatus.githubProgress.totalSteps*100))}%`}}/></div>}
+        <p>{liveStatus?.githubProgress?.currentStep?`Current step: ${liveStatus.githubProgress.currentStep}`:liveStatus?.githubProgress?.runStatus==='queued'?'The request is waiting for a build runner.':'The PIN is active; this page checks status automatically.'}</p>
         {liveStatus?.githubBuildStartedAt&&<small>Build started {new Date(liveStatus.githubBuildStartedAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.</small>}
         <small>Status refreshes automatically. Step count is progress, not a time percentage.</small>
       </div>}
@@ -1394,8 +1408,9 @@ function CreatePage() {
         estimateMinutes={cfg.data?.buildEstimateMinutes??60}
         estimateSource={cfg.data?.buildEstimateSource}
         startedAt={liveStatus?.githubBuildStartedAt}
+        runnerPending={liveStatus?.githubProgress?.runStatus==='queued'}
         now={estimateNow}
-        queuePosition={queueNumber}
+        queuePosition={buildStatus==='queued'?queueNumber:null}
       />}
       <p className="playstore-retention-copy">We keep your app profile, including its logo and selected settings, for up to 14 days after your request. Starting a Google Play package build renews that 14-day period. Your PIN’s customer build and download access has a separate expiry. Keep the PIN and share it with us when you contact us about publishing.</p>
       <div className="success-actions">
@@ -1694,24 +1709,28 @@ function StatusPage() {
    const downloadFeeUsd=config.data?.downloadFeeUsd ?? 5;
   const estimateMinutes=config.data?.buildEstimateMinutes ?? 60;
   const statusQueueNumber=status?.queueNumber??null;
-  const estimatedWaitMinutes=status?.estimatedWaitMinutes??(statusQueueNumber??1)*estimateMinutes;
+   const estimatedWaitMinutes=status?.estimatedWaitMinutes??(status?.status==='queued'?(statusQueueNumber??1)*estimateMinutes:estimateMinutes);
    const buildStartedAt=status?.githubBuildStartedAt?new Date(status.githubBuildStartedAt):null;
    const buildElapsedMinutes=buildStartedAt?Math.max(0,Math.floor((now-buildStartedAt.getTime())/60_000)):null;
    const githubProgressPercent=status?.githubProgress&&status.githubProgress.totalSteps>0
      ?Math.min(100,Math.round(status.githubProgress.completedSteps/status.githubProgress.totalSteps*100)):0;
-   const githubProgressMessage=status?.githubProgress?.runStatus==='queued'
-     ?'Waiting for a GitHub runner to start this build.'
+    const githubProgressMessage=status?.githubProgress?.runStatus==='queued'
+      ?'Waiting for a build runner to start this build.'
      :status?.githubProgress?.runStatus==='completed'&&status.githubProgress.conclusion==='success'
-       ?'GitHub finished the workflow; the app upload is being confirmed.'
+        ?'The build finished; the app upload is being confirmed.'
        :status?.githubProgress?.runStatus==='completed'
-         ?'GitHub stopped this workflow. The request status is being synchronized.'
+          ?'The build stopped. The request status is being synchronized.'
          :status?.githubProgress?.currentStep
            ?`Current step: ${status.githubProgress.currentStep}`
-           :'GitHub Actions is preparing the build.';
+            :'Preparing the build.';
   const estimatedReadyAt=status
     ? status.estimatedReadyAt
       ? new Date(status.estimatedReadyAt)
-      : new Date(new Date(status.createdAt).getTime()+estimatedWaitMinutes*60_000)
+       : status.status==='queued'
+         ? new Date(new Date(status.buildQueueEnteredAt).getTime()+estimatedWaitMinutes*60_000)
+         : status.status==='building'&&status.githubBuildStartedAt
+           ? new Date(Date.parse(status.githubBuildStartedAt)+estimateMinutes*60_000)
+           : null
     : null;
    const canContactUnlockSupport=status?.status==='ready'||status?.status==='failed';
    const unlockMessage=status?.status==='failed'
@@ -1732,7 +1751,7 @@ function StatusPage() {
     const estimateSourceCopy=config.data?.buildEstimateSource==='recent_successes'
       ? `Based on ${config.data.buildEstimateSampleCount} recent successful native APK build${config.data.buildEstimateSampleCount === 1 ? '' : 's'}.`
      : config.data?.buildEstimateSource==='github_unavailable'
-       ? `GitHub build history is temporarily unavailable; using the ${estimateMinutes}-minute fallback.`
+        ? `Recent build history is temporarily unavailable; using an estimate of ${estimateMinutes} minutes.`
         : `No successful native APK build history is available yet; using the ${estimateMinutes}-minute fallback.`;
    const playStoreContacts=config.data?.contacts.filter(contact=>contact.category==='playstore_publishing')||[];
    const playStoreMessage=(template:string)=>{
@@ -1759,11 +1778,11 @@ function StatusPage() {
       <div className="result-top"><div className="status-app-heading"><img className="status-brand-logo" src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="WebToApp Cloud logo" data-testid="img-status-brand-logo"/><div><div className="eyebrow">BUILD STATUS</div><h2 data-testid="text-status-app-name">{status.appName}</h2></div></div><span className={`status-pill status-${status.status}`} data-testid="status-build">{status.status==='ready'?<Check size={13}/>:<span className="status-dot"/>}{status.status}</span></div>
       <a href={status.websiteUrl} target="_blank" rel="noreferrer" className="site-link" data-testid="link-status-website">{status.websiteUrl}<ExternalLink size={14}/></a>
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
-       {(status.status==='building'||status.status==='queued')&&status.githubProgress&&<div className="github-step-progress" data-testid="github-build-progress" aria-live="polite">
-         <div className="github-step-progress-heading"><b>{status.githubProgress.runStatus==='queued'?'GitHub runner queue':status.githubProgress.runStatus==='completed'?'GitHub workflow':'Live GitHub build progress'}</b><span>{status.githubProgress.totalSteps>0?`${status.githubProgress.completedSteps} of ${status.githubProgress.totalSteps} steps`:status.githubProgress.runStatus}</span></div>
-         {status.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label="GitHub build steps completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={githubProgressPercent}><span style={{width:`${githubProgressPercent}%`}}/></div>}
+        {(status.status==='building'||status.status==='queued')&&status.githubProgress&&<div className="github-step-progress" data-testid="github-build-progress" aria-live="polite">
+          <div className="github-step-progress-heading"><b>{status.githubProgress.runStatus==='queued'?'Waiting for a build runner':status.githubProgress.runStatus==='completed'?'Build workflow':'Live build progress'}</b><span>{status.githubProgress.totalSteps>0?`${status.githubProgress.completedSteps} of ${status.githubProgress.totalSteps} steps`:status.githubProgress.runStatus}</span></div>
+          {status.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label="Build steps completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={githubProgressPercent}><span style={{width:`${githubProgressPercent}%`}}/></div>}
          <p>{githubProgressMessage}</p>
-         {buildElapsedMinutes!==null&&<small>GitHub build started {buildElapsedMinutes} minutes ago.</small>}
+          {buildElapsedMinutes!==null&&<small>Build started {buildElapsedMinutes} minutes ago.</small>}
          {status.githubProgress.totalSteps>0&&<small>Step count is live workflow progress, not a precise time percentage.</small>}
        </div>}
        {(status.status==='building'||status.status==='queued')&&<ApkBuildActivity
@@ -1771,8 +1790,9 @@ function StatusPage() {
           estimateMinutes={estimateMinutes}
           estimateSource={config.data?.buildEstimateSource}
           startedAt={status.githubBuildStartedAt}
+           runnerPending={status.githubProgress?.runStatus==='queued'}
           now={now}
-          queuePosition={statusQueueNumber}
+           queuePosition={status.status==='queued'?statusQueueNumber:null}
         />}
        {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&estimatedWaitMinutes>0&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} ({estimatedReadyAt.toLocaleDateString([], {month:'short',day:'numeric'})}) · about {Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))} minutes left</b><p>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. {statusQueueNumber!==null?`Queue position #${statusQueueNumber}. `:''}{statusQueueNumber!==null&&statusQueueNumber>1?`The queue is busy, with ${statusQueueNumber-1} earlier active request${statusQueueNumber===2?'':'s'} included in the estimate. `:''}This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary. Keep this PIN and check again after the estimated time; there is no need to submit another request.</p></>:<><b>This build is taking longer than the estimate</b><p>The estimate has passed, but your request is still active. Received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. Your PIN remains valid for 73 hours; check again shortly. Do not submit a duplicate request.</p></>}</div></div>}
         {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&estimatedWaitMinutes>0&&<small className="field-help" data-testid="build-estimate-source">{estimateSourceCopy}</small>}

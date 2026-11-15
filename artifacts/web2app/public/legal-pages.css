@@ -51,6 +51,8 @@ a:focus-visible { outline: 3px solid #eab95f; outline-offset: 3px; border-radius
 .legal-about-operator { margin-top: 14px; padding: 22px 24px; border-radius: 16px; background: #203f55; color: #fff; }
 .legal-about-operator h2 { margin: 0 0 8px; font: 600 22px "Space Grotesk",sans-serif; }
 .legal-about-operator p { margin: 0; color: #d4e1e2; font-size: 13px; line-height: 1.75; }
+.legal-ad-slot { width: min(100% - 36px, 850px); margin: 0 auto 40px; }
+.legal-ad-slot:empty { display: none; }
 @media (max-width: 650px) {
   .legal-header-inner { min-height: 64px; }
   .legal-header nav { gap: 10px; }

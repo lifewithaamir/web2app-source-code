@@ -7,7 +7,7 @@ const publicDirectory = path.join(root, 'public');
 const pageFiles = ['about.html', 'privacy-policy.html', 'terms.html'];
 
 describe('public publisher-content pages', () => {
-  it('ships substantive, crawlable pages with canonical metadata and no ad scripts', async () => {
+  it('ships substantive, crawlable pages with controlled content ad slots', async () => {
     const pages = await Promise.all(pageFiles.map(async (file) => [
       file,
       await fs.readFile(path.join(publicDirectory, file), 'utf8'),
@@ -19,7 +19,9 @@ describe('public publisher-content pages', () => {
       expect(html, `${file} is indexable`).toMatch(/name="robots" content="index,follow"/);
       expect(html, `${file} has a canonical URL`).toMatch(/rel="canonical"/);
       expect(html, `${file} has a real main heading`).toMatch(/<h1\b[^>]*>[^<]+/);
-      expect(html, `${file} has no publisher ad script`).not.toMatch(/adsbygoogle|pagead2\.googlesyndication/);
+      expect(html, `${file} keeps the Google loader out of static markup`).not.toMatch(/adsbygoogle|pagead2\.googlesyndication/);
+      expect(html, `${file} loads the page-scoped ad controller in the head`).toContain('<script defer src="/page-ads.js"></script>');
+      expect(html, `${file} has a content-only ad location`).toContain('data-adsense-slot="content"');
       expect(html.length, `${file} has substantial static content`).toBeGreaterThan(1800);
       expect(html).toContain('/privacy-policy');
       expect(html).toContain('/terms');
@@ -43,10 +45,14 @@ describe('public publisher-content pages', () => {
   it('does not load AdSense globally on utility routes through the shared app shell', async () => {
     const index = await fs.readFile(path.join(root, 'index.html'), 'utf8');
     const app = await fs.readFile(path.join(root, 'src/App.tsx'), 'utf8');
+    const pageAds = await fs.readFile(path.join(publicDirectory, 'page-ads.js'), 'utf8');
 
     expect(index).not.toMatch(/adsbygoogle\.js/);
     expect(app).toContain("script[id^=\"webtoapp-adsense-loader-\"]");
     expect(app).toContain('if (document.querySelector');
+    expect(pageAds).toContain("candidate.placement === 'content'");
+    expect(pageAds).toContain('document.head.append(script)');
+    expect(pageAds).not.toContain('innerHTML');
   });
 
   it('serves the static pages on their clean routes and includes them in the sitemap', async () => {

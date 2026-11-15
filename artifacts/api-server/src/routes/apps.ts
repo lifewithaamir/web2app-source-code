@@ -250,17 +250,22 @@ async function getQueueNumber(app: typeof appRequestsTable.$inferSelect): Promis
 async function appStatus(app: typeof appRequestsTable.$inferSelect) {
   const downloadFeeRequired = await isDownloadFeeRequired();
   const isActive = app.status === "queued" || app.status === "building";
-  const queueNumber = isActive ? await getQueueNumber(app) : null;
+  const queueNumber =
+    app.status === "queued" ? await getQueueNumber(app) : null;
   const buildEstimate = await getApkBuildEstimate();
   const estimatedWaitMinutes =
-    queueNumber === null
-      ? null
-      : estimateQueueWaitMinutes(queueNumber, buildEstimate.minutes);
+    app.status === "building"
+      ? buildEstimate.minutes
+      : queueNumber === null
+        ? null
+        : estimateQueueWaitMinutes(queueNumber, buildEstimate.minutes);
   const readyAt =
-    queueNumber === null
-      ? null
-      : app.status === "building" && app.githubBuildStartedAt
+    app.status === "building"
+      ? app.githubBuildStartedAt
         ? app.githubBuildStartedAt.getTime() + buildEstimate.minutes * 60_000
+        : null
+      : queueNumber === null
+        ? null
         : app.buildQueueEnteredAt.getTime() + estimatedWaitMinutes! * 60_000;
   const estimatedReadyAt =
     readyAt === null
