@@ -50,7 +50,7 @@ describe('public publisher-content pages', () => {
     expect(index).not.toMatch(/adsbygoogle\.js/);
     expect(app).toContain("script[id^=\"webtoapp-adsense-loader-\"]");
     expect(app).toContain('if (document.querySelector');
-    expect(pageAds).toContain("candidate.placement === 'content'");
+    expect(pageAds).toContain("['content', 'header', 'footer']");
     expect(pageAds).toContain('document.head.append(script)');
     expect(pageAds).not.toContain('innerHTML');
   });

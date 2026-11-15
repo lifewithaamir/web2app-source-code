@@ -1,22 +1,37 @@
 (() => {
-  const placement = document.querySelector('[data-adsense-slot="content"]');
-  if (!placement) return;
+  const slots = new Map(
+    Array.from(document.querySelectorAll('[data-adsense-slot]')).map((slot) => [
+      slot.dataset.adsenseSlot,
+      slot,
+    ]),
+  );
+  if (!slots.size) return;
 
   fetch('/api/public/config', { headers: { Accept: 'application/json' } })
     .then((response) => (response.ok ? response.json() : null))
     .then((config) => {
-      const unit = Array.isArray(config?.activeAds)
-        ? config.activeAds.find((candidate) =>
-            candidate?.isActive !== false &&
-            candidate.placement === 'content' &&
-            /^ca-pub-\d{16,20}$/.test(candidate.clientId ?? '') &&
-            /^\d{6,20}$/.test(candidate.slotId ?? ''),
-          )
-        : null;
+      const unitIsUsable = (candidate) =>
+        candidate?.isActive !== false &&
+        ['header', 'content', 'footer'].includes(candidate.placement) &&
+        slots.has(candidate.placement) &&
+        /^ca-pub-\d{16,20}$/.test(candidate.clientId ?? '') &&
+        /^\d{6,20}$/.test(candidate.slotId ?? '');
+      const activeUnits = Array.isArray(config?.activeAds)
+        ? config.activeAds.filter(unitIsUsable)
+        : [];
+      const unit = ['content', 'header', 'footer']
+        .map((placementName) =>
+          activeUnits.find((candidate) => candidate.placement === placementName),
+        )
+        .find(Boolean);
       if (!unit) {
-        placement.remove();
+        slots.forEach((slot) => slot.remove());
         return;
       }
+      const placement = slots.get(unit.placement);
+      slots.forEach((slot) => {
+        if (slot !== placement) slot.remove();
+      });
 
       const ad = document.createElement('ins');
       ad.className = 'adsbygoogle';
@@ -47,5 +62,5 @@
       adsWindow.adsbygoogle = adsWindow.adsbygoogle || [];
       adsWindow.adsbygoogle.push({});
     })
-    .catch(() => placement.remove());
+    .catch(() => slots.forEach((slot) => slot.remove()));
 })();

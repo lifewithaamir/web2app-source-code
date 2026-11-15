@@ -503,11 +503,11 @@ function Footer({ ads = false }: { ads?: boolean }) {
             )}
           </div>
           <div className="footer-bottom">
-            <span>© {year} WebToApp Cloud. {t('All rights reserved.')}</span>
-            <span className="footer-credit">
-              Developed by <strong>CH Aamir Habib</strong>
-            </span>
-            <span className="footer-right">Built for a good first launch.</span>
+            <span className="footer-copyright">© {year} WebToApp Cloud. {t('All rights reserved.')}</span>
+            <div className="footer-attribution">
+              <span className="footer-credit">Developed by <strong>CH Aamir Habib</strong></span>
+              <span className="footer-right">· Built for a good first launch.</span>
+            </div>
           </div>
         </div>
       </footer></LocalizedTree>
@@ -3321,7 +3321,7 @@ function AdminGoogleAds() {
   const begin=(item?:AdminAdUnit)=>{setEditing(item||null);setName(item?.name||'');setPlacement(item?.placement||'content');setSnippet(item?.codeSnippet||'');setActive(item?.isActive??true);setOpen(true);};
   const save=(e:FormEvent)=>{e.preventDefault();const data:AdminAdUnitInput={name:name.trim(),placement,codeSnippet:snippet,isActive:active};const done=()=>{qc.invalidateQueries({queryKey:getListAdminAdUnitsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});reset();};if(editing)update.mutate({id:editing.id,data},{onSuccess:done});else create.mutate({data},{onSuccess:done});};
   const deleteUnit=(item:AdminAdUnit)=>{if(confirm(`Delete the ad unit “${item.name}”?`))remove.mutate({id:item.id},{onSuccess:()=>{qc.invalidateQueries({queryKey:getListAdminAdUnitsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
-  return <AdminGate><AdminShell active="ads"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC MONETIZATION</div><h1>Google AdSense units</h1><p>Manage validated ad placements. Only active units appear on public pages.</p></div><button className="btn-primary" onClick={()=>begin()} data-testid="button-add-ad-unit"><Plus size={16}/> Add ad unit</button></div>
+  return <AdminGate><AdminShell active="ads"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC MONETIZATION</div><h1>Google AdSense units</h1><p>Active header, content, and footer placements can appear on the homepage and informational pages. Build forms, PIN status, and admin screens stay ad-free.</p></div><button className="btn-primary" onClick={()=>begin()} data-testid="button-add-ad-unit"><Plus size={16}/> Add ad unit</button></div>
     <div className="ad-placement-summary">{(['header','sidebar','content','footer'] as const).map(place=><div key={place}><span>{place}</span><b>{query.data?.filter(unit=>unit.placement===place&&unit.isActive).length??'—'}</b><small>active</small></div>)}</div>
     {query.isLoading?<div className="settings-skeleton"><i/><i/><i/></div>:query.isError?<LoadError retry={()=>isUnauthorizedApiError(query.error)?window.location.assign(`${import.meta.env.BASE_URL}admin/login`):query.refetch()} message={isUnauthorizedApiError(query.error)?'Admin session expired. Sign in again to load ad units.':`Ad units could not be loaded. ${errorMessage(query.error)}`}/>:!query.data?.length?<div className="settings-empty card-surface" data-testid="empty-ad-units"><span><Megaphone/></span><div><b>No ad units configured</b><p>Add a validated AdSense snippet to begin serving ads in public placements.</p></div></div>:<div className="settings-list">{query.data.map(unit=><article className="setting-row card-surface ad-setting-row" key={unit.id} data-testid={`ad-unit-${unit.id}`}><div className="setting-kind"><span className={`active-dot ${unit.isActive?'':'inactive'}`}/><div><b>{unit.name}</b><small>{unit.placement} placement · {unit.clientId} · slot {unit.slotId} · {unit.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>begin(unit)} aria-label={`Edit ${unit.name}`} data-testid={`button-edit-ad-${unit.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>deleteUnit(unit)} aria-label={`Delete ${unit.name}`} data-testid={`button-delete-ad-${unit.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
     {(create.isError||update.isError||remove.isError)&&<div className="error-box admin-action-error" role="alert" data-testid="state-ad-unit-error">The ad unit could not be saved or removed. Check the validated AdSense snippet and try again.</div>}
