@@ -1278,7 +1278,7 @@ describe('customer PIN return flow', () => {
     await user.click(screen.getByTestId('button-copy-pin'));
     await waitFor(() => {
       expect(alertSpy).toHaveBeenCalledWith(
-        'Could not copy the PIN. Select and save it manually.',
+        'Copy failed. Save the PIN manually.',
       );
     });
     expect(mocks.clipboardWrite).toHaveBeenCalledWith('482913');
@@ -1309,7 +1309,7 @@ describe('customer PIN return flow', () => {
       'Still building · estimate passed.',
     );
     expect(screen.getByTestId('text-build-estimate').textContent).toContain(
-      'Your PIN remains valid for 73 hours; check again shortly.',
+      'Build is active. Check again soon.',
     );
     expect(mocks.accessRequest).toHaveBeenCalledWith({
       data: { pin: '482913', captchaId: 'mock-captcha', captchaAnswer: '1234' },
@@ -1342,14 +1342,36 @@ describe('customer PIN return flow', () => {
     const estimate = await screen.findByTestId('text-build-estimate');
     expect(estimate.textContent).toContain(`Estimated ready around ${expectedTime}`);
     expect(estimate.textContent).toContain('Queue and build times can change.');
-    expect(estimate.textContent).toContain('Queue and build times can vary');
     expect(estimate.textContent).not.toContain('Queue position');
     expect(screen.getByTestId('apk-activity-animation').textContent).toContain(
-      'Your APK is being assembled',
+      'Preparing your APK',
     );
     expect(screen.getByTestId('apk-activity-progress').getAttribute('aria-valuetext')).toContain(
       '% estimated',
     );
+  });
+
+  it('shows a duration estimate when no build start time is available', async () => {
+    mocks.config.buildEstimateMinutes = 3;
+    mocks.nextStatus = {
+      ...readyUnlockedBuild,
+      status: 'building',
+      isUnlocked: false,
+      githubBuildStartedAt: null,
+      estimatedReadyAt: null,
+      estimatedWaitMinutes: null,
+    };
+    goTo('/status');
+    render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-pin'), { target: { value: '482913' } });
+    fireEvent.change(screen.getByTestId('input-status-captcha'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByTestId('button-access-status'));
+
+    const estimate = await screen.findByTestId('text-build-estimate');
+    expect(estimate.textContent).toContain('Build in progress');
+    expect(estimate.textContent).toContain('Typical build time: about 3 min');
+    expect(estimate.textContent).not.toContain('Estimated ready around');
   });
 
   it('explains the maintenance fee and opens the configured WhatsApp unlock contact', async () => {

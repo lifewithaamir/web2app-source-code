@@ -1364,7 +1364,7 @@ function CreatePage() {
     const estimateBasis = cfg.data?.buildEstimateSource === 'recent_successes'
       ? `Based on ${cfg.data.buildEstimateSampleCount} recent build${cfg.data.buildEstimateSampleCount === 1 ? '' : 's'}.`
       : 'Using a fallback estimate.';
-    const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Could not copy the PIN. Select and save it manually.');}};
+    const copyPin=async()=>{try{await navigator.clipboard.writeText(complete.pin);setPinCopied(true);window.setTimeout(()=>setPinCopied(false),2000);}catch{alert('Copy failed. Save the PIN manually.');}};
     const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
     const publishingMessage=formatContactMessage(publishingContact?.messageTemplate??'',{
       pin:complete.pin,
