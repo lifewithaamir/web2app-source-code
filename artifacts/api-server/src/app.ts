@@ -98,6 +98,7 @@ const publicContentPages = new Map([
   ["/privacy-policy", "privacy-policy.html"],
   ["/terms", "terms.html"],
 ]);
+const noindexPublicRoutes = new Set(["/create", "/status"]);
 app.use((req, res, next) => {
   if (req.method !== "GET" && req.method !== "HEAD") {
     next();
@@ -161,6 +162,10 @@ app.use((req, res, next) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
+  const routePath = req.path.length > 1 ? req.path.replace(/\/+$/, "") : req.path;
+  if (!isAdminPage && noindexPublicRoutes.has(routePath)) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
   res.type("html").send(indexContent);
 });
 

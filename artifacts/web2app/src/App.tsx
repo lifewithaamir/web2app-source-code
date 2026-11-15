@@ -569,6 +569,74 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
     setLink('alternate', canonical, 'x-default');
   }, [title, description, noindex, siteUrl, location, language, t]);
 }
+function ApkBuildActivity({
+  status,
+  estimateMinutes,
+  startedAt,
+  now,
+  queuePosition,
+}: {
+  status: 'queued' | 'building';
+  estimateMinutes: number;
+  startedAt?: string | null;
+  now: number;
+  queuePosition: number | null;
+}) {
+  const safeEstimateMinutes = Math.max(1, Math.ceil(estimateMinutes));
+  const startedAtMs = startedAt ? Date.parse(startedAt) : Number.NaN;
+  const elapsedMs = status === 'building' && Number.isFinite(startedAtMs)
+    ? Math.max(0, now - startedAtMs)
+    : null;
+  const estimatedProgress = elapsedMs === null
+    ? null
+    : Math.min(94, Math.max(6, Math.round(elapsedMs / (safeEstimateMinutes * 60_000) * 100)));
+  const minutesLeft = elapsedMs === null
+    ? safeEstimateMinutes
+    : Math.max(0, Math.ceil((safeEstimateMinutes * 60_000 - elapsedMs) / 60_000));
+  const elapsedMinutes = elapsedMs === null ? null : Math.floor(elapsedMs / 60_000);
+  const takingLonger = elapsedMs !== null && minutesLeft === 0;
+
+  return <section
+    className={`apk-activity-card ${status === 'building' ? 'is-building' : 'is-queued'}`}
+    data-testid="apk-activity-animation"
+    aria-label={status === 'building' ? 'Estimated APK build activity' : 'APK build queue activity'}
+  >
+    <div className="apk-activity-art" aria-hidden="true">
+      <span className="apk-activity-glow"/>
+      <span className="apk-activity-package"><b>APK</b><i/><i/><i/></span>
+      <span className="apk-activity-spark apk-activity-spark-one"/>
+      <span className="apk-activity-spark apk-activity-spark-two"/>
+    </div>
+    <div className="apk-activity-content">
+      <div className="eyebrow">{status === 'building' ? 'APP ASSEMBLY' : 'BUILD QUEUE'}</div>
+      <h3>{status === 'building' ? 'Your APK is being assembled' : 'Your build is waiting for a runner'}</h3>
+      <p>
+        {status === 'queued'
+          ? `Queue position ${queuePosition === null ? 'is updating' : `#${queuePosition}`}. Once a runner starts, recent APK builds take about ${safeEstimateMinutes} minutes.`
+          : takingLonger
+            ? `This build has passed the recent ${safeEstimateMinutes}-minute estimate, but it is still active and will keep updating.`
+            : elapsedMs === null
+              ? `Recent successful APK builds take about ${safeEstimateMinutes} minutes. The live build timer will appear as soon as GitHub reports its start.`
+              : `About ${minutesLeft} minute${minutesLeft === 1 ? '' : 's'} left by estimate; this build has been running for ${elapsedMinutes} minute${elapsedMinutes === 1 ? '' : 's'}.`}
+      </p>
+      <div
+        className={`apk-activity-meter ${estimatedProgress === null ? 'is-indeterminate' : ''}`}
+        role="progressbar"
+        aria-label={estimatedProgress === null ? 'APK build activity' : 'Estimated APK build progress'}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={estimatedProgress ?? undefined}
+        aria-valuetext={estimatedProgress === null ? 'Build activity in progress' : `${estimatedProgress}% estimated`}
+        data-testid="apk-activity-progress"
+      >
+        <span style={estimatedProgress === null ? undefined : { width: `${estimatedProgress}%` }}/>
+      </div>
+      <small>
+        Animated progress is an estimate, not a GitHub percentage. Live GitHub steps appear separately when available; the server confirms when the APK is ready.
+      </small>
+    </div>
+  </section>;
+}
 function AdPlacementBlock({ placement }: { placement: 'header'|'sidebar'|'content'|'footer' }) {
   const { data } = useGetPublicConfig();
   const ads = data?.activeAds?.filter(unit => unit.placement === placement) || [];

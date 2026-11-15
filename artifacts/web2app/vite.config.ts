@@ -114,6 +114,7 @@ const robotsTxt = `${crawlerAgents
 // Keep this list limited to canonical, indexable customer-facing pages.
 // /status is intentionally noindex; admin and API paths are private/non-page routes.
 const publicSitemapPaths = ["/", "/about", "/privacy-policy", "/terms"] as const;
+const noindexPublicRoutes = new Set(["/create", "/status"]);
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${publicSitemapPaths
@@ -143,6 +144,12 @@ const siteMetadataPlugin: Plugin = {
         ? requestPath.slice(basePathPrefix.length) || "/"
         : requestPath;
       const cleanAppPath = appPath.length > 1 ? appPath.replace(/\/+$/, "") : appPath;
+      if (
+        (req.method === "GET" || req.method === "HEAD") &&
+        noindexPublicRoutes.has(cleanAppPath)
+      ) {
+        res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+      }
       if ((req.method === "GET" || req.method === "HEAD") && cleanAppPath === "/privacy.html") {
         res.statusCode = 301;
         res.setHeader("Location", `${basePathPrefix}/privacy-policy`);

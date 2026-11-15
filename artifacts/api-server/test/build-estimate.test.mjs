@@ -40,26 +40,34 @@ test("keeps the build estimate configurable", () => {
   });
 });
 
-test("uses the median of up to seven recent successful runs plus a five-minute buffer", () => {
+test("uses the median of up to seven recent successful runs without a fixed time buffer", () => {
   const estimate = estimateBuildMinutesFromRecentDurations(
     [32.6, 47.3, 36.3, 30.2, 38.1, 29.4, 40.5, 150],
     60,
-    5,
   );
   assert.deepEqual(estimate, {
-    minutes: 42,
+    minutes: 37,
     sampleCount: 7,
     source: "recent_successes",
   });
-  assert.equal(estimateQueueWaitMinutes(3, estimate.minutes), 84);
+  assert.equal(estimateQueueWaitMinutes(3, estimate.minutes), 74);
 });
 
-test("uses the configured estimate until at least three valid runs exist", () => {
-  assert.deepEqual(estimateBuildMinutesFromRecentDurations([25, 30], 60), {
+test("uses the configured fallback only when no successful build duration exists", () => {
+  assert.deepEqual(estimateBuildMinutesFromRecentDurations([], 60), {
     minutes: 60,
-    sampleCount: 2,
+    sampleCount: 0,
     source: "configured_fallback",
   });
+});
+
+test("estimates from one or two recent successful native builds", () => {
+  assert.deepEqual(estimateBuildMinutesFromRecentDurations([2.12, 2.47], 60), {
+    minutes: 3,
+    sampleCount: 2,
+    source: "recent_successes",
+  });
+  assert.equal(estimateBuildMinutesFromRecentDurations([2.12], 60).minutes, 3);
 });
 
 test("rejects invalid build estimate values", () => {

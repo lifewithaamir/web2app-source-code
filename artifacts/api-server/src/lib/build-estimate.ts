@@ -16,7 +16,7 @@ export type BuildEstimate = {
 export function estimateBuildMinutesFromRecentDurations(
   durations: number[],
   fallbackMinutes = buildEstimateMinutesFromEnv(),
-  marginMinutes = 5,
+  marginMinutes = 0,
 ): BuildEstimate {
   const samples = durations
     .filter(
@@ -25,7 +25,7 @@ export function estimateBuildMinutesFromRecentDurations(
     )
     .slice(0, 7);
 
-  if (samples.length < 3) {
+  if (samples.length === 0) {
     return {
       minutes: fallbackMinutes,
       sampleCount: samples.length,
