@@ -1,4 +1,4 @@
-const CACHE_NAME = "web2app-shell-v4";
+const CACHE_NAME = "web2app-shell-v5";
 const SCOPE_URL = new URL(self.registration.scope);
 const ADMIN_ROOT_PATH = new URL("admin", SCOPE_URL).pathname.replace(/\/$/, "");
 const SHELL_URLS = [

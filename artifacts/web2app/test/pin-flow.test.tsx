@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   captcha: { id: 'mock-captcha', imageDataUrl: 'data:image/png;base64,AA==' },
   currentStatus: null as unknown,
   nextStatus: null as unknown,
+  createResponse: null as unknown,
   adminAuthenticated: false,
   adminSessionError: null as unknown,
   adminLogoutError: null as unknown,
@@ -342,7 +343,7 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
       reset: vi.fn(),
       mutate: (input: unknown, callbacks: { onSuccess: (response: unknown) => void }) => {
         mocks.createRequest(input);
-        callbacks.onSuccess({
+        callbacks.onSuccess(mocks.createResponse ?? {
           pin: '482913',
           status: 'queued',
           expiresAt: '2026-10-28T12:00:00.000Z',
@@ -481,6 +482,7 @@ beforeEach(() => {
   mocks.adminContacts = [];
   mocks.currentStatus = null;
   mocks.nextStatus = null;
+  mocks.createResponse = null;
   mocks.adminAuthenticated = false;
   mocks.adminSessionError = null;
   mocks.adminLogoutError = null;
@@ -1144,24 +1146,64 @@ describe('customer PIN return flow', () => {
 
     expect((await screen.findByTestId('text-created-pin')).textContent).toContain('482913');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your app is in the queue.');
-    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('QUEUE POSITION');
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('QUEUE');
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain('#2');
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'Estimated wait: about 50 minutes',
+      'Estimated wait: ~50 min',
     );
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
-      'Based on 3 recent successful native APK builds',
+      'Based on 3 recent builds',
     );
-    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('Keep this page open for updates');
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('Estimate includes the current queue');
     expect(screen.getByTestId('created-build-progress')).toBeTruthy();
     expect(screen.getByTestId('apk-activity-animation')).toBeTruthy();
     expect(screen.getByTestId('notice-build-estimate').querySelector('small')).toBeNull();
-    expect(screen.getByTestId('link-view-status').textContent).toContain('I have a PIN');
+    expect(screen.getByTestId('link-view-status').textContent).toContain('Track build');
 
     await user.click(screen.getByTestId('button-copy-pin'));
     expect(mocks.clipboardWrite).toHaveBeenCalledWith('482913');
     expect((await screen.findByTestId('button-copy-pin')).textContent).toContain('PIN copied');
     expect(mocks.createRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a short build-time estimate when the live build has no ETA', async () => {
+    const user = userEvent.setup();
+    mocks.config.buildEstimateMinutes = 3;
+    mocks.config.buildEstimateSampleCount = 5;
+    mocks.config.buildEstimateSource = 'recent_successes';
+    mocks.createResponse = {
+      pin: '482913',
+      status: 'queued',
+      expiresAt: '2026-10-28T12:00:00.000Z',
+      createdAt: '2026-10-28T11:00:00.000Z',
+      estimatedReadyAt: null,
+      queueNumber: null,
+      estimatedWaitMinutes: null,
+    };
+    mocks.currentStatus = {
+      status: 'building',
+      estimatedReadyAt: null,
+      estimatedWaitMinutes: null,
+      githubBuildStartedAt: null,
+      githubProgress: {
+        runStatus: 'in_progress',
+        completedSteps: 8,
+        totalSteps: 25,
+        currentStep: 'Set up Java',
+      },
+    };
+
+    render(<App />);
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain('Typical build: about 3 min');
+    expect(screen.getByTestId('created-build-progress').textContent).toContain('Live build progress');
+    expect(screen.getByTestId('created-build-progress').textContent).not.toContain('GitHub');
+    expect(document.querySelector('.success-page-wrap')).toBeTruthy();
   });
 
   it('automatically opens the PIN download page after the live build becomes ready', async () => {
@@ -1264,7 +1306,7 @@ describe('customer PIN return flow', () => {
       'Northside Bakery',
     );
     expect(screen.getByTestId('text-build-estimate').textContent).toContain(
-      'This build is taking longer than the estimate',
+      'Still building · estimate passed.',
     );
     expect(screen.getByTestId('text-build-estimate').textContent).toContain(
       'Your PIN remains valid for 73 hours; check again shortly.',
@@ -1299,7 +1341,7 @@ describe('customer PIN return flow', () => {
 
     const estimate = await screen.findByTestId('text-build-estimate');
     expect(estimate.textContent).toContain(`Estimated ready around ${expectedTime}`);
-    expect(estimate.textContent).toContain('recent builds take about 3 minutes');
+    expect(estimate.textContent).toContain('Queue and build times can change.');
     expect(estimate.textContent).toContain('Queue and build times can vary');
     expect(estimate.textContent).not.toContain('Queue position');
     expect(screen.getByTestId('apk-activity-animation').textContent).toContain(
