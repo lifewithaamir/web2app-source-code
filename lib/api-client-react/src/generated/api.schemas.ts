@@ -113,6 +113,15 @@ export interface PublicContact {
   messageTemplate: string;
 }
 
+export type PublicConfigBuildEstimateSource = typeof PublicConfigBuildEstimateSource[keyof typeof PublicConfigBuildEstimateSource];
+
+
+export const PublicConfigBuildEstimateSource = {
+  recent_successes: 'recent_successes',
+  configured_fallback: 'configured_fallback',
+  github_unavailable: 'github_unavailable',
+} as const;
+
 export type AdPlacement = typeof AdPlacement[keyof typeof AdPlacement];
 
 
@@ -152,6 +161,12 @@ export interface PublicConfig {
      * @maximum 180
      */
   buildEstimateMinutes: number;
+  /**
+     * @minimum 0
+     * @maximum 7
+     */
+  buildEstimateSampleCount: number;
+  buildEstimateSource: PublicConfigBuildEstimateSource;
   siteUrl: string;
   demoVideoTitle: string;
   /** @nullable */

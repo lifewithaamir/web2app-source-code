@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
     downloadFeeRequired: false,
     playStoreOfferUsd: 0,
     buildEstimateMinutes: 25,
+    buildEstimateSampleCount: 0,
+    buildEstimateSource: 'configured_fallback',
     siteUrl: 'https://webtoappcloud.com',
     demoVideoTitle: 'A quick look at the build process',
     demoVideoEmbedUrl: null,
@@ -454,10 +456,14 @@ function stubLogoImagePreparation() {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   mocks.configError = false;
   mocks.config.downloadFeeUsd = 5;
   mocks.config.downloadFeeRequired = false;
   mocks.config.playStoreOfferUsd = 0;
+  mocks.config.buildEstimateMinutes = 25;
+  mocks.config.buildEstimateSampleCount = 0;
+  mocks.config.buildEstimateSource = 'configured_fallback';
   mocks.config.activeAds = [];
   mocks.config.paymentMethods = [];
   mocks.config.contacts = [];
@@ -664,6 +670,7 @@ describe('app request cooldown', () => {
 
 afterEach(() => {
   cleanup();
+  delete window.WebToApp;
   vi.useRealTimers();
   restoreClipboard?.();
   restoreClipboard = undefined;
@@ -1087,6 +1094,8 @@ describe('customer PIN return flow', () => {
   it('shows the PIN, queue number, and a queue-based estimated wait', async () => {
     const user = userEvent.setup();
     stubClipboardWriteText();
+    mocks.config.buildEstimateSampleCount = 3;
+    mocks.config.buildEstimateSource = 'recent_successes';
 
     render(<App />);
 
@@ -1102,6 +1111,9 @@ describe('customer PIN return flow', () => {
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
       'Estimated wait: about 50 minutes',
     );
+    expect(screen.getByTestId('notice-build-estimate').textContent).toContain(
+      'Based on 3 recent successful GitHub APK builds',
+    );
     expect(screen.getByTestId('notice-build-estimate').textContent).toContain('Keep this page open for live updates');
     expect(screen.getByTestId('created-build-progress')).toBeTruthy();
     expect(screen.getByTestId('notice-build-estimate').querySelector('small')).toBeNull();
@@ -1111,6 +1123,22 @@ describe('customer PIN return flow', () => {
     expect(mocks.clipboardWrite).toHaveBeenCalledWith('482913');
     expect((await screen.findByTestId('button-copy-pin')).textContent).toContain('PIN copied');
     expect(mocks.createRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('automatically opens the PIN download page after the live build becomes ready', async () => {
+    const user = userEvent.setup();
+    mocks.currentStatus = readyUnlockedBuild;
+    goTo('/create');
+    render(<App />);
+
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await user.click(screen.getByTestId('button-submit-app'));
+
+    expect(await screen.findByTestId('button-download-app')).toBeTruthy();
+    expect(screen.getByTestId('text-status-app-name').textContent).toContain('Northside Bakery');
+    expect(window.sessionStorage.getItem('webtoapp:auto-open-current-build')).toBeNull();
   });
 
   it('keeps the form visible and shows progress while rechecking request eligibility', async () => {
@@ -1336,6 +1364,32 @@ describe('customer PIN return flow', () => {
     expect(await screen.findByTestId('form-status-access')).toBeTruthy();
     expect(mocks.logoutRequest.mock.calls.length).toBe(previousLogoutCalls + 1);
     expect((screen.getByTestId('input-pin') as HTMLInputElement).value).toBe('');
+  });
+
+  it('uses Android DownloadManager bridge for the generated APK download', async () => {
+    mocks.nextStatus = readyUnlockedBuild;
+    const downloadFile = vi.fn();
+    window.WebToApp = { downloadFile };
+    goTo('/status');
+    render(<App />);
+
+    fireEvent.change(screen.getByTestId('input-pin'), { target: { value: '482913' } });
+    fireEvent.change(screen.getByTestId('input-status-captcha'), {
+      target: { value: '1234' },
+    });
+    fireEvent.click(screen.getByTestId('button-access-status'));
+    expect(await screen.findByTestId('button-download-app')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('button-download-app'));
+
+    await waitFor(() => {
+      expect(downloadFile).toHaveBeenCalledWith(
+        expect.stringContaining('/api/apps/current/download'),
+        'Northside_Bakery.apk',
+        'application/vnd.android.package-archive',
+      );
+    });
+    expect(await screen.findByText(/Android is preparing your APK download/)).toBeTruthy();
+    delete window.WebToApp;
   });
 
   it('refreshes an open status page on focus when download access changes', async () => {

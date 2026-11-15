@@ -2,8 +2,10 @@ package com.webtoappcloud.wrapper;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -49,6 +51,7 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 4107;
+    private static final int DOWNLOAD_PERMISSION_REQUEST = 4108;
     private static final int PULL_REFRESH_DISTANCE_DP = 96;
     private static final String PWA_AND_PAGE_BRIDGE = ""
         + "(function(){"
@@ -91,6 +94,7 @@ public final class MainActivity extends Activity {
     private ProgressBar pullProgress;
     private TextView backToTop;
     private ValueCallback<Uri[]> fileChooserCallback;
+    private PendingDownload pendingDownload;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private int previousOrientation;
@@ -107,6 +111,22 @@ public final class MainActivity extends Activity {
     private long lastRefreshAt;
     private int backgroundColor = Color.rgb(30, 41, 59);
     private int accentColor = Color.rgb(212, 175, 55);
+
+    private static final class PendingDownload {
+        final String url;
+        final String userAgent;
+        final String contentDisposition;
+        final String mimeType;
+        final String fileName;
+
+        PendingDownload(String url, String userAgent, String contentDisposition, String mimeType, String fileName) {
+            this.url = url;
+            this.userAgent = userAgent;
+            this.contentDisposition = contentDisposition;
+            this.mimeType = mimeType;
+            this.fileName = fileName;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -233,6 +253,7 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setUseWideViewPort(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -384,15 +405,56 @@ public final class MainActivity extends Activity {
     }
 
     private void enqueueDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+        enqueueDownload(url, userAgent, contentDisposition, mimeType, null);
+    }
+
+    private void enqueueDownload(
+        String url, String userAgent, String contentDisposition, String mimeType, String requestedFileName
+    ) {
         try {
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-            String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+            if ((!scheme.equals("https") && !scheme.equals("http")) || uri.getHost() == null) {
+                throw new IllegalArgumentException("Only web downloads are supported.");
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                if (pendingDownload == null) {
+                    pendingDownload = new PendingDownload(
+                        url, userAgent, contentDisposition, mimeType, requestedFileName
+                    );
+                    requestPermissions(
+                        new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                        DOWNLOAD_PERMISSION_REQUEST
+                    );
+                    Toast.makeText(this, "Allow storage access to save this download.", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "A download is already waiting for storage access.", Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+            enqueueDownloadNow(url, userAgent, contentDisposition, mimeType, requestedFileName);
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "This download could not be started.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void enqueueDownloadNow(
+        String url, String userAgent, String contentDisposition, String mimeType, String requestedFileName
+    ) {
+        try {
+            Uri uri = Uri.parse(url);
+            DownloadManager.Request request = new DownloadManager.Request(uri);
+            String fileName = requestedFileName == null || requestedFileName.trim().isEmpty()
+                ? URLUtil.guessFileName(url, contentDisposition, mimeType)
+                : requestedFileName.trim();
+            fileName = sanitizeDownloadFileName(fileName);
             request.setTitle(fileName);
-            request.setDescription("Downloading from " + Uri.parse(url).getHost());
-            request.setMimeType(mimeType);
+            request.setDescription("Downloading from " + uri.getHost());
+            if (mimeType != null && !mimeType.trim().isEmpty()) request.setMimeType(mimeType);
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-            request.addRequestHeader("User-Agent", userAgent);
+            if (userAgent != null && !userAgent.trim().isEmpty()) request.addRequestHeader("User-Agent", userAgent);
             String cookies = CookieManager.getInstance().getCookie(url);
             if (cookies != null) request.addRequestHeader("Cookie", cookies);
             DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
@@ -401,6 +463,46 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Download started.", Toast.LENGTH_SHORT).show();
         } catch (RuntimeException error) {
             Toast.makeText(this, "This download could not be started.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean isAllowedNativeBridgeDownload(String url) {
+        if (webView == null || webView.getUrl() == null) return false;
+        try {
+            Uri target = Uri.parse(url);
+            Uri currentPage = Uri.parse(webView.getUrl());
+            String targetScheme = target.getScheme() == null ? "" : target.getScheme().toLowerCase();
+            String pageScheme = currentPage.getScheme() == null ? "" : currentPage.getScheme().toLowerCase();
+            return targetScheme.equals(pageScheme)
+                && targetScheme.equals("https")
+                && target.getHost() != null
+                && target.getHost().equalsIgnoreCase(currentPage.getHost())
+                && target.getPort() == currentPage.getPort()
+                && "/api/apps/current/download".equals(target.getPath());
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    private String sanitizeDownloadFileName(String fileName) {
+        String sanitized = fileName == null ? "" : fileName.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+        if (sanitized.isEmpty() || sanitized.equals(".") || sanitized.equals("..")) return "download";
+        return sanitized.length() > 120 ? sanitized.substring(0, 120) : sanitized;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != DOWNLOAD_PERMISSION_REQUEST) return;
+        PendingDownload download = pendingDownload;
+        pendingDownload = null;
+        if (download == null) return;
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            enqueueDownloadNow(
+                download.url, download.userAgent, download.contentDisposition, download.mimeType, download.fileName
+            );
+        } else {
+            Toast.makeText(this, "Storage permission was not granted, so the file was not saved.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -556,6 +658,18 @@ public final class MainActivity extends Activity {
     }
 
     private final class NativeBridge {
+        @JavascriptInterface
+        public void downloadFile(String url, String fileName, String mimeType) {
+            mainHandler.post(() -> {
+                if (!isAllowedNativeBridgeDownload(url)) {
+                    Toast.makeText(MainActivity.this, "This download cannot be started from this page.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                String userAgent = webView == null ? null : webView.getSettings().getUserAgentString();
+                enqueueDownload(url, userAgent, null, mimeType, fileName);
+            });
+        }
+
         @JavascriptInterface
         public void postMessage(String message) {
             mainHandler.post(() -> {

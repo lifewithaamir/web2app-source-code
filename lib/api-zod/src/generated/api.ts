@@ -23,6 +23,10 @@ export const HealthCheckResponse = zod.object({
 export const getPublicConfigResponseBuildEstimateMinutesMax = 180;
 export const getPublicConfigResponseBuildEstimateMinutesMultipleOf = 1;
 
+export const getPublicConfigResponseBuildEstimateSampleCountMin = 0;
+export const getPublicConfigResponseBuildEstimateSampleCountMax = 7;
+export const getPublicConfigResponseBuildEstimateSampleCountMultipleOf = 1;
+
 
 
 export const GetPublicConfigResponse = zod.object({
@@ -32,6 +36,8 @@ export const GetPublicConfigResponse = zod.object({
   "downloadFeeRequired": zod.boolean(),
   "playStoreOfferUsd": zod.number(),
   "buildEstimateMinutes": zod.number().min(1).max(getPublicConfigResponseBuildEstimateMinutesMax).multipleOf(getPublicConfigResponseBuildEstimateMinutesMultipleOf),
+  "buildEstimateSampleCount": zod.number().min(getPublicConfigResponseBuildEstimateSampleCountMin).max(getPublicConfigResponseBuildEstimateSampleCountMax).multipleOf(getPublicConfigResponseBuildEstimateSampleCountMultipleOf),
+  "buildEstimateSource": zod.enum(['recent_successes', 'configured_fallback', 'github_unavailable']),
   "siteUrl": zod.string(),
   "demoVideoTitle": zod.string(),
   "demoVideoEmbedUrl": zod.string().nullable(),

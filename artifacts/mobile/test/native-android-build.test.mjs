@@ -43,12 +43,21 @@ test("native wrapper keeps only internet access and opens configured websites", 
   ]);
 
   assert.match(manifest, /android\.permission\.INTERNET/);
-  assert.doesNotMatch(manifest, /READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW/);
+  assert.match(manifest, /android\.permission\.WRITE_EXTERNAL_STORAGE/);
+  assert.match(manifest, /android:maxSdkVersion="28"/);
+  assert.doesNotMatch(manifest, /READ_EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW|screenOrientation="portrait"/);
+  assert.match(manifest, /resizeableActivity="true"/);
   assert.match(activity, /WebViewCompat\.addDocumentStartJavaScript/);
   assert.match(activity, /setJavaScriptEnabled\(true\)/);
   assert.match(activity, /setDomStorageEnabled\(true\)/);
   assert.match(activity, /onShowFileChooser/);
   assert.match(activity, /setDownloadListener/);
+  assert.match(activity, /public void downloadFile\(String url, String fileName, String mimeType\)/);
+  assert.match(activity, /isAllowedNativeBridgeDownload\(url\)/);
+  assert.match(activity, /\/api\/apps\/current\/download/);
+  assert.match(activity, /requestPermissions\(/);
+  assert.match(activity, /CookieManager\.getInstance\(\)\.getCookie\(url\)/);
+  assert.match(activity, /setDestinationInExternalPublicDir/);
   assert.match(activity, /window\.scrollTo/);
   assert.match(gradle, /def appVersionCode = Integer\.valueOf/);
   assert.match(gradle, /versionCode appVersionCode/);

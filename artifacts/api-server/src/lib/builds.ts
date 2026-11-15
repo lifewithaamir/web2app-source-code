@@ -340,7 +340,10 @@ export async function getApkBuildEstimate(): Promise<BuildEstimate> {
       { err: error },
       "Could not calculate the APK estimate from recent successful builds",
     );
-    const value = estimateBuildMinutesFromRecentDurations([], fallback, 5);
+    const value = {
+      ...estimateBuildMinutesFromRecentDurations([], fallback, 5),
+      source: "github_unavailable" as const,
+    };
     apkBuildEstimateCache = {
       expiresAt: Date.now() + APK_BUILD_HISTORY_CACHE_MS,
       value,

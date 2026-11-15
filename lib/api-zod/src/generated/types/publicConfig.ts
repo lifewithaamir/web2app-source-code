@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PublicAdUnit } from './publicAdUnit';
+import type { PublicConfigBuildEstimateSource } from './publicConfigBuildEstimateSource';
 import type { PublicContact } from './publicContact';
 import type { PublicPaymentMethod } from './publicPaymentMethod';
 
@@ -20,6 +21,12 @@ export interface PublicConfig {
      * @maximum 180
      */
   buildEstimateMinutes: number;
+  /**
+     * @minimum 0
+     * @maximum 7
+     */
+  buildEstimateSampleCount: number;
+  buildEstimateSource: PublicConfigBuildEstimateSource;
   siteUrl: string;
   demoVideoTitle: string;
   /** @nullable */

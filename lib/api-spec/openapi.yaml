@@ -1717,12 +1717,13 @@ components:
           minimum: 1
           maximum: 180
         buildEstimateSampleCount:
-          type: integer
+          type: number
+          multipleOf: 1
           minimum: 0
           maximum: 7
         buildEstimateSource:
           type: string
-          enum: [recent_successes, configured_fallback]
+          enum: [recent_successes, configured_fallback, github_unavailable]
         siteUrl:
           type: string
         demoVideoTitle:

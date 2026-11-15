@@ -1275,7 +1275,7 @@ function CreatePage() {
           : isFailed
             ? <><Clock size={17}/><div><b>We couldn’t complete this build.</b><p>No payment is due for a failed build. Your PIN is still shown above if you contact support.</p></div></>
             : showQueueEstimate
-              ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{queueNumber}</strong></div><div className="queue-estimate-copy"><b>{Number.isFinite(liveEstimatedReadyAtMs)&&minutesUntilReady!==null&&liveEstimatedReadyAtMs>estimateNow?`Estimated ready around ${new Date(liveEstimatedReadyAtMs).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · about ${minutesUntilReady} minutes left`:`Estimated wait: about ${estimatedMinutes} minutes`}</b><p>Received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. This estimate updates with the live GitHub build and queue status.</p><p>{estimateBasis} GitHub shows live build steps and elapsed time, but it does not provide an exact remaining-time prediction. Keep this page open; your PIN is saved above.</p></div></>
+              ? <><div className="queue-position-callout"><span>QUEUE POSITION</span><strong>#{queueNumber}</strong></div><div className="queue-estimate-copy"><b>{Number.isFinite(liveEstimatedReadyAtMs)&&minutesUntilReady!==null&&liveEstimatedReadyAtMs>estimateNow?`Estimated ready around ${new Date(liveEstimatedReadyAtMs).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · about ${minutesUntilReady} minutes left`:`Estimated wait: about ${estimatedMinutes} minutes`}</b><p>Received {new Date(complete.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}. This estimate updates with the live GitHub build and queue status.</p><p>{estimateBasis} GitHub shows live build steps and elapsed time, but it does not provide an exact remaining-time prediction. Keep this page open for live updates; your PIN is saved above.</p></div></>
               : <><RefreshCw size={17} className="spin"/><div><b>We’re checking the build as it runs.</b><p>Keep this page open to see progress here. Your PIN stays visible if you need to return later.</p></div></>}
       </div>
       {isActive&&<div className="github-step-progress created-build-progress" data-testid="created-build-progress" aria-live="polite">
@@ -1542,6 +1542,7 @@ function StatusPage() {
   };
   const startDownload = async () => {
     setDownloadStarted(false);
+    setDownloadViaNative(false);
     setDownloadRetentionUpdated(false);
     setDownloadError(null);
     try {
@@ -1549,6 +1550,9 @@ function StatusPage() {
       if (result.error) throw result.error;
       if (!result.data?.available) {
         throw new Error("We couldn't confirm that your APK is available. Please try again shortly.");
+      }
+      if (!status || status.status !== 'ready') {
+        throw new Error('Your APK is not ready to download yet.');
       }
       if (typeof window.WebToApp?.downloadFile === 'function') {
         const downloadUrl = new URL(`${API_BASE_URL}/api/apps/current/download`, window.location.origin).toString();
@@ -1577,6 +1581,7 @@ function StatusPage() {
     setPin('');
     setAnswer('');
     setDownloadStarted(false);
+    setDownloadViaNative(false);
     setDownloadRetentionUpdated(false);
     setDownloadError(null);
     access.reset();
@@ -1624,6 +1629,11 @@ function StatusPage() {
          : status?.status==='ready'
            ? 'Your APK is ready. Download access is currently locked; contact support to request an unlock.'
            : 'Your APK is still being built. You can return with your PIN when it is ready to continue to the download steps.';
+   const estimateSourceCopy=config.data?.buildEstimateSource==='recent_successes'
+     ? `Based on ${config.data.buildEstimateSampleCount} recent successful GitHub APK builds plus a 5-minute buffer.`
+     : config.data?.buildEstimateSource==='github_unavailable'
+       ? `GitHub build history is temporarily unavailable; using the ${estimateMinutes}-minute fallback.`
+       : `Fewer than 3 recent successful GitHub APK builds are available; using the ${estimateMinutes}-minute fallback.`;
    const playStoreContacts=config.data?.contacts.filter(contact=>contact.category==='playstore_publishing')||[];
    const playStoreMessage=(template:string)=>{
      const appPin=status?.pin??pin;
@@ -1657,6 +1667,7 @@ function StatusPage() {
          {status.githubProgress.totalSteps>0&&<small>Step count is live workflow progress, not a precise time percentage.</small>}
        </div>}
       {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&estimatedWaitMinutes>10&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} ({estimatedReadyAt.toLocaleDateString([], {month:'short',day:'numeric'})}) · about {Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))} minutes left</b><p>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. {statusQueueNumber!==null?`Queue position #${statusQueueNumber}. `:''}{statusQueueNumber!==null&&statusQueueNumber>1?`The queue is busy, with ${statusQueueNumber-1} earlier active request${statusQueueNumber===2?'':'s'} included in the estimate. `:''}This estimate is not a guarantee; recent builds take about {estimateMinutes} minutes. Queue and build times can vary. Keep this PIN and check again after the estimated time; there is no need to submit another request.</p></>:<><b>This build is taking longer than the estimate</b><p>The estimate has passed, but your request is still active. Received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}; active for {Math.max(0,Math.floor((now-new Date(status.createdAt).getTime())/60_000))} minutes. Your PIN remains valid for 73 hours; check again shortly. Do not submit a duplicate request.</p></>}</div></div>}
+       {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&estimatedWaitMinutes>10&&<small className="field-help" data-testid="build-estimate-source">{estimateSourceCopy}</small>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.status==='failed'?'We could not complete this build. Please contact support and share your PIN.':errorMessage(status.errorMessage)}</div>}
         <div className={`unlock-panel ${status.status==='ready'&&status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">
           <div className="unlock-panel-copy">

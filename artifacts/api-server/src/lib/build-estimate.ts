@@ -10,7 +10,7 @@ export function buildEstimateMinutesFromEnv(): number {
 export type BuildEstimate = {
   minutes: number;
   sampleCount: number;
-  source: "recent_successes" | "configured_fallback";
+  source: "recent_successes" | "configured_fallback" | "github_unavailable";
 };
 
 export function estimateBuildMinutesFromRecentDurations(
