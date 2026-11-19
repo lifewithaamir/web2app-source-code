@@ -51,8 +51,8 @@ const homepageStructuredData = {
     {
       "@type": "Organization",
       "@id": `${configuredSiteUrl}/#organization`,
-      name: "WebToAppCloud",
-      alternateName: "WebToApp Cloud",
+      name: "WebToApp Cloud",
+      alternateName: "WebToAppCloud",
       url: configuredSiteUrl,
       logo: {
         "@type": "ImageObject",
@@ -65,18 +65,18 @@ const homepageStructuredData = {
       "@type": "WebSite",
       "@id": `${configuredSiteUrl}/#website`,
       url: configuredSiteUrl,
-      name: "WebToAppCloud",
-      alternateName: "WebToApp Cloud",
+      name: "WebToApp Cloud",
+      alternateName: "WebToAppCloud",
       inLanguage: "en",
       publisher: { "@id": `${configuredSiteUrl}/#organization` },
     },
     {
       "@type": ["WebApplication", "SoftwareApplication"],
       "@id": `${configuredSiteUrl}/#web-application`,
-      name: "WebToAppCloud",
-      alternateName: "WebToApp Cloud",
+      name: "WebToApp Cloud",
+      alternateName: "WebToAppCloud",
       url: configuredSiteUrl,
-      description: "Web to App Cloud service converting websites to applications.",
+      description: "Packages a website you own as an Android app while keeping the website as the source of its pages and features.",
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       publisher: { "@id": `${configuredSiteUrl}/#organization` },
@@ -113,7 +113,7 @@ const robotsTxt = `${crawlerAgents
 
 // Keep this list limited to canonical, indexable customer-facing pages.
 // /status is intentionally noindex; admin and API paths are private/non-page routes.
-const publicSitemapPaths = ["/", "/about", "/privacy-policy", "/terms"] as const;
+const publicSitemapPaths = ["/", "/about", "/guides", "/faq", "/contact", "/privacy-policy", "/terms"] as const;
 const noindexPublicRoutes = new Set(["/create", "/status"]);
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -158,11 +158,21 @@ const siteMetadataPlugin: Plugin = {
       }
       const publicPageFiles: Record<string, string> = {
         "/about": "about.html",
+        "/guides": "guides.html",
+        "/faq": "faq.html",
+        "/contact": "contact.html",
         "/privacy-policy": "privacy-policy.html",
         "/terms": "terms.html",
       };
       const publicPageFile = publicPageFiles[cleanAppPath];
       if ((req.method === "GET" || req.method === "HEAD") && publicPageFile) {
+        if (cleanAppPath !== appPath) {
+          const search = new URL(req.url ?? "/", "http://vite.local").search;
+          res.statusCode = 301;
+          res.setHeader("Location", `${basePathPrefix}${cleanAppPath}${search}`);
+          res.end();
+          return;
+        }
         const html = readFileSync(path.resolve(import.meta.dirname, "public", publicPageFile), "utf8");
         const htmlForBasePath = basePathPrefix
           ? html.replace(/(href|src)="\/(?!\/)/g, `$1="${basePathPrefix}/`)
@@ -181,6 +191,25 @@ const siteMetadataPlugin: Plugin = {
       ) {
         const search = new URL(req.url ?? "/", "http://vite.local").search;
         req.url = `${basePathPrefix}/admin/index.html${search}`;
+        next();
+        return;
+      }
+      const isPublicAppRoute = cleanAppPath === "/" || cleanAppPath === "/create" || cleanAppPath === "/status";
+      if (
+        (req.method === "GET" || req.method === "HEAD") &&
+        req.headers.accept?.includes("text/html") &&
+        !isPublicAppRoute &&
+        !path.extname(appPath)
+      ) {
+        const notFoundHtml = readFileSync(path.resolve(import.meta.dirname, "public", "404.html"), "utf8");
+        const htmlForBasePath = basePathPrefix
+          ? notFoundHtml.replace(/(href|src)="\/(?!\/)/g, `$1="${basePathPrefix}/`)
+          : notFoundHtml;
+        res.statusCode = 404;
+        res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.end(req.method === "HEAD" ? undefined : htmlForBasePath);
+        return;
       }
       next();
     });

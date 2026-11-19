@@ -837,7 +837,7 @@ describe('customer PIN return flow', () => {
     expect(publishingMessage).not.toMatch(/PIN|\[Enter PIN\]/i);
     expect(publishingLink.querySelector('.whatsapp-mark')).toBeTruthy();
     expect(document.querySelector('.google-play-mark')).toBeTruthy();
-    expect(document.querySelector('.ad-header ins')).toBeTruthy();
+    expect(document.querySelector('.ad-header ins')).toBeNull();
     expect(document.querySelector('.ad-sidebar ins')).toBeNull();
     expect(document.querySelector('.ad-content ins')).toBeTruthy();
     expect(document.querySelector('.ad-footer ins')).toBeTruthy();

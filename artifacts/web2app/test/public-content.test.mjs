@@ -4,11 +4,26 @@ import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
 const publicDirectory = path.join(root, 'public');
-const pageFiles = ['about.html', 'privacy-policy.html', 'terms.html'];
+const contentPageFiles = [
+  'about.html',
+  'guides.html',
+  'faq.html',
+  'privacy-policy.html',
+  'terms.html',
+];
+const indexableRoutes = [
+  '/',
+  '/about',
+  '/guides',
+  '/faq',
+  '/contact',
+  '/privacy-policy',
+  '/terms',
+];
 
 describe('public publisher-content pages', () => {
-  it('ships substantive, crawlable pages with controlled content ad slots', async () => {
-    const pages = await Promise.all(pageFiles.map(async (file) => [
+  it('ships substantive, crawlable pages with ads only after page content', async () => {
+    const pages = await Promise.all(contentPageFiles.map(async (file) => [
       file,
       await fs.readFile(path.join(publicDirectory, file), 'utf8'),
     ]));
@@ -19,30 +34,41 @@ describe('public publisher-content pages', () => {
       expect(html, `${file} is indexable`).toMatch(/name="robots" content="index,follow"/);
       expect(html, `${file} has a canonical URL`).toMatch(/rel="canonical"/);
       expect(html, `${file} has a real main heading`).toMatch(/<h1\b[^>]*>[^<]+/);
-      expect(html, `${file} keeps the Google loader out of static markup`).not.toMatch(/adsbygoogle|pagead2\.googlesyndication/);
-      expect(html, `${file} loads the page-scoped ad controller in the head`).toContain('<script defer src="/page-ads.js"></script>');
-      expect(html, `${file} has a content-only ad location`).toContain('data-adsense-slot="content"');
+      expect(html, `${file} has social metadata`).toMatch(/property="og:site_name"/);
+      expect(html, `${file} has a Twitter card`).toMatch(/name="twitter:card"/);
+      expect(html, `${file} loads the page-scoped ad controller inside the head`).toMatch(/<head>[\s\S]*<script defer src="\/page-ads\.js"><\/script>[\s\S]*<\/head>/);
+      expect(html, `${file} loads the current publisher script in the head`).toMatch(/<head>[\s\S]*<script async src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-4267720257522503" crossorigin="anonymous"><\/script>[\s\S]*<\/head>/);
+      expect(html, `${file} has a post-content ad slot`).toMatch(/<\/main>\s*<section class="legal-ad-slot" data-adsense-slot="content"/);
+      expect(html, `${file} has no above-content ad slot`).not.toContain('data-adsense-slot="header"');
       expect(html.length, `${file} has substantial static content`).toBeGreaterThan(1800);
       expect(html).toContain('/privacy-policy');
       expect(html).toContain('/terms');
     }
   });
 
-  it('includes the disclosed operator, age and current service providers', async () => {
+  it('keeps operator, provider, and language disclosures accurate', async () => {
+    const about = await fs.readFile(path.join(publicDirectory, 'about.html'), 'utf8');
     const privacy = await fs.readFile(path.join(publicDirectory, 'privacy-policy.html'), 'utf8');
     const terms = await fs.readFile(path.join(publicDirectory, 'terms.html'), 'utf8');
 
+    expect(about).toContain('CH Aamir Habib');
+    expect(about).toContain('six themes');
+    expect(about).toContain('15-language interface');
     expect(privacy).toContain('CH Aamir Habib');
     expect(privacy).toContain('Pakistan');
     expect(privacy).toContain('under 13');
     expect(privacy).toContain('Northflank');
     expect(privacy).toContain('GitHub Actions');
     expect(privacy).toContain('S3-compatible');
+    expect(privacy).toContain('selected language for the WebToApp Cloud website interface');
+    expect(privacy).not.toContain('selected theme and languages');
     expect(terms).toContain('CH Aamir Habib');
+    expect(terms).toContain('generated wrapper’s built-in controls are in English');
+    expect(terms).not.toContain('Language choices apply to the app’s own interface');
     expect(terms).toContain('Google reviews submissions and makes its own decisions');
   });
 
-  it('does not load AdSense globally on utility routes through the shared app shell', async () => {
+  it('keeps AdSense off utility pages and only serves content or footer placements', async () => {
     const index = await fs.readFile(path.join(root, 'index.html'), 'utf8');
     const app = await fs.readFile(path.join(root, 'src/App.tsx'), 'utf8');
     const pageAds = await fs.readFile(path.join(publicDirectory, 'page-ads.js'), 'utf8');
@@ -50,22 +76,58 @@ describe('public publisher-content pages', () => {
     expect(index).not.toMatch(/adsbygoogle\.js/);
     expect(app).toContain("script[id^=\"webtoapp-adsense-loader-\"]");
     expect(app).toContain('if (document.querySelector');
-    expect(pageAds).toContain("['content', 'header', 'footer']");
+    expect(app).not.toContain('AdPlacementBlock placement="header"');
+    expect(app.match(/<PublicFrame ads/g) ?? []).toHaveLength(1);
+    expect(pageAds).toContain("['content', 'footer']");
     expect(pageAds).toContain('document.head.append(script)');
     expect(pageAds).not.toContain('innerHTML');
   });
 
-  it('serves the static pages on their clean routes and includes them in the sitemap', async () => {
+  it('provides a contact route and a noindex 404 page without ads', async () => {
+    const contact = await fs.readFile(path.join(publicDirectory, 'contact.html'), 'utf8');
+    const notFound = await fs.readFile(path.join(publicDirectory, '404.html'), 'utf8');
+    const faq = await fs.readFile(path.join(publicDirectory, 'faq.html'), 'utf8');
+    const app = await fs.readFile(path.join(root, 'src/App.tsx'), 'utf8');
+    expect(contact).toMatch(/<title>WebToApp Cloud Customer Support \| Build and Download Help<\/title>/);
+    expect(contact).toContain('href="/#contact"');
+    expect(contact).not.toContain('page-ads.js');
+    expect(contact).not.toContain('adsbygoogle');
+    expect(notFound).toContain('name="robots" content="noindex,nofollow"');
+    expect(notFound).not.toContain('page-ads.js');
+    expect(notFound).not.toContain('adsbygoogle');
+    expect(faq).toContain('<details id="google-play">');
+    expect(app).not.toContain('Tutorial coming soon');
+  });
+
+  it('serves all public content routes, lists them in the sitemap, and keeps ads.txt valid', async () => {
     const viteConfig = await fs.readFile(path.join(root, 'vite.config.ts'), 'utf8');
     const apiApp = await fs.readFile(path.resolve(root, '../api-server/src/app.ts'), 'utf8');
     const sitemap = viteConfig.slice(viteConfig.indexOf('const publicSitemapPaths'), viteConfig.indexOf('const sitemapXml'));
 
-    for (const route of ['/about', '/privacy-policy', '/terms']) {
+    for (const route of indexableRoutes.filter((item) => item !== '/')) {
       expect(viteConfig).toContain(`"${route}"`);
       expect(apiApp).toContain(`["${route}"`);
       expect(sitemap).toContain(`"${route}"`);
     }
     expect(viteConfig).toContain('privacy.html');
     expect(apiApp).toContain('privacy.html');
+    expect(viteConfig).toContain('res.statusCode = 404');
+    expect(apiApp).toContain('res.status(404).sendFile(notFoundFile)');
+    const adsTxt = await fs.readFile(path.join(publicDirectory, 'ads.txt'), 'utf8');
+    expect(adsTxt.trim()).toBe('google.com, pub-4267720257522503, DIRECT, f08c47fec0942fa0');
+  });
+
+  it('keeps local links in static pages pointed at known routes or shipped assets', async () => {
+    const pageFiles = [...contentPageFiles, 'contact.html', '404.html'];
+    const knownRoutes = new Set([...indexableRoutes, '/create', '/status']);
+    for (const file of pageFiles) {
+      const html = await fs.readFile(path.join(publicDirectory, file), 'utf8');
+      const hrefs = [...html.matchAll(/href="(\/[^"]*)"/g)].map((match) => match[1]);
+      for (const href of hrefs) {
+        const target = href.split(/[?#]/, 1)[0] || '/';
+        if (knownRoutes.has(target)) continue;
+        await expect(fs.access(path.join(publicDirectory, target.slice(1)))).resolves.toBeUndefined();
+      }
+    }
   });
 });

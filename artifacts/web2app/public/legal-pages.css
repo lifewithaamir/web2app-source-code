@@ -53,6 +53,18 @@ a:focus-visible { outline: 3px solid #eab95f; outline-offset: 3px; border-radius
 .legal-about-operator p { margin: 0; color: #d4e1e2; font-size: 13px; line-height: 1.75; }
 .legal-ad-slot { width: min(100% - 36px, 850px); margin: 0 auto 40px; }
 .legal-ad-slot:empty { display: none; }
+.guide-page ol { padding-left: 22px; }
+.guide-page ol li + li { margin-top: 10px; }
+.guide-faq details { margin-top: 9px; padding: 0 15px; border: 1px solid #dce4e0; border-radius: 12px; background: #fff; }
+.guide-faq details[open] { border-color: #b8d4e1; background: #fbfdfc; }
+.guide-faq summary { padding: 15px 0; color: #2b495b; font-size: 13px; font-weight: 800; cursor: pointer; }
+.guide-faq summary:focus-visible { outline: 2px solid #2678c9; outline-offset: 3px; border-radius: 4px; }
+.guide-faq details p { margin: 0 0 15px; }
+.contact-callout { margin-top: 28px; padding: 20px; border: 1px solid #cfe3dc; border-radius: 14px; background: #f0f7f3; }
+.contact-callout strong { color: #264b3a; font: 700 16px/1.3 "Space Grotesk", Manrope, sans-serif; }
+.contact-callout p { margin: 8px 0 14px; }
+.contact-button { display: inline-flex; align-items: center; min-height: 42px; padding: 10px 15px; border-radius: 9px; background: #1f5e86; color: #fff; font-size: 12px; font-weight: 800; text-decoration: none; }
+.contact-button:hover { background: #174969; color: #fff; }
 @media (max-width: 650px) {
   .legal-header-inner { min-height: 64px; }
   .legal-header nav { gap: 10px; }

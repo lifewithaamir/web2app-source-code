@@ -1,4 +1,9 @@
 (() => {
+  const scriptUrl = document.currentScript?.src;
+  const scriptPath = scriptUrl
+    ? new URL(scriptUrl, window.location.href).pathname.replace(/\/page-ads\.js$/, '')
+    : '';
+  const configPath = `${scriptPath}/api/public/config`;
   const slots = new Map(
     Array.from(document.querySelectorAll('[data-adsense-slot]')).map((slot) => [
       slot.dataset.adsenseSlot,
@@ -7,19 +12,19 @@
   );
   if (!slots.size) return;
 
-  fetch('/api/public/config', { headers: { Accept: 'application/json' } })
+  fetch(configPath, { headers: { Accept: 'application/json' } })
     .then((response) => (response.ok ? response.json() : null))
     .then((config) => {
       const unitIsUsable = (candidate) =>
         candidate?.isActive !== false &&
-        ['header', 'content', 'footer'].includes(candidate.placement) &&
+        ['content', 'footer'].includes(candidate.placement) &&
         slots.has(candidate.placement) &&
         /^ca-pub-\d{16,20}$/.test(candidate.clientId ?? '') &&
         /^\d{6,20}$/.test(candidate.slotId ?? '');
       const activeUnits = Array.isArray(config?.activeAds)
         ? config.activeAds.filter(unitIsUsable)
         : [];
-      const unit = ['content', 'header', 'footer']
+      const unit = ['content', 'footer']
         .map((placementName) =>
           activeUnits.find((candidate) => candidate.placement === placementName),
         )

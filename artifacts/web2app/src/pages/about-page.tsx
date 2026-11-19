@@ -13,7 +13,9 @@ export function AboutPage() {
           </Link>
           <nav className="about-nav" aria-label="Main navigation">
             <Link href="/#how">How it works</Link>
-            <a href="/status">Check a build</a>
+            <a href="/guides">Guides</a>
+            <a href="/faq">FAQs</a>
+            <a href="/contact">Support</a>
             <a href="/create" className="about-nav-cta">Start a build <span aria-hidden="true">↗</span></a>
           </nav>
         </div>
@@ -140,7 +142,7 @@ export function AboutPage() {
               <p className="about-eyebrow">A SEPARATE NEXT STEP</p>
               <h2 id="about-play-title">Considering Google Play?</h2>
               <p>An optional package and publishing service is available separately from the website-to-app build. It does not guarantee that an app will be approved or published: Google makes the decision.</p>
-                <a href="/#contact" className="about-inline-link">Ask about the service <span aria-hidden="true">↗</span></a>
+                <a href="/contact" className="about-inline-link">Ask about the service <span aria-hidden="true">↗</span></a>
             </div>
             <div className="about-play-side">
               <span>PACKAGE BUILD</span><i aria-hidden="true" />
@@ -162,7 +164,7 @@ export function AboutPage() {
               <div className="about-operator-links">
                  <a href="/privacy-policy">Privacy policy <span aria-hidden="true">↗</span></a>
                  <a href="/terms">Terms of service <span aria-hidden="true">↗</span></a>
-                 <a href="/#contact">Contact <span aria-hidden="true">↗</span></a>
+                 <a href="/contact">Contact <span aria-hidden="true">↗</span></a>
               </div>
             </div>
           </div>
@@ -192,7 +194,7 @@ export function AboutPage() {
           <nav aria-label="Legal and service links">
              <a href="/privacy-policy">Privacy</a>
              <a href="/terms">Terms</a>
-             <a href="/#contact">Contact</a>
+             <a href="/contact">Contact</a>
           </nav>
           <small>© {new Date().getFullYear()} WebToApp Cloud · Operated by CH Aamir Habib, Pakistan</small>
         </div>

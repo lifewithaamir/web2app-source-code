@@ -410,7 +410,7 @@ function HowItWorksLink({ testId, onNavigate }: { testId: string; onNavigate?: (
   return <a href="/#how" data-testid={testId} onClick={handleClick}>How it works</a>;
 }
 
-function PublicHeader({ ads = false }: { ads?: boolean }) {
+function PublicHeader() {
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
@@ -436,7 +436,7 @@ function PublicHeader({ ads = false }: { ads?: boolean }) {
     };
   }, [open]);
 
-  return <><LocalizedTree><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
+  return <LocalizedTree><div className="public-header-sticky" data-testid="sticky-public-header"><header className="public-header shell">
     <Brand/>
     <PwaInstallControl/>
     <button ref={menuButtonRef} className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="public-navigation" data-testid="button-menu" onClick={() => setOpen((value) => !value)}>{open ? <X/> : <Menu/>}</button>
@@ -446,7 +446,7 @@ function PublicHeader({ ads = false }: { ads?: boolean }) {
       <BuildStartAction className="nav-cta" testId="link-start" onNavigate={() => setOpen(false)}>Start a build <ArrowRight size={15}/></BuildStartAction>
       <SiteLanguageSelect/>
     </nav>
-  </header></div></LocalizedTree>{ads&&<AdPlacementBlock placement="header"/>}</>;
+  </header></div></LocalizedTree>;
 }
 function Footer({ ads = false }: { ads?: boolean }) {
   const { t } = useLanguage();
@@ -469,9 +469,12 @@ function Footer({ ads = false }: { ads?: boolean }) {
             <nav className="footer-nav" aria-label="Footer navigation">
               <span className="footer-label">Explore</span>
               <HowItWorksLink testId="link-footer-how"/>
+              <a href="/guides" data-testid="link-footer-guides">Practical guides</a>
+              <a href="/faq" data-testid="link-footer-faq">FAQs</a>
               <BuildStartAction className="footer-build-start" testId="link-footer-start">Start a build</BuildStartAction>
               <a href="/status" data-testid="link-footer-status">Check a build</a>
               <a href="/about" data-testid="link-footer-about">About WebToApp Cloud</a>
+              <a href="/contact" data-testid="link-footer-contact">Contact and support</a>
             </nav>
             <nav className="footer-nav footer-legal-nav" aria-label="Legal information">
               <span className="footer-label">Information</span>
@@ -515,7 +518,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
   );
 }
 function PublicFrame({ children, ads = false }: { children: ReactNode; ads?: boolean }) {
-  return <div className="public-page"><PublicHeader ads={ads}/><LocalizedTree>{children}</LocalizedTree><Footer ads={ads}/></div>;
+  return <div className="public-page"><PublicHeader/><LocalizedTree>{children}</LocalizedTree><Footer ads={ads}/></div>;
 }
 function usePageMeta(title: string, description: string, noindex = false, siteUrl?: string) {
   const { t, language } = useLanguage();
@@ -644,7 +647,7 @@ function ApkBuildActivity({
     </div>
   </section>;
 }
-function AdPlacementBlock({ placement }: { placement: 'header'|'sidebar'|'content'|'footer' }) {
+function AdPlacementBlock({ placement }: { placement: 'content'|'footer' }) {
   const { data } = useGetPublicConfig();
   const ads = data?.activeAds?.filter(unit => unit.placement === placement) || [];
   const adKey = ads.map(unit => `${unit.id}:${unit.clientId}:${unit.slotId}:${unit.format}:${unit.responsive}`).join('|');
@@ -868,8 +871,8 @@ function Home() {
   const trackContact = useRecordContactClick();
   useHealthCheck();
   usePageMeta(
-    'WebToAppCloud - Convert Web to App Easily',
-    'Turn your website into an Android app with WebToAppCloud. Choose a theme and logo, submit a build request, and track progress with your private PIN.',
+    'Website to Android App Builder | WebToApp Cloud',
+    'Package a website you own as an Android app. Choose a theme and optional logo, save a private PIN, and track your APK build.',
     false,
     cfg.data?.siteUrl,
   );
@@ -1051,10 +1054,10 @@ function Home() {
       </section>
       <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.</p></div><a href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></a></div></section>
       <section className="tutorial-section shell" aria-labelledby="tutorial-heading">
-        <div className="tutorial-copy"><div className="eyebrow">SEE THE FLOW BEFORE YOU START</div><h2 id="tutorial-heading">{cfg.data?.demoVideoTitle||'A quick look at the build process'}</h2><p>From the first website details to a ready-to-install Android package, here is what to expect at each step.</p><div className="tutorial-facts"><span><Check size={15}/> Keep your PIN private</span><span><Check size={15}/> Build records retained for 73 hours</span></div></div>
-        <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<><iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/><div className="video-media-caption"><div><span>VIDEO WALKTHROUGH</span><b>{cfg.data.demoVideoTitle||'A quick look at the build process'}</b></div><a href={cfg.data.demoVideoEmbedUrl} target="_blank" rel="noopener noreferrer">Open tutorial <ExternalLink size={13}/></a></div></>:<div className="video-empty"><span><Play size={23}/></span><b>Tutorial coming soon</b><small>For now, start a request and follow the three steps above.</small><BuildStartAction className="btn-quiet" testId="link-tutorial-create">Start a build <ArrowRight size={15}/></BuildStartAction></div>}</div>
+        <div className="tutorial-copy"><div className="eyebrow">SEE THE FLOW BEFORE YOU START</div><h2 id="tutorial-heading">{cfg.data?.demoVideoTitle||'What to have ready before you build'}</h2><p>From the first website details to a ready-to-install Android package, here is what to expect at each step.</p><div className="tutorial-facts"><span><Check size={15}/> Keep your PIN private</span><span><Check size={15}/> Build records retained for 73 hours</span></div></div>
+        <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<><iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/><div className="video-media-caption"><div><span>VIDEO WALKTHROUGH</span><b>{cfg.data.demoVideoTitle||'A quick look at the build process'}</b></div><a href={cfg.data.demoVideoEmbedUrl} target="_blank" rel="noopener noreferrer">Open tutorial <ExternalLink size={13}/></a></div></>:<div className="video-empty"><span><Check size={23}/></span><b>Have the key details ready</b><small>Your website URL and app name are required. A logo is optional; save the PIN shown after you submit.</small><BuildStartAction className="btn-quiet" testId="link-tutorial-create">Start a build <ArrowRight size={15}/></BuildStartAction></div>}</div>
       </section>
-      <section className="faq-section shell"><div><div className="eyebrow">GOOD TO KNOW</div><h2>Clear answers.<br/><em>No fine print.</em></h2><p>Useful details before you send a request.</p></div><div className="faq-list">{faq.map(([question,answer],index)=><details key={question}><summary data-testid={`summary-faq-${index}`}>{question}<span>+</span></summary><p>{answer}</p></details>)}</div></section>
+      <section className="faq-section shell"><div><div className="eyebrow">GOOD TO KNOW</div><h2>Clear answers.<br/><em>No fine print.</em></h2><p>Useful details before you send a request.</p></div><div className="faq-list">{faq.map(([question,answer],index)=><details key={question}><summary data-testid={`summary-faq-${index}`}>{question}<span>+</span></summary><p>{answer}</p></details>)}<p className="faq-more-links">Need more detail? <a href="/guides">Read the website-to-Android guide</a> or <a href="/faq">browse all FAQs</a>.</p></div></section>
       <AdPlacementBlock placement="content"/>
     </main>
     {showBackToTop&&<button type="button" className="back-to-top" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})} aria-label="Back to top" title="Back to top" data-testid="button-back-to-top"><ArrowUp size={18}/></button>}
@@ -3312,16 +3315,16 @@ function AdminGoogleAds() {
   const [open,setOpen]=useState(false);
   const [name,setName]=useState('');const [placement,setPlacement]=useState<AdminAdUnitInput['placement']>('content');const [snippet,setSnippet]=useState('');const [active,setActive]=useState(true);
   const reset=()=>{setEditing(null);setName('');setPlacement('content');setSnippet('');setActive(true);setOpen(false);};
-  const begin=(item?:AdminAdUnit)=>{setEditing(item||null);setName(item?.name||'');setPlacement(item?.placement||'content');setSnippet(item?.codeSnippet||'');setActive(item?.isActive??true);setOpen(true);};
+  const begin=(item?:AdminAdUnit)=>{setEditing(item||null);setName(item?.name||'');setPlacement(item?.placement==='footer'?'footer':'content');setSnippet(item?.codeSnippet||'');setActive(item?.isActive??true);setOpen(true);};
   const save=(e:FormEvent)=>{e.preventDefault();const data:AdminAdUnitInput={name:name.trim(),placement,codeSnippet:snippet,isActive:active};const done=()=>{qc.invalidateQueries({queryKey:getListAdminAdUnitsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});reset();};if(editing)update.mutate({id:editing.id,data},{onSuccess:done});else create.mutate({data},{onSuccess:done});};
   const deleteUnit=(item:AdminAdUnit)=>{if(confirm(`Delete the ad unit “${item.name}”?`))remove.mutate({id:item.id},{onSuccess:()=>{qc.invalidateQueries({queryKey:getListAdminAdUnitsQueryKey()});qc.invalidateQueries({queryKey:getGetPublicConfigQueryKey()});}});};
-  return <AdminGate><AdminShell active="ads"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC MONETIZATION</div><h1>Google AdSense units</h1><p>Active header, content, and footer placements can appear on the homepage and informational pages. Build forms, PIN status, and admin screens stay ad-free.</p></div><button className="btn-primary" onClick={()=>begin()} data-testid="button-add-ad-unit"><Plus size={16}/> Add ad unit</button></div>
-    <div className="ad-placement-summary">{(['header','sidebar','content','footer'] as const).map(place=><div key={place}><span>{place}</span><b>{query.data?.filter(unit=>unit.placement===place&&unit.isActive).length??'—'}</b><small>active</small></div>)}</div>
-    {query.isLoading?<div className="settings-skeleton"><i/><i/><i/></div>:query.isError?<LoadError retry={()=>isUnauthorizedApiError(query.error)?window.location.assign(`${import.meta.env.BASE_URL}admin/login`):query.refetch()} message={isUnauthorizedApiError(query.error)?'Admin session expired. Sign in again to load ad units.':`Ad units could not be loaded. ${errorMessage(query.error)}`}/>:!query.data?.length?<div className="settings-empty card-surface" data-testid="empty-ad-units"><span><Megaphone/></span><div><b>No ad units configured</b><p>Add a validated AdSense snippet to begin serving ads in public placements.</p></div></div>:<div className="settings-list">{query.data.map(unit=><article className="setting-row card-surface ad-setting-row" key={unit.id} data-testid={`ad-unit-${unit.id}`}><div className="setting-kind"><span className={`active-dot ${unit.isActive?'':'inactive'}`}/><div><b>{unit.name}</b><small>{unit.placement} placement · {unit.clientId} · slot {unit.slotId} · {unit.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>begin(unit)} aria-label={`Edit ${unit.name}`} data-testid={`button-edit-ad-${unit.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>deleteUnit(unit)} aria-label={`Delete ${unit.name}`} data-testid={`button-delete-ad-${unit.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
+  return <AdminGate><AdminShell active="ads"><div className="admin-page-heading"><div><div className="eyebrow">PUBLIC MONETIZATION</div><h1>Google AdSense units</h1><p>Only content and footer placements are served on informational pages, after useful page content. Build forms, PIN status, contact, error, and admin screens stay ad-free. Legacy header or sidebar units are not served.</p></div><button className="btn-primary" onClick={()=>begin()} data-testid="button-add-ad-unit"><Plus size={16}/> Add ad unit</button></div>
+     <div className="ad-placement-summary">{(['content','footer'] as const).map(place=><div key={place}><span>{place}</span><b>{query.data?.filter(unit=>unit.placement===place&&unit.isActive).length??'—'}</b><small>active</small></div>)}<div><span>Legacy</span><b>{query.data?.filter(unit=>(unit.placement==='header'||unit.placement==='sidebar')&&unit.isActive).length??'—'}</b><small>not served</small></div></div>
+     {query.isLoading?<div className="settings-skeleton"><i/><i/><i/></div>:query.isError?<LoadError retry={()=>isUnauthorizedApiError(query.error)?window.location.assign(`${import.meta.env.BASE_URL}admin/login`):query.refetch()} message={isUnauthorizedApiError(query.error)?'Admin session expired. Sign in again to load ad units.':`Ad units could not be loaded. ${errorMessage(query.error)}`}/>:!query.data?.length?<div className="settings-empty card-surface" data-testid="empty-ad-units"><span><Megaphone/></span><div><b>No ad units configured</b><p>Add a validated AdSense snippet to begin serving ads after content on public information pages.</p></div></div>:<div className="settings-list">{query.data.map(unit=><article className="setting-row card-surface ad-setting-row" key={unit.id} data-testid={`ad-unit-${unit.id}`}><div className="setting-kind"><span className={`active-dot ${unit.isActive?'':'inactive'}`}/><div><b>{unit.name}</b><small>{unit.placement==='header'||unit.placement==='sidebar'?'Legacy placement — not served':unit.placement} · {unit.clientId} · slot {unit.slotId} · {unit.isActive?'Active':'Inactive'}</small></div></div><div className="row-actions"><button className="icon-button" onClick={()=>begin(unit)} aria-label={`Edit ${unit.name}`} data-testid={`button-edit-ad-${unit.id}`}><Pencil size={16}/></button><button className="icon-button danger-icon" onClick={()=>deleteUnit(unit)} aria-label={`Delete ${unit.name}`} data-testid={`button-delete-ad-${unit.id}`}><Trash2 size={16}/></button></div></article>)}</div>}
     {(create.isError||update.isError||remove.isError)&&<div className="error-box admin-action-error" role="alert" data-testid="state-ad-unit-error">The ad unit could not be saved or removed. Check the validated AdSense snippet and try again.</div>}
     {open&&<div className="modal-backdrop" role="presentation" onClick={reset}><div className="settings-modal card-surface" role="dialog" aria-modal="true" aria-labelledby="ad-modal-title" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">ADSENSE UNIT</div><h2 id="ad-modal-title">{editing?'Edit ad unit':'Add ad unit'}</h2></div><button className="icon-button" onClick={reset} aria-label="Close dialog" data-testid="button-close-ad-modal"><X/></button></div>
       <form onSubmit={save} className="settings-form"><label><span className="label">Unit name</span><input className="field" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} placeholder="Homepage content placement" data-testid="input-ad-name"/></label>
-        <label><span className="label">Public placement</span><select className="field" value={placement} onChange={e=>setPlacement(e.target.value as AdminAdUnitInput['placement'])} data-testid="select-ad-placement"><option value="header">Header</option><option value="sidebar">Sidebar</option><option value="content">Content</option><option value="footer">Footer</option></select></label>
+         <label><span className="label">Public placement</span><select className="field" value={placement} onChange={e=>setPlacement(e.target.value as AdminAdUnitInput['placement'])} data-testid="select-ad-placement"><option value="content">After page content</option><option value="footer">Footer</option></select><small className="field-help">Ads are not shown on build, status, contact, error, or admin screens.</small></label>
         <label><span className="label">Canonical AdSense code snippet</span><textarea className="field ad-code-field font-mono" rows={7} required minLength={20} maxLength={10000} value={snippet} onChange={e=>setSnippet(e.target.value)} placeholder="Paste the AdSense unit snippet provided by Google" data-testid="input-ad-code"/></label>
         <p className="field-help safety-note"><ShieldCheck size={14}/> Snippet is sent to the API for validation and is never executed or inserted into the page. Public ads render using validated client and slot IDs with Google's fixed script URL.</p>
         <label className="active-toggle"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)} data-testid="input-ad-active"/> Active on public pages</label>
