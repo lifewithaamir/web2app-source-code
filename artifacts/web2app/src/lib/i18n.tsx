@@ -41,6 +41,11 @@ const localeLoaders: Record<SiteLanguage, () => Promise<{ default: MessageDictio
 
 const STORAGE_KEY = 'webtoappcloud-language';
 const warnedUntranslatedStrings = new Set<string>();
+const preservedTechnicalTerms = new Set([
+  'AAB', 'AAMIR', 'ANDROID', 'APK', 'CH', 'CLOUD', 'GOOGLE', 'HABIB', 'HTTP',
+  'HTTPS', 'IP', 'IPV4', 'JPG', 'PIN', 'PLAY', 'PNG', 'URL', 'WEBP', 'WEBTOAPP',
+  'WHATSAPP',
+]);
 const englishByText = new Map<string, MessageKey[]>();
 for (const [key, text] of Object.entries(ENGLISH_MESSAGES)) {
   const keys = englishByText.get(text) ?? [];
@@ -58,6 +63,12 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 function isSiteLanguage(value: string | null): value is SiteLanguage {
   return SITE_LANGUAGES.some((language) => language.code === value);
+}
+
+function containsUntranslatedWords(source: string) {
+  if (/^(?:https?:\/\/)?(?:[\w-]+\.)+[\w-]+(?:\/\S*)?$/i.test(source.trim())) return false;
+  const words = source.match(/[A-Za-z]{2,}/g) ?? [];
+  return words.some((word) => !preservedTechnicalTerms.has(word.toUpperCase()));
 }
 
 function readSavedLanguage(): SiteLanguage {
@@ -129,6 +140,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         language !== 'en' &&
         dictionary !== null &&
         source.trim().length > 2 &&
+        containsUntranslatedWords(source) &&
         !warnedUntranslatedStrings.has(source)
       ) {
         warnedUntranslatedStrings.add(source);

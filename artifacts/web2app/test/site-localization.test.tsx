@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LanguageProvider, LocalizedTree } from '../src/lib/i18n';
+import { LanguageProvider, LocalizedTree, useLanguage } from '../src/lib/i18n';
 import { ENGLISH_MESSAGES } from '../src/lib/i18n/messages';
 
 afterEach(() => {
@@ -10,6 +10,14 @@ afterEach(() => {
   document.documentElement.lang = 'en';
   document.documentElement.dir = 'ltr';
 });
+
+function LocalizedEstimate() {
+  const { t } = useLanguage();
+  const estimate = t(ENGLISH_MESSAGES.publicEstimatedWaitAtTime)
+    .replace('{time}', '9:30')
+    .replace('{minutes}', '12');
+  return <p data-testid="localized-estimate">{estimate}</p>;
+}
 
 describe('offline public-site translations', () => {
   it.each([
@@ -47,4 +55,23 @@ describe('offline public-site translations', () => {
 
     expect(await screen.findByText('سیدھے اور واضح جواب۔')).toBeTruthy();
   });
+
+  it.each(['de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko'])(
+    'localizes build estimates and preserves placeholders in %s',
+    async (language) => {
+      window.localStorage.setItem('webtoappcloud-language', language);
+      render(
+        <LanguageProvider>
+          <LocalizedEstimate />
+        </LanguageProvider>,
+      );
+
+      const estimate = await screen.findByTestId('localized-estimate');
+      await waitFor(() => expect(estimate.textContent).not.toContain('Estimated ready around'));
+      expect(estimate.textContent).not.toContain('{time}');
+      expect(estimate.textContent).not.toContain('{minutes}');
+      expect(estimate.textContent).toContain('9:30');
+      expect(estimate.textContent).toContain('12');
+    },
+  );
 });

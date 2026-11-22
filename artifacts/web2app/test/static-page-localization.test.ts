@@ -80,6 +80,13 @@ describe('static public page localization', () => {
     }
   });
 
+  it('loads the locale controller on every static public page', async () => {
+    for (const page of pages) {
+      const html = await fs.readFile(path.join(publicDirectory, `${page}.html`), 'utf8');
+      expect(html, `${page} language controller`).toContain('src="/page-i18n.js"');
+    }
+  });
+
   it('loads only the selected locale and caches that bundle for offline visits', async () => {
     const script = await fs.readFile(path.join(process.cwd(), 'src/page-i18n.ts'), 'utf8');
     const serviceWorker = await fs.readFile(path.join(publicDirectory, 'sw.js'), 'utf8');

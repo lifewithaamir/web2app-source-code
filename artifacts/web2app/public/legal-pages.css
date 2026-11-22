@@ -71,9 +71,9 @@ a:focus-visible { outline: 3px solid #eab95f; outline-offset: 3px; border-radius
 [dir="rtl"] .legal-main ul,[dir="rtl"] .legal-about-card ul,[dir="rtl"] .guide-page ol { padding-left: 0; padding-right: 22px; }
 [dir="rtl"] .legal-header-inner,[dir="rtl"] .legal-footer-inner { direction: rtl; }
 @media (max-width: 650px) {
-  .legal-header-inner { min-height: 64px; }
-  .legal-header nav { gap: 10px; }
-  .legal-header nav a { font-size: 10px; }
+  .legal-header-inner { min-height: 64px; flex-wrap: wrap; gap: 4px 10px; padding: 9px 0 7px; }
+  .legal-header nav { flex: 1 0 100%; justify-content: center; gap: 8px 14px; }
+  .legal-header nav a { font-size: 10px; white-space: nowrap; }
   .legal-language-picker select { max-width: 92px; min-height: 32px; padding: 5px 7px; }
   .legal-main { margin-top: 18px; border-radius: 16px; }
   .legal-details,.legal-about-hero,.legal-about-grid { grid-template-columns: 1fr; }

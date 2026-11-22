@@ -23,6 +23,11 @@ const languages = [
 
 const languageStorageKey = 'webtoappcloud-language';
 const languageCodes = new Set(languages.map(([code]) => code));
+const openGraphLocales: Record<string, string> = {
+  en: 'en_US', de: 'de_DE', fr: 'fr_FR', es: 'es_ES', it: 'it_IT', nl: 'nl_NL',
+  pt: 'pt_PT', pl: 'pl_PL', tr: 'tr_TR', ar: 'ar_AR', ur: 'ur_PK', ru: 'ru_RU',
+  zh: 'zh_CN', ja: 'ja_JP', ko: 'ko_KR',
+};
 
 function getLanguage() {
   const requested = new URLSearchParams(location.search).get('lang');
@@ -142,6 +147,8 @@ async function start() {
   const languageInfo = languages.find(([code]) => code === language);
   document.documentElement.lang = language;
   document.documentElement.dir = languageInfo?.[2] ?? 'ltr';
+  const openGraphLocale = document.querySelector<HTMLMetaElement>('meta[property="og:locale"]');
+  if (openGraphLocale) openGraphLocale.content = openGraphLocales[language] ?? 'en_US';
   if (language === 'en') {
     installLanguagePicker(language);
     return;

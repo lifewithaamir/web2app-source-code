@@ -525,7 +525,9 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
   const { t, language } = useLanguage();
   const [location] = useLocation();
   useEffect(() => {
-    document.title = t(title);
+    const localizedTitle = t(title);
+    const localizedDescription = t(description);
+    document.title = localizedTitle;
     const set = (name: string, content: string, property = false) => {
       const selector = property ? `meta[property="${name}"]` : `meta[name="${name}"]`;
       let node = document.head.querySelector<HTMLMetaElement>(selector);
@@ -548,19 +550,24 @@ function usePageMeta(title: string, description: string, noindex = false, siteUr
     const base = (siteUrl || 'https://webtoappcloud.com').replace(/\/+$/, '');
     const pathname = location.split(/[?#]/, 1)[0] || '/';
     const canonical = new URL(pathname, `${base}/`).toString();
-    const socialTitle = title;
-    set('description', t(description));
+    const socialTitle = localizedTitle;
+    set('description', localizedDescription);
     set('robots', noindex ? 'noindex, nofollow, noarchive' : 'index, follow');
     set('og:title', socialTitle, true);
-    set('og:description', description, true);
+    set('og:description', localizedDescription, true);
     set('og:site_name', 'WebToApp Cloud', true);
-    set('og:locale', 'en_US', true);
+    const socialLocale: Record<string, string> = {
+      en: 'en_US', de: 'de_DE', fr: 'fr_FR', es: 'es_ES', it: 'it_IT', nl: 'nl_NL',
+      pt: 'pt_PT', pl: 'pl_PL', tr: 'tr_TR', ar: 'ar_AR', ur: 'ur_PK', ru: 'ru_RU',
+      zh: 'zh_CN', ja: 'ja_JP', ko: 'ko_KR',
+    };
+    set('og:locale', socialLocale[language], true);
     set('og:type', 'website', true);
     set('og:url', canonical, true);
     set('og:image', `${base}/og-image.png`, true);
     set('twitter:card', 'summary_large_image');
     set('twitter:title', socialTitle);
-    set('twitter:description', description);
+    set('twitter:description', localizedDescription);
     set('twitter:image', `${base}/og-image.png`);
     set('twitter:image:alt', 'WebToApp Cloud website-to-Android app preview');
     if (noindex) {
@@ -842,9 +849,10 @@ function LoadError({ retry, message }: { retry: () => unknown | Promise<unknown>
   /></div></LocalizedTree>;
 }
 function Captcha({ image, onRefresh, disabled }: { image?: string; onRefresh: () => void; disabled?: boolean }) {
+  const { t } = useLanguage();
   return <LocalizedTree><div className="captcha-line">
-    <div className="captcha-image" data-testid="captcha-image">{image ? <img src={image} alt="Security check"/> : <span>Loading check…</span>}</div>
-    <button type="button" className="captcha-refresh" onClick={onRefresh} disabled={disabled} aria-busy={disabled} aria-label="Refresh security check" data-testid="button-refresh-captcha"><RefreshCw size={16} className={disabled?'spin':undefined}/></button>
+    <div className="captcha-image" data-testid="captcha-image">{image ? <img src={image} alt={t(ENGLISH_MESSAGES.publicCaptchaAlt)}/> : <span>{t(ENGLISH_MESSAGES.publicCaptchaLoading)}</span>}</div>
+    <button type="button" className="captcha-refresh" onClick={onRefresh} disabled={disabled} aria-busy={disabled} aria-label={t(ENGLISH_MESSAGES.publicCaptchaRefresh)} data-testid="button-refresh-captcha"><RefreshCw size={16} className={disabled?'spin':undefined}/></button>
   </div></LocalizedTree>;
 }
 
@@ -876,8 +884,8 @@ function Home() {
   const trackContact = useRecordContactClick();
   useHealthCheck();
   usePageMeta(
-    'Website to Android App Builder | WebToApp Cloud',
-    'Package a website you own as an Android app. Choose a theme and optional logo, save a private PIN, and track your APK build.',
+    ENGLISH_MESSAGES.publicSeoHomeTitle,
+    ENGLISH_MESSAGES.publicSeoHomeDescription,
     false,
     cfg.data?.siteUrl,
   );
@@ -1109,8 +1117,8 @@ function CreatePage() {
   const cfg = useGetPublicConfig();
   const { t } = useLanguage();
   usePageMeta(
-    'Create an Android App — WebToApp Cloud',
-    'Enter your website URL, choose an app name, theme, and optional logo, then request an Android APK. Save your PIN to track the build and download it when ready.',
+    ENGLISH_MESSAGES.publicSeoCreateTitle,
+    ENGLISH_MESSAGES.publicSeoCreateDescription,
     true,
     cfg.data?.siteUrl,
   );
@@ -1534,7 +1542,7 @@ function CreatePage() {
              <div className="logo-preview-meta"><b>Preview · {logoRatio}</b><small>Fitted without cropping</small></div>
            </div>}
           {logoPreviewUrl&&<div className="logo-actions"><button className="btn-quiet logo-action-button" type="button" onClick={()=>logoInputRef.current?.click()} disabled={logoProcessing||logoUploadPending} data-testid="button-change-logo">Change logo</button><button className="btn-quiet logo-action-button logo-action-remove" type="button" onClick={removeLogo} disabled={logoProcessing||logoUploadPending} data-testid="button-remove-logo">Remove</button></div>}
-          {logoProcessing&&<small className="field-help">Preparing logo preview…</small>}
+          {logoProcessing&&<small className="field-help">{t(ENGLISH_MESSAGES.publicPreparingLogoPreview)}</small>}
            {pendingLogo&&<small className="field-help">A 512 px WebP logo uploads securely when you submit your request. Older browsers use an optimized PNG.</small>}
           {logoUploadError&&<small className="logo-upload-error" role="alert" data-testid="error-logo-upload">{logoUploadError}</small>}
         </div>
@@ -1551,10 +1559,10 @@ function CreatePage() {
         data-testid="button-submit-app"
       >
         {requestSubmissionActive||submit.isPending||eligibilityChecking||logoProcessing||logoUploadPending
-          ? <><RefreshCw size={15} className="spin" aria-hidden="true"/>{eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?'Preparing logo…':logoUploadPending?'Uploading logo…':submit.isPending?'Sending your request…':'Preparing your request…'}</>
+          ? <><RefreshCw size={15} className="spin" aria-hidden="true"/>{eligibilityChecking?t(ENGLISH_MESSAGES.checkingAvailability):logoProcessing?t(ENGLISH_MESSAGES.publicPreparingLogo):logoUploadPending?t(ENGLISH_MESSAGES.publicUploadingLogo):submit.isPending?t(ENGLISH_MESSAGES.sendingRequest):t(ENGLISH_MESSAGES.publicPreparingRequest)}</>
           : <>Request my app <ArrowRight size={17}/></>}
       </button>
-       <p className="form-footnote"><LockKeyhole size={13}/> Your PIN stays on the confirmation screen; build progress updates there automatically{cfg.data?.buildEstimateMinutes?` · ${cfg.data.buildEstimateSource==='recent_successes'?'recent APK builds take about':'fallback estimate is'} ${cfg.data.buildEstimateMinutes} minutes`:''}. App profiles are retained for up to 14 days; starting a Google Play package build renews that period.</p>
+       <p className="form-footnote"><LockKeyhole size={13}/> {t(ENGLISH_MESSAGES.pinAutoUpdatesHint)}{cfg.data?.buildEstimateMinutes?` ${t(cfg.data.buildEstimateSource==='recent_successes'?ENGLISH_MESSAGES.publicRecentBuildEstimate:ENGLISH_MESSAGES.publicTypicalEstimate).replace('{minutes}', String(cfg.data.buildEstimateMinutes))}`:''} {t(ENGLISH_MESSAGES.publicProfileRetention)}</p>
        <p className="request-limit-privacy" data-testid="notice-request-limit-privacy">{t(ENGLISH_MESSAGES.requestLimitPrivacyNotice)}</p>
         </form></div></div>
   </main></PublicFrame>;
@@ -1615,10 +1623,12 @@ function StatusPage() {
     return () => window.removeEventListener('focus', refreshAccess);
   }, [pinVerified, current.refetch]);
   usePageMeta(
-    status ? `Download App #${status.pin} — WebToApp Cloud` : 'Build Status — WebToApp Cloud',
     status
-      ? `Build and download status for app PIN ${status.pin}.`
-      : 'Securely check the progress of an Android app build with your PIN.',
+      ? t(ENGLISH_MESSAGES.publicSeoStatusPinTitle).replace('{pin}', status.pin)
+      : ENGLISH_MESSAGES.publicSeoStatusTitle,
+    status
+      ? t(ENGLISH_MESSAGES.publicSeoStatusPinDescription).replace('{pin}', status.pin)
+      : ENGLISH_MESSAGES.publicSeoStatusDescription,
     true,
   );
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30_000);return()=>window.clearInterval(timer);},[]);
