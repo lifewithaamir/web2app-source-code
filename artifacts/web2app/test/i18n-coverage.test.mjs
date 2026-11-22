@@ -35,5 +35,18 @@ describe('site localization', () => {
     expect(source).toMatch(/webtoappcloud-language/);
     expect(source).toMatch(/localStorage\.setItem\(STORAGE_KEY, next\)/);
     expect(source).toMatch(/localeLoaders\[language\]\(\)/);
+    expect(source).not.toMatch(/import\s+\*\s+as\s+\w+\s+from\s+['"]\.\/i18n\/locales/);
+  });
+
+  it('caches a selected locale chunk after it is visited without precaching every language', async () => {
+    const serviceWorker = await fs.readFile(path.join(publicDirectory(), 'sw.js'), 'utf8');
+    const shellList = serviceWorker.match(/const SHELL_URLS = \[([\s\S]*?)\];/)?.[1] ?? '';
+    expect(shellList).not.toMatch(/locales|\.js/);
+    expect(serviceWorker).toMatch(/url\.origin !== self\.location\.origin/);
+    expect(serviceWorker).toMatch(/caches\.open\(CACHE_NAME\)\.then\(\(cache\) => cache\.put\(request, copy\)\)/);
   });
 });
+
+function publicDirectory() {
+  return path.join(root, 'public');
+}

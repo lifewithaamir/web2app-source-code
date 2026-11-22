@@ -1512,9 +1512,50 @@ td>small { display:block;margin-top:4px; }
 html[dir="rtl"] .public-page,
 html[dir="rtl"] .admin-layout,
 html[dir="rtl"] .not-found-page { direction:rtl; }
+html[dir="rtl"] :is(.hero-copy,.section-heading,.step-card,.site-value-section,.site-value-grid,.faq-section,.faq-list,.footer,.form-wrap,.status-wrap,.success-card,.status-result,.not-found-card) {
+  text-align: start;
+}
+html[dir="rtl"] :is(.hero-copy,.section-heading,.step-card,.site-value-section,.faq-section,.faq-list,.footer,.form-wrap,.status-wrap,.success-card,.status-result,.not-found-card) :is(p,h1,h2,h3,small,b,strong,label,summary) {
+  unicode-bidi: plaintext;
+}
+html[dir="rtl"] :is(.brand,.legal-brand,.legal-footer-brand,.brand-name,.site-language-picker) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html[dir="rtl"] :is(.lucide-arrow-right,.lucide-arrow-left) { transform: rotate(180deg); }
+html[dir="rtl"] .field,
+html[dir="rtl"] textarea,
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] input[inputmode="numeric"],
+html[dir="rtl"] .font-mono { unicode-bidi: isolate; }
 html[dir="rtl"] input[type="url"],
 html[dir="rtl"] input[inputmode="numeric"],
 html[dir="rtl"] .font-mono { direction:ltr;text-align:left; }
+html[dir="rtl"] .pin-reveal,
+html[dir="rtl"] .pin-input,
+html[dir="rtl"] .status-meta .font-mono { direction:ltr;text-align:center;unicode-bidi:isolate; }
+html[dir="rtl"] .status-progress,
+html[dir="rtl"] .github-step-progress,
+html[dir="rtl"] .apk-activity-card,
+html[dir="rtl"] .queue-confirmation { direction:rtl; }
+html[dir="rtl"] .build-guidance,
+html[dir="rtl"] .download-started-note { text-align:start; }
+html[dir="rtl"] .fee-note,
+html[dir="rtl"] .build-guidance,
+html[dir="rtl"] .download-started-note { flex-direction:row; }
+html[dir="rtl"] .theme-option input { right:auto;left:10px; }
+html[dir="rtl"] .theme-option b { padding-right:0;padding-left:16px; }
+html[dir="rtl"] .theme-live-preview { direction:rtl; }
+html[dir="rtl"] .footer-main { direction:rtl; }
+html[dir="rtl"] .footer-bottom { direction:rtl; }
+html[dir="rtl"] .footer-right,
+html[dir="rtl"] .footer-credit { direction:ltr;unicode-bidi:isolate; }
+html[dir="rtl"] .faq-list summary { direction:rtl; }
+html[dir="rtl"] .faq-list summary span { unicode-bidi:isolate; }
+html[dir="rtl"] .status-progress .progress-step { unicode-bidi:plaintext; }
+html[dir="rtl"] .site-link { direction:ltr;unicode-bidi:plaintext; }
+html[dir="rtl"] .success-actions .btn-primary,
+html[dir="rtl"] .success-actions .playstore-publishing-cta { direction:rtl; }
 @media (max-width:700px) {
   .public-nav .site-language-picker { margin-top:8px;justify-content:flex-start; }
   .admin-top-actions { gap:6px; }
@@ -1524,6 +1565,15 @@ html[dir="rtl"] .font-mono { direction:ltr;text-align:left; }
   .admin-session-controls { gap:4px; }
   .admin-session-countdown { font-size:8px; }
   .admin-session-extend { min-height:28px;padding:5px 7px;font-size:9px; }
+}
+@media (max-width:700px) {
+  html[dir="rtl"] .public-nav { right:18px;left:18px; }
+  html[dir="rtl"] .status-heading { align-items:flex-start; }
+  html[dir="rtl"] .status-illustration { margin-inline-start:0; }
+  html[dir="rtl"] .status-progress { direction:rtl; }
+  html[dir="rtl"] .footer-main,
+  html[dir="rtl"] .footer-bottom { text-align:start; }
+  html[dir="rtl"] .footer-support { justify-self:stretch; }
 }
 .playstore-generate-dialog { max-width:560px;max-height:calc(100vh - 32px);overflow-y:auto; }
 .playstore-generate-dialog>p { color:#6f8087;font-size:12px;line-height:1.6; }

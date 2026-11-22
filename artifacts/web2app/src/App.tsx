@@ -861,6 +861,7 @@ function WhatsAppMark() {
 }
 
 function Home() {
+  const { t, language } = useLanguage();
   const cfg = useGetPublicConfig();
   const impact = useGetPublicImpactStats({
     query: {
@@ -893,18 +894,23 @@ function Home() {
   const publishingContact=cfg.data?.contacts.find(contact=>contact.category==='playstore_publishing');
   const estimateMinutes=cfg.data?.buildEstimateMinutes ?? 60;
   const estimateCopy=cfg.data?.buildEstimateSource==='recent_successes'
-    ? `Recent native Android builds take about ${estimateMinutes} minutes.`
+    ? t(ENGLISH_MESSAGES.recentBuildEstimate).replace('{minutes}',String(estimateMinutes))
     : cfg.data?.buildEstimateSource==='github_unavailable'
-      ? `Recent build history is temporarily unavailable, so the estimate is ${estimateMinutes} minutes.`
-      : `No successful native build history is available yet, so the fallback estimate is ${estimateMinutes} minutes.`;
+      ? t(ENGLISH_MESSAGES.unavailableBuildEstimate).replace('{minutes}',String(estimateMinutes))
+      : t(ENGLISH_MESSAGES.fallbackBuildEstimate).replace('{minutes}',String(estimateMinutes));
+  const localizedEstimate = estimateCopy;
+  const price = (amount: number) => new Intl.NumberFormat(language, {
+    style: 'currency',
+    currency: 'USD',
+  }).format(amount);
   const faq=[
-    ['How long does an Android app build take?',`${estimateCopy} This is only an estimate; queue and build times can vary. The PIN screen updates automatically with the queue and build steps when available.`],
-    ['How do I track my app build?','Save the unique PIN shown after you submit. Enter it on the Check a build page to view private progress and download details. Requests stay available for up to 73 hours. After downloading, the PIN and related app files expire two hours after your most recent successful download.'],
-    ['Can I hide my website’s own install banner in the app?','The Android app blocks the standard PWA install prompt. Custom prompts built into a website may need to be hidden in that website’s own code.'],
-    ['Does the Android app translate my website?','No. The Android wrapper uses English for its built-in controls. Your website opens as published and keeps its own language and features.'],
-    ['What does it cost to download the app?',fee===undefined?'Any applicable fee will be shown clearly before you submit.':fee>0?`The current public download and handling fee is $${fee.toFixed(2)}, payable when the app is ready. Submitting a request does not charge you.`:'There is currently no mandatory download or handling fee. Any applicable fee is shown before you submit.'],
-    ['Can you publish my app on Google Play?','Yes. We offer an optional service to help publish your app on Google Play. '+(publishing===undefined?'Contact us to discuss the current offer.':publishing>0?`The current offer is $${publishing.toFixed(2)}. Contact us to get started.`:'Contact us to discuss the current offer.')+' Google sets the account requirements and makes the final approval decision.'],
-    ['Do I need an account or email?','No. A unique PIN is used to return to your request. Keep it private and somewhere safe.'],
+    [t(ENGLISH_MESSAGES.faqBuildTimeQuestion),t(ENGLISH_MESSAGES.faqBuildEstimateAnswer).replace('{estimate}',localizedEstimate)],
+    [t(ENGLISH_MESSAGES.faqTrackBuildQuestion),t(ENGLISH_MESSAGES.faqTrackBuildAnswer)],
+    [t(ENGLISH_MESSAGES.faqHideBannerQuestion),t(ENGLISH_MESSAGES.faqHideBannerAnswer)],
+    [t(ENGLISH_MESSAGES.faqTranslateWebsiteQuestion),t(ENGLISH_MESSAGES.faqTranslateWebsiteAnswer)],
+    [t(ENGLISH_MESSAGES.faqDownloadCostQuestion),fee===undefined?t(ENGLISH_MESSAGES.faqDownloadFeeUnknown):fee>0?t(ENGLISH_MESSAGES.faqDownloadFeePaid).replace('{price}',price(fee)):t(ENGLISH_MESSAGES.faqDownloadFeeFree)],
+    [t(ENGLISH_MESSAGES.faqGooglePlayQuestion),t(ENGLISH_MESSAGES.faqGooglePlayPrefix)+(publishing===undefined?t(ENGLISH_MESSAGES.faqGooglePlayUnknown):publishing>0?t(ENGLISH_MESSAGES.faqGooglePlayPaid).replace('{price}',price(publishing)):t(ENGLISH_MESSAGES.faqGooglePlayUnknown))+t(ENGLISH_MESSAGES.faqGooglePlaySuffix)],
+    [t(ENGLISH_MESSAGES.faqAccountQuestion),t(ENGLISH_MESSAGES.faqAccountAnswer)],
   ];
   return <PublicFrame ads>
     <PublicTag tagId={cfg.data?.googleTagId}/>

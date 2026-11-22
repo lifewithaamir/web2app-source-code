@@ -40,6 +40,7 @@ const localeLoaders: Record<SiteLanguage, () => Promise<{ default: MessageDictio
 };
 
 const STORAGE_KEY = 'webtoappcloud-language';
+const warnedUntranslatedStrings = new Set<string>();
 const englishByText = new Map<string, MessageKey>(
   Object.entries(ENGLISH_MESSAGES).map(([key, text]) => [text, key as MessageKey]),
 );
@@ -58,6 +59,8 @@ function isSiteLanguage(value: string | null): value is SiteLanguage {
 
 function readSavedLanguage(): SiteLanguage {
   try {
+    const requested = new URLSearchParams(window.location.search).get('lang');
+    if (isSiteLanguage(requested)) return requested;
     const saved = window.localStorage.getItem(STORAGE_KEY);
     return isSiteLanguage(saved) ? saved : 'en';
   } catch {
@@ -109,9 +112,20 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const t = useCallback(
     (source: string) => {
       const key = englishByText.get(source);
-      return key ? dictionary?.[key] ?? source : source;
+      if (key) return dictionary?.[key] ?? source;
+      if (
+        import.meta.env.DEV &&
+        language !== 'en' &&
+        dictionary !== null &&
+        source.trim().length > 2 &&
+        !warnedUntranslatedStrings.has(source)
+      ) {
+        warnedUntranslatedStrings.add(source);
+        console.warn(`[site-i18n] Missing ${language} translation:`, source);
+      }
+      return source;
     },
-    [dictionary],
+    [dictionary, language],
   );
   const value = useMemo(
     () => ({ language, ready: dictionary !== null, loadFailed, setLanguage, t }),
