@@ -590,6 +590,7 @@ function ApkBuildActivity({
   now: number;
   queuePosition: number | null;
 }) {
+  const { t } = useLanguage();
   const safeEstimateMinutes = Math.max(1, Math.ceil(estimateMinutes));
   const startedAtMs = startedAt ? Date.parse(startedAt) : Number.NaN;
   const elapsedMs = status === 'building' && Number.isFinite(startedAtMs)
@@ -604,13 +605,13 @@ function ApkBuildActivity({
   const elapsedMinutes = elapsedMs === null ? null : Math.floor(elapsedMs / 60_000);
   const takingLonger = elapsedMs !== null && minutesLeft === 0;
   const estimateBasis = estimateSource === 'recent_successes'
-    ? `Recent builds: about ${safeEstimateMinutes} min.`
-    : `Typical build: about ${safeEstimateMinutes} min.`;
+    ? t(ENGLISH_MESSAGES.publicRecentBuildEstimate).replace('{minutes}', String(safeEstimateMinutes))
+    : t(ENGLISH_MESSAGES.publicTypicalEstimate).replace('{minutes}', String(safeEstimateMinutes));
 
   return <section
     className={`apk-activity-card ${status === 'building' ? 'is-building' : 'is-queued'}`}
     data-testid="apk-activity-animation"
-    aria-label={status === 'building' ? 'APK build progress' : 'APK build queue activity'}
+    aria-label={status === 'building' ? t(ENGLISH_MESSAGES.publicBuildProgressTitle) : t(ENGLISH_MESSAGES.publicQueueActivityTitle)}
   >
     <div className="apk-activity-art" aria-hidden="true">
       <span className="apk-activity-glow"/>
@@ -619,32 +620,34 @@ function ApkBuildActivity({
       <span className="apk-activity-spark apk-activity-spark-two"/>
     </div>
     <div className="apk-activity-content">
-      <div className="eyebrow">{status === 'queued' ? 'BUILD QUEUE' : runnerPending ? 'STARTING' : 'BUILDING APK'}</div>
-      <h3>{status === 'queued' ? 'Build in queue' : runnerPending ? 'Build starting' : 'Preparing your APK'}</h3>
+      <div className="eyebrow">{status === 'queued' ? t(ENGLISH_MESSAGES.publicBuildQueue) : runnerPending ? t(ENGLISH_MESSAGES.publicStarting) : t(ENGLISH_MESSAGES.publicBuildingApk)}</div>
+      <h3>{status === 'queued' ? t(ENGLISH_MESSAGES.publicBuildInQueue) : runnerPending ? t(ENGLISH_MESSAGES.publicBuildStarting) : t(ENGLISH_MESSAGES.publicPreparingApk)}</h3>
       <p>
         {status === 'queued'
-          ? `Queue ${queuePosition === null ? 'updating' : `#${queuePosition}`} · estimated wait ~${safeEstimateMinutes} min.`
+          ? t(ENGLISH_MESSAGES.publicEstimatedWaitTemplate)
+            .replace('{position}', queuePosition === null ? t(ENGLISH_MESSAGES.publicQueueUpdating) : `#${queuePosition}`)
+            .replace('{minutes}', String(safeEstimateMinutes))
           : runnerPending
-            ? 'Waiting for the build to start.'
+            ? t(ENGLISH_MESSAGES.publicWaitingForBuild)
           : takingLonger
-            ? 'Still building · estimate passed.'
+            ? t(ENGLISH_MESSAGES.publicStillBuildingEstimatePassed)
             : elapsedMs === null
               ? estimateBasis
-              : `About ${minutesLeft} min left · running ${elapsedMinutes} min.`}
+              : t(ENGLISH_MESSAGES.publicAboutMinutesLeft).replace('{minutes}', String(minutesLeft)).replace('{elapsed}', String(elapsedMinutes))}
       </p>
       <div
         className={`apk-activity-meter ${estimatedProgress === null ? 'is-indeterminate' : ''}`}
         role="progressbar"
-        aria-label={estimatedProgress === null ? 'APK build activity' : 'Estimated APK build progress'}
+        aria-label={estimatedProgress === null ? t(ENGLISH_MESSAGES.publicBuildActivity) : t(ENGLISH_MESSAGES.publicEstimatedProgress)}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={estimatedProgress ?? undefined}
-        aria-valuetext={estimatedProgress === null ? 'Build activity in progress' : `${estimatedProgress}% estimated`}
+        aria-valuetext={estimatedProgress === null ? t(ENGLISH_MESSAGES.publicBuildActivityProgress) : t(ENGLISH_MESSAGES.publicPercentEstimated).replace('{percent}', String(estimatedProgress))}
         data-testid="apk-activity-progress"
       >
         <span style={estimatedProgress === null ? undefined : { width: `${estimatedProgress}%` }}/>
       </div>
-      <small>Animated estimate · final status confirms when it’s ready.</small>
+      <small>{t(ENGLISH_MESSAGES.publicAnimatedEstimate)}</small>
     </div>
   </section>;
 }
@@ -1558,6 +1561,7 @@ function CreatePage() {
 }
 
 function StatusPage() {
+  const { t, language } = useLanguage();
   const cap = useCreateCaptcha(); const access = useAccessAppStatus(); const logout = useLogoutAppSession(); const qc = useQueryClient();
   const availability = useCheckCurrentAppDownloadAvailability({
     query: {
@@ -1721,14 +1725,14 @@ function StatusPage() {
    const githubProgressPercent=status?.githubProgress&&status.githubProgress.totalSteps>0
      ?Math.min(100,Math.round(status.githubProgress.completedSteps/status.githubProgress.totalSteps*100)):0;
     const githubProgressMessage=status?.githubProgress?.runStatus==='queued'
-      ?'Waiting to start.'
-     :status?.githubProgress?.runStatus==='completed'&&status.githubProgress.conclusion==='success'
-         ?'Confirming the APK upload.'
-       :status?.githubProgress?.runStatus==='completed'
-           ?'Checking the build status.'
-         :status?.githubProgress?.currentStep
-            ?`Step: ${status.githubProgress.currentStep}`
-            :'Preparing the build.';
+       ?t(ENGLISH_MESSAGES.publicStatusRunQueued)
+      :status?.githubProgress?.runStatus==='completed'&&status.githubProgress.conclusion==='success'
+          ?t(ENGLISH_MESSAGES.publicStatusUploadConfirmation)
+        :status?.githubProgress?.runStatus==='completed'
+            ?t(ENGLISH_MESSAGES.publicStatusCheckBuild)
+          :status?.githubProgress?.currentStep
+             ?t(ENGLISH_MESSAGES.publicStatusBuildStep)
+             :t(ENGLISH_MESSAGES.publicStatusPrepareBuild);
   const estimatedReadyAt=status
     ? status.estimatedReadyAt
       ? new Date(status.estimatedReadyAt)
@@ -1748,15 +1752,15 @@ function StatusPage() {
            : 'Your APK is ready to download. No payment is required.'
          : 'Your app is being prepared. Download access is open, so no payment will be needed when it is ready.'
        : downloadFeeUsd>0
-         ? status?.status==='ready'
-           ? `A one-time $${downloadFeeUsd.toFixed(2)} server maintenance and cloud hosting fee is required to cover the cost of running and storing builds. Follow the payment instructions below, then contact support on WhatsApp with your PIN. We unlock the final APK after payment is confirmed.`
-           : `Your APK is still being built. When it is ready, a one-time $${downloadFeeUsd.toFixed(2)} server maintenance and cloud hosting fee will be required to unlock the final download. Please wait until the build is ready before paying.`
+          ? status?.status==='ready'
+            ? t(ENGLISH_MESSAGES.publicFeeWhenReady).replace('{price}', new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' }).format(downloadFeeUsd))
+            : t(ENGLISH_MESSAGES.publicFeeLater).replace('{price}', new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' }).format(downloadFeeUsd))
          : status?.status==='ready'
            ? 'Your APK is ready. Download access is currently locked; contact support to request an unlock.'
            : 'Your APK is still being built. You can return with your PIN when it is ready to continue to the download steps.';
      const estimateSourceCopy=config.data?.buildEstimateSource==='recent_successes'
-       ? `Based on ${config.data.buildEstimateSampleCount} recent build${config.data.buildEstimateSampleCount === 1 ? '' : 's'}.`
-      : 'Using a fallback estimate.';
+      ? t(ENGLISH_MESSAGES.publicRecentSamples).replace('{count}', new Intl.NumberFormat(language).format(config.data.buildEstimateSampleCount))
+       : t(ENGLISH_MESSAGES.publicFallbackEstimate);
    const playStoreContacts=config.data?.contacts.filter(contact=>contact.category==='playstore_publishing')||[];
    const playStoreMessage=(template:string)=>{
      const appPin=status?.pin??pin;
@@ -1783,10 +1787,10 @@ function StatusPage() {
       <a href={status.websiteUrl} target="_blank" rel="noreferrer" className="site-link" data-testid="link-status-website">{status.websiteUrl}<ExternalLink size={14}/></a>
       <div className="status-progress"><div className={`progress-step active ${status.status!=='queued'?'done':''}`}><span>{status.status==='queued'?'1':<Check size={13}/>}</span><small>Request received</small></div><i className={status.status!=='queued'?'done':''}/><div className={`progress-step ${status.status==='building'||status.status==='ready'?'active':''} ${status.status==='ready'?'done':''}`}><span>{status.status==='ready'?<Check size={13}/>:2}</span><small>Building</small></div><i className={status.status==='ready'?'done':''}/><div className={`progress-step ${status.status==='ready'?'active done':''}`}><span>{status.status==='ready'?<Check size={13}/>:3}</span><small>Ready</small></div></div>
        {(status.status==='building'||status.status==='queued')&&status.githubProgress&&<div className="github-step-progress" data-testid="github-build-progress" aria-live="polite">
-           <div className="github-step-progress-heading"><b>{status.githubProgress.runStatus==='queued'?'Waiting to start':status.githubProgress.runStatus==='completed'?'Finishing build':'Live build progress'}</b><span>{status.githubProgress.totalSteps>0?`${status.githubProgress.completedSteps} / ${status.githubProgress.totalSteps} steps`:status.githubProgress.runStatus}</span></div>
-          {status.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label="Build steps completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={githubProgressPercent}><span style={{width:`${githubProgressPercent}%`}}/></div>}
+            <div className="github-step-progress-heading"><b>{status.githubProgress.runStatus==='queued'?t(ENGLISH_MESSAGES.publicBuildProgressWaiting):status.githubProgress.runStatus==='completed'?t(ENGLISH_MESSAGES.publicBuildProgressFinishing):t(ENGLISH_MESSAGES.publicBuildProgressLive)}</b><span>{status.githubProgress.totalSteps>0?t(ENGLISH_MESSAGES.publicStepCount).replace('{completed}',new Intl.NumberFormat(language).format(status.githubProgress.completedSteps)).replace('{total}',new Intl.NumberFormat(language).format(status.githubProgress.totalSteps)):t(ENGLISH_MESSAGES.publicBuildProgressStatus)}</span></div>
+           {status.githubProgress.totalSteps>0&&<div className="github-step-progress-track" role="progressbar" aria-label={t(ENGLISH_MESSAGES.publicBuildProgressLabel)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={githubProgressPercent}><span style={{width:`${githubProgressPercent}%`}}/></div>}
          <p>{githubProgressMessage}</p>
-           {buildElapsedMinutes!==null&&<small>Running for {buildElapsedMinutes} min.</small>}
+            {buildElapsedMinutes!==null&&<small>{t(ENGLISH_MESSAGES.publicBuildRunningFor).replace('{minutes}',new Intl.NumberFormat(language).format(buildElapsedMinutes))}</small>}
           {status.githubProgress.totalSteps>0&&<small>Steps show tasks, not time remaining.</small>}
        </div>}
        {(status.status==='building'||status.status==='queued')&&<ApkBuildActivity
@@ -1798,7 +1802,7 @@ function StatusPage() {
           now={now}
            queuePosition={status.status==='queued'?statusQueueNumber:null}
         />}
-        {(status.status==='building'||status.status==='queued')&&estimatedWaitMinutes>0&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{estimatedReadyAt&&now<estimatedReadyAt.getTime()?<><b>Estimated ready around {estimatedReadyAt.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · about {Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))} min left</b><p>Queue and build times can change.</p></>:estimatedReadyAt?<><b>Still building · estimate passed.</b><p>Build is active. Check again soon.</p></>:status.status==='queued'?<><b>Estimated wait: about {estimatedWaitMinutes} min</b><p>{statusQueueNumber!==null?`Queue #${statusQueueNumber}. `:''}Estimate updates automatically.</p></>:<><b>Build in progress</b><p>Typical build time: about {estimateMinutes} min. Estimate updates automatically.</p></>}</div></div>}
+         {(status.status==='building'||status.status==='queued')&&estimatedWaitMinutes>0&&<div className="build-guidance status-eta" data-testid="text-build-estimate"><Clock size={17}/><div>{estimatedReadyAt&&now<estimatedReadyAt.getTime()?<><b>{t(ENGLISH_MESSAGES.publicEstimatedWaitAtTime).replace('{time}',estimatedReadyAt.toLocaleTimeString(language, {hour:'numeric',minute:'2-digit'})).replace('{minutes}',new Intl.NumberFormat(language).format(Math.max(1,Math.ceil((estimatedReadyAt.getTime()-now)/60_000))))}</b><p>{t(ENGLISH_MESSAGES.publicQueueMayAddTime)}</p></>:estimatedReadyAt?<><b>{t(ENGLISH_MESSAGES.publicEstimatePassed)}</b><p>{t(ENGLISH_MESSAGES.publicEstimatePassedCopy)}</p></>:status.status==='queued'?<><b>{t(ENGLISH_MESSAGES.publicQueueWaitEstimate).replace('{minutes}',new Intl.NumberFormat(language).format(estimatedWaitMinutes))}</b><p>{statusQueueNumber!==null?t(ENGLISH_MESSAGES.publicQueuePosition).replace('{number}',new Intl.NumberFormat(language).format(statusQueueNumber))+' ':''}{t(ENGLISH_MESSAGES.publicEstimateUpdatesAutomatically)}</p></>:<><b>{t(ENGLISH_MESSAGES.publicBuildInProgress)}</b><p>{t(ENGLISH_MESSAGES.publicBuildEstimateTypical).replace('{minutes}',new Intl.NumberFormat(language).format(estimateMinutes))}</p></>}</div></div>}
         {(status.status==='building'||status.status==='queued')&&estimatedReadyAt&&estimatedWaitMinutes>0&&<small className="field-help" data-testid="build-estimate-source">{estimateSourceCopy}</small>}
       {status.errorMessage&&<div className="error-box" data-testid="text-status-error">{status.status==='failed'?'We could not complete this build. Please contact support and share your PIN.':errorMessage(status.errorMessage)}</div>}
         <div className={`unlock-panel ${status.status==='ready'&&status.isUnlocked?'unlocked':''}`} data-testid="panel-download-unlock">

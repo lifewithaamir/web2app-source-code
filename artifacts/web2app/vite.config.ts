@@ -174,13 +174,16 @@ const siteMetadataPlugin: Plugin = {
           return;
         }
         const html = readFileSync(path.resolve(import.meta.dirname, "public", publicPageFile), "utf8");
-        const htmlForBasePath = basePathPrefix
-          ? html.replace(/(href|src)="\/(?!\/)/g, `$1="${basePathPrefix}/`)
+        const htmlWithPageLocalization = appSurface !== 'admin'
+          ? html.replaceAll('src="/page-i18n.js"', 'src="/src/page-i18n.ts"')
           : html;
+        const htmlForPageLocalization = basePathPrefix
+          ? htmlWithPageLocalization.replace(/(href|src)="\/(?!\/)/g, `$1="${basePathPrefix}/`)
+          : htmlWithPageLocalization;
         res.statusCode = 200;
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Cache-Control", "no-cache");
-        res.end(req.method === "HEAD" ? undefined : htmlForBasePath);
+        res.end(req.method === "HEAD" ? undefined : htmlForPageLocalization);
         return;
       }
       if (
@@ -202,9 +205,12 @@ const siteMetadataPlugin: Plugin = {
         !path.extname(appPath)
       ) {
         const notFoundHtml = readFileSync(path.resolve(import.meta.dirname, "public", "404.html"), "utf8");
-        const htmlForBasePath = basePathPrefix
-          ? notFoundHtml.replace(/(href|src)="\/(?!\/)/g, `$1="${basePathPrefix}/`)
+        const notFoundWithLocalization = appSurface !== 'admin'
+          ? notFoundHtml.replaceAll('src="/page-i18n.js"', 'src="/src/page-i18n.ts"')
           : notFoundHtml;
+        const htmlForBasePath = basePathPrefix
+          ? notFoundWithLocalization.replace(/(href|src)="\/(?!\/)/g, `$1="${basePathPrefix}/`)
+          : notFoundWithLocalization;
         res.statusCode = 404;
         res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
         res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -264,13 +270,22 @@ export default defineConfig({
     emptyOutDir: appSurface !== 'admin',
     rollupOptions: {
       input: appSurface === 'public'
-        ? { public: path.resolve(import.meta.dirname, 'index.html') }
+        ? {
+            public: path.resolve(import.meta.dirname, 'index.html'),
+            'page-i18n': path.resolve(import.meta.dirname, 'src/page-i18n.ts'),
+          }
         : appSurface === 'admin'
           ? { admin: path.resolve(import.meta.dirname, 'admin/index.html') }
           : {
               public: path.resolve(import.meta.dirname, 'index.html'),
+              'page-i18n': path.resolve(import.meta.dirname, 'src/page-i18n.ts'),
               admin: path.resolve(import.meta.dirname, 'admin/index.html'),
             },
+      output: {
+        entryFileNames: (chunk) => chunk.name === 'page-i18n'
+          ? 'page-i18n.js'
+          : 'assets/[name]-[hash].js',
+      },
     },
   },
   server: {

@@ -1,4 +1,4 @@
-const CACHE_NAME = "web2app-shell-v5";
+const CACHE_NAME = "web2app-shell-v6";
 const SCOPE_URL = new URL(self.registration.scope);
 const ADMIN_ROOT_PATH = new URL("admin", SCOPE_URL).pathname.replace(/\/$/, "");
 const SHELL_URLS = [
@@ -65,7 +65,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (!/\.(?:js|css|svg|png|jpe?g|webp|woff2?)$/i.test(url.pathname)) {
+  if (!/\.(?:js|css|json|svg|png|jpe?g|webp|woff2?)$/i.test(url.pathname)) {
     return;
   }
 

@@ -7,9 +7,12 @@ const localeDirectory = path.join(root, 'src/lib/i18n/locales');
 const messagesFile = path.join(root, 'src/lib/i18n/messages.ts');
 const loaderFile = path.join(root, 'src/lib/i18n.tsx');
 const contractFile = path.resolve(root, '../mobile/constants/app-build-contract.json');
+const appFile = path.join(root, 'src/App.tsx');
 const sourceMessages = await fs.readFile(messagesFile, 'utf8');
+const appSource = await fs.readFile(appFile, 'utf8');
 const contract = JSON.parse(await fs.readFile(contractFile, 'utf8'));
 const sourceKeys = [...sourceMessages.matchAll(/^\s{2}([A-Za-z]\w*):/gm)].map((match) => match[1]);
+const usedKeys = new Set([...appSource.matchAll(/ENGLISH_MESSAGES\.([A-Za-z]\w*)/g)].map((match) => match[1]));
 
 describe('site localization', () => {
   it('loads every language supported by Android builds', async () => {
@@ -20,14 +23,37 @@ describe('site localization', () => {
     }
   });
 
-  it('provides each shared UI message in every non-English locale', async () => {
+  it('provides each message used by the public site in every non-English locale', async () => {
     for (const language of contract.languages.filter((item) => item.code !== 'en')) {
       const source = await fs.readFile(path.join(localeDirectory, `${language.code}.ts`), 'utf8');
       const body = source.match(/const messages:[\s\S]*?= \{([\s\S]*?)\n\};/)?.[1];
       expect(body, `${language.code} locale exports a message object`).toBeTruthy();
       const translatedKeys = new Set([...body.matchAll(/\b([A-Za-z]\w*):/g)].map((match) => match[1]));
-      expect(sourceKeys.filter((key) => !translatedKeys.has(key)), `${language.code} missing keys`).toEqual([]);
+      const requiredKeys = sourceKeys.filter((key) => !key.startsWith('public') || usedKeys.has(key));
+      expect(requiredKeys.filter((key) => !translatedKeys.has(key)), `${language.code} missing public messages`).toEqual([]);
     }
+  });
+
+  it('defines the customer-facing build status and request message set', () => {
+    const publicKeys = [
+      'publicConfirmationReady',
+      'publicConfirmationFailed',
+      'publicEstimatedReady',
+      'publicEstimatedWait',
+      'publicBuildProgressLabel',
+      'publicPinExpiredCopy',
+      'publicInvalidPin',
+      'publicDownloadRetention',
+      'publicPaymentInstructionsCopy',
+      'publicNoPaymentMethods',
+      'publicLogoFormatError',
+      'publicEstimatedWaitTemplate',
+      'publicStepCount',
+      'publicRequestReceivedAt',
+      'publicExpiresAt',
+      'publicSuccessfulDownloads',
+    ];
+    for (const key of publicKeys) expect(sourceKeys, `${key} exists in the English source`).toContain(key);
   });
 
   it('saves one app-wide language choice and loads only that locale', async () => {

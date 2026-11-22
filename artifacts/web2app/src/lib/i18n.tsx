@@ -41,9 +41,12 @@ const localeLoaders: Record<SiteLanguage, () => Promise<{ default: MessageDictio
 
 const STORAGE_KEY = 'webtoappcloud-language';
 const warnedUntranslatedStrings = new Set<string>();
-const englishByText = new Map<string, MessageKey>(
-  Object.entries(ENGLISH_MESSAGES).map(([key, text]) => [text, key as MessageKey]),
-);
+const englishByText = new Map<string, MessageKey[]>();
+for (const [key, text] of Object.entries(ENGLISH_MESSAGES)) {
+  const keys = englishByText.get(text) ?? [];
+  keys.push(key as MessageKey);
+  englishByText.set(text, keys);
+}
 interface LanguageContextValue {
   language: SiteLanguage;
   ready: boolean;
@@ -60,7 +63,10 @@ function isSiteLanguage(value: string | null): value is SiteLanguage {
 function readSavedLanguage(): SiteLanguage {
   try {
     const requested = new URLSearchParams(window.location.search).get('lang');
-    if (isSiteLanguage(requested)) return requested;
+    if (isSiteLanguage(requested)) {
+      window.localStorage.setItem(STORAGE_KEY, requested);
+      return requested;
+    }
     const saved = window.localStorage.getItem(STORAGE_KEY);
     return isSiteLanguage(saved) ? saved : 'en';
   } catch {
@@ -113,8 +119,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const t = useCallback(
     (source: string) => {
       if (translatedValues.has(source)) return source;
-      const key = englishByText.get(source);
-      if (key) return dictionary?.[key] ?? source;
+      const keys = englishByText.get(source);
+      if (keys) {
+        const translation = keys.map((key) => dictionary?.[key]).find(Boolean);
+        if (translation) return translation;
+      }
       if (
         import.meta.env.DEV &&
         language !== 'en' &&
