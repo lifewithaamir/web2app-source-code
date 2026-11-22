@@ -74,6 +74,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [dictionary, setDictionary] = useState<MessageDictionary | null>(() =>
     initialLanguage === 'en' ? {} : null,
   );
+  const translatedValues = useMemo(() => new Set(Object.values(dictionary ?? {})), [dictionary]);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
@@ -111,6 +112,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
   const t = useCallback(
     (source: string) => {
+      if (translatedValues.has(source)) return source;
       const key = englishByText.get(source);
       if (key) return dictionary?.[key] ?? source;
       if (
@@ -125,7 +127,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       }
       return source;
     },
-    [dictionary, language],
+    [dictionary, language, translatedValues],
   );
   const value = useMemo(
     () => ({ language, ready: dictionary !== null, loadFailed, setLanguage, t }),

@@ -397,6 +397,7 @@ function scrollToHowSection() {
 
 function HowItWorksLink({ testId, onNavigate }: { testId: string; onNavigate?: () => void }) {
   const [, navigate] = useLocation();
+  const { t } = useLanguage();
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     onNavigate?.();
@@ -407,7 +408,7 @@ function HowItWorksLink({ testId, onNavigate }: { testId: string; onNavigate?: (
     }
     navigate('/#how');
   };
-  return <a href="/#how" data-testid={testId} onClick={handleClick}>How it works</a>;
+  return <a href="/#how" data-testid={testId} onClick={handleClick}>{t(ENGLISH_MESSAGES.howItWorks)}</a>;
 }
 
 function PublicHeader() {
@@ -477,7 +478,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
               <a href="/contact" data-testid="link-footer-contact">Contact and support</a>
             </nav>
             <nav className="footer-nav footer-legal-nav" aria-label="Legal information">
-              <span className="footer-label">Information</span>
+              <span className="footer-label">{t(ENGLISH_MESSAGES.footerInformation)}</span>
               <a href="/privacy-policy" data-testid="link-footer-privacy">Privacy policy</a>
               <a href="/terms" data-testid="link-footer-terms">Terms of service</a>
             </nav>
@@ -497,7 +498,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
                       rel="noreferrer noopener"
                       data-testid={`link-support-contact-${index}`}
                     >
-                      {contact.category==='general_inquiry'?contact.labelName:'Ask a question'}
+                      {contact.category==='general_inquiry'?contact.labelName:t(ENGLISH_MESSAGES.footerAskQuestion)}
                       <ExternalLink size={12} />
                     </a>
                   ))}
@@ -508,8 +509,8 @@ function Footer({ ads = false }: { ads?: boolean }) {
           <div className="footer-bottom">
             <span className="footer-copyright">© {year} WebToApp Cloud. {t('All rights reserved.')}</span>
             <div className="footer-attribution">
-              <span className="footer-credit">Developed by <strong>CH Aamir Habib</strong></span>
-              <span className="footer-right">· Built for a good first launch.</span>
+              <span className="footer-credit">{t(ENGLISH_MESSAGES.footerDevelopedBy)} <strong>CH Aamir Habib</strong></span>
+              <span className="footer-right">{t(ENGLISH_MESSAGES.footerBuiltForLaunch)}</span>
             </div>
           </div>
         </div>
@@ -924,7 +925,7 @@ function Home() {
         </div>
         <div className="playstore-promo-price">
           <span>Current offer</span>
-          <strong data-testid="text-playstore-offer-price">{publishing!==undefined&&publishing>0?`$${publishing.toFixed(2)}`:'Price on request'}</strong>
+        <strong data-testid="text-playstore-offer-price">{publishing!==undefined&&publishing>0?price(publishing):'Price on request'}</strong>
         </div>
         <div className="playstore-promo-actions">
           {publishingContact&&<a className="btn-quiet playstore-whatsapp-link" href={`https://wa.me/${publishingContact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(formatContactMessage(publishingContact.messageTemplate,{fallback:'Hello, I would like to learn more about Google Play publishing through WebToApp Cloud. I have not submitted a build yet.'}))}`} onClick={()=>trackContact.mutate({data:{category:publishingContact.category}})} target="_blank" rel="noreferrer noopener" aria-label="Contact us on WhatsApp about Google Play publishing" data-testid="link-playstore-inquiry"><WhatsAppMark/> Contact for publishing <ExternalLink size={13}/></a>}
@@ -940,7 +941,7 @@ function Home() {
             <BuildStartAction className="btn-primary" testId="link-create-app">Make my app <ArrowRight size={17}/></BuildStartAction>
             <a href="/status" className="btn-quiet" data-testid="link-check-status">I have a PIN <ArrowRight size={16}/></a>
           </div>
-          {cfg.data&&cfg.data.buildEstimateMinutes>0&&<div className="hero-meta-notes"><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> {estimateCopy} This is an estimate, not a guarantee; actual queue and build times vary. Save your PIN to check later.</p></div>}
+          {cfg.data&&cfg.data.buildEstimateMinutes>0&&<div className="hero-meta-notes"><p className="fee-note build-time-note" data-testid="text-build-estimate"><Clock size={15}/> {estimateCopy} {t(ENGLISH_MESSAGES.homeBuildEstimateSuffix)}</p></div>}
         </div>
         <div className="hero-art page-enter delay-2" aria-label="Cloud phone illustration">
           <div className="art-sun"/><div className="art-cloud cloud-drift"><Cloud size={158} strokeWidth={1.3}/><span>your site</span></div>
@@ -957,7 +958,7 @@ function Home() {
             <h2 id="public-activity-heading">Real work, <em>made visible.</em></h2>
             <p>A clear look at how businesses are using WebToApp Cloud.</p>
           </div>
-          <span className="activity-period"><Clock size={14}/>{impact.data ? `Last ${impact.data.windowDays} days` : 'Recent activity'}</span>
+          <span className="activity-period"><Clock size={14}/>{impact.data ? t(ENGLISH_MESSAGES.homeActivityLastDays).replace('{days}',String(impact.data.windowDays)) : t(ENGLISH_MESSAGES.homeActivityRecent)}</span>
         </div>
         {impact.isLoading ? (
           <div className="activity-skeleton" role="status" aria-label="Loading public activity">
@@ -974,10 +975,10 @@ function Home() {
               className="activity-retry"
               onRefresh={() => impact.refetch()}
               isFetching={impact.isFetching}
-              label="Try again"
-              workingLabel="Retrying…"
-              successLabel="Loaded"
-              failureLabel="Retry failed"
+              label={t(ENGLISH_MESSAGES.homeActivityRetryButton)}
+              workingLabel={t(ENGLISH_MESSAGES.homeActivityRetrying)}
+              successLabel={t(ENGLISH_MESSAGES.homeActivityLoaded)}
+              failureLabel={t(ENGLISH_MESSAGES.homeActivityRetryFailed)}
               testId="button-retry-public-activity"
             />
           </div>
@@ -1013,7 +1014,7 @@ function Home() {
               </div>
             </div>
             <div className="activity-footnote">
-              <span>Figures cover the last {impact.data.windowDays} days. Tracking began {new Date(impact.data.trackingSince).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}.</span>
+              <span>{t(ENGLISH_MESSAGES.homeActivityFootnote).replace('{days}',String(impact.data.windowDays)).replace('{date}',new Date(impact.data.trackingSince).toLocaleDateString(language, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }))}</span>
               <span>A downloaded Play Store package is not proof of submission, approval, or publication on Google Play.</span>
             </div>
           </>
@@ -1058,7 +1059,7 @@ function Home() {
         </div>
         <a href="/about" className="site-value-link" data-testid="link-home-about">Learn about WebToApp Cloud <ArrowRight size={15}/></a>
       </section>
-      <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.</p></div><a href="/status" className="btn-quiet" data-testid="link-return-to-build">Return to a build <ArrowRight size={16}/></a></div></section>
+      <section className="trust-band"><div className="shell trust-inner"><div className="trust-icon"><LockKeyhole/></div><div><div className="eyebrow">NO INBOX REQUIRED</div><h2>Your PIN is your key.</h2><p>We don’t ask customers to create an account or provide an email address. Save your PIN somewhere safe—it’s how you return to this build.</p></div><a href="/status" className="btn-quiet" data-testid="link-return-to-build">{t(ENGLISH_MESSAGES.returnToBuild)} <ArrowRight size={16}/></a></div></section>
       <section className="tutorial-section shell" aria-labelledby="tutorial-heading">
         <div className="tutorial-copy"><div className="eyebrow">SEE THE FLOW BEFORE YOU START</div><h2 id="tutorial-heading">{cfg.data?.demoVideoTitle||'What to have ready before you build'}</h2><p>From the first website details to a ready-to-install Android package, here is what to expect at each step.</p><div className="tutorial-facts"><span><Check size={15}/> Keep your PIN private</span><span><Check size={15}/> Build records retained for 73 hours</span></div></div>
         <div className="video-frame">{cfg.isLoading?<div className="video-skeleton" aria-label="Loading tutorial"/>:cfg.data?.demoVideoEmbedUrl?<><iframe src={cfg.data.demoVideoEmbedUrl} title={cfg.data.demoVideoTitle||'WebToApp Cloud tutorial'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/><div className="video-media-caption"><div><span>VIDEO WALKTHROUGH</span><b>{cfg.data.demoVideoTitle||'A quick look at the build process'}</b></div><a href={cfg.data.demoVideoEmbedUrl} target="_blank" rel="noopener noreferrer">Open tutorial <ExternalLink size={13}/></a></div></>:<div className="video-empty"><span><Check size={23}/></span><b>Have the key details ready</b><small>Your website URL and app name are required. A logo is optional; save the PIN shown after you submit.</small><BuildStartAction className="btn-quiet" testId="link-tutorial-create">Start a build <ArrowRight size={15}/></BuildStartAction></div>}</div>
@@ -1456,12 +1457,12 @@ function CreatePage() {
                spellCheck={false}
                aria-invalid={Boolean(urlError)}
                aria-describedby={urlError ? 'website-address-help website-address-error' : 'website-address-help'}
-               placeholder={urlMode==='ip'?'e.g. 192.168.1.1':'e.g. example.com or www.example.com'}
+               placeholder={urlMode==='ip'?t(ENGLISH_MESSAGES.ipAddressPlaceholder):t(ENGLISH_MESSAGES.websiteAddressPlaceholder)}
              />
              <small id="website-address-help" className="website-address-help">
                {urlMode==='ip'
-                 ? 'Enter an IPv4 address without www or a scheme. IP addresses use HTTP; private addresses only work on the same network.'
-                 : 'Enter a real website such as example.com or www.example.com. The selected scheme is added automatically; www is optional.'}
+                 ? t(ENGLISH_MESSAGES.ipAddressHelp)
+                 : t(ENGLISH_MESSAGES.websiteAddressHelp)}
              </small>
              {urlError&&<small id="website-address-error" className="website-address-error" role="alert">{urlError}</small>}
            </fieldset>
@@ -1475,7 +1476,7 @@ function CreatePage() {
              <button type="button" className="theme-preview-mode" aria-pressed={previewMode==='splash'} onClick={()=>setPreviewMode('splash')} data-testid="button-preview-splash">Splash screen</button>
            </div>
            <div className="theme-preview-body">
-             <div className="theme-preview-device" aria-label={`Illustrative Android phone preview using the ${selectedTheme.name} theme`}>
+             <div className="theme-preview-device" aria-label={t(ENGLISH_MESSAGES.themePreviewAlt).replace('{theme}',t(selectedTheme.name))}>
                <div className="theme-preview-screen" data-testid="theme-phone-screen" data-theme-id={selectedTheme.id} data-preview-mode={previewMode} style={{backgroundColor:selectedTheme.colors.bg,color:selectedTheme.colors.text}}>
                  <div className="theme-preview-statusbar"><span>9:41</span><span aria-hidden="true">● ▮ ▰</span></div>
                  {previewMode==='app'&&<div className="theme-preview-app-content">
