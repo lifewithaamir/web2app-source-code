@@ -15,7 +15,12 @@ a:focus-visible { outline: 3px solid #eab95f; outline-offset: 3px; border-radius
 .legal-header-inner,.legal-footer-inner { width: min(100% - 36px, 1080px); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .legal-header-inner { min-height: 70px; }
 .legal-brand { display: inline-flex; align-items: center; gap: 9px; color: #20364a; font: 700 16px/1 "Space Grotesk", Manrope, sans-serif; letter-spacing: -.04em; text-decoration: none; }
-.legal-brand img { width: 36px; height: 36px; object-fit: contain; }
+.legal-brand img { width: 36px; height: 36px; object-fit: contain; transform-origin: center; animation: legal-brand-float 4.6s ease-in-out infinite; }
+.legal-brand:hover img { filter: drop-shadow(0 3px 6px rgb(38 120 201 / 24%)); }
+@keyframes legal-brand-float {
+  0%,100% { transform: translateY(0) rotate(0); filter: drop-shadow(0 2px 2px rgb(36 92 119 / 8%)); }
+  50% { transform: translateY(-2px) rotate(-1deg); filter: drop-shadow(0 4px 5px rgb(36 92 119 / 18%)); }
+}
 .legal-brand span span,.legal-footer-brand span { color: #2678c9; }
 .legal-header nav,.legal-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .legal-header nav a,.legal-footer nav a { color: #557080; font-size: 12px; font-weight: 700; text-decoration: none; }

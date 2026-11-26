@@ -87,6 +87,26 @@ describe('static public page localization', () => {
     }
   });
 
+  it('links every public header brand home and gives logo marks a reduced-motion-safe animation', async () => {
+    for (const page of pages) {
+      const html = await fs.readFile(path.join(publicDirectory, `${page}.html`), 'utf8');
+      const document = new JSDOM(html).window.document;
+      expect(document.querySelector('.legal-header .legal-brand')?.getAttribute('href'), `${page} brand link`).toBe('/');
+    }
+
+    const app = await fs.readFile(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    const about = await fs.readFile(path.join(process.cwd(), 'src/pages/about-page.tsx'), 'utf8');
+    const notFound = await fs.readFile(path.join(process.cwd(), 'src/pages/not-found.tsx'), 'utf8');
+    const appStyles = await fs.readFile(path.join(process.cwd(), 'src/index.css'), 'utf8');
+    const legalStyles = await fs.readFile(path.join(publicDirectory, 'legal-pages.css'), 'utf8');
+    expect(app).toContain('aria-label="WebToApp Cloud home"');
+    expect(about).toContain('<Link href="/" className="about-brand"');
+    expect(notFound).toContain('className="not-found-brand-link"');
+    expect(appStyles).toContain('@keyframes brand-shimmer');
+    expect(legalStyles).toContain('@keyframes legal-brand-float');
+    expect(legalStyles).toContain('prefers-reduced-motion: reduce');
+  });
+
   it('loads only the selected locale and caches that bundle for offline visits', async () => {
     const script = await fs.readFile(path.join(process.cwd(), 'src/page-i18n.ts'), 'utf8');
     const serviceWorker = await fs.readFile(path.join(publicDirectory, 'sw.js'), 'utf8');

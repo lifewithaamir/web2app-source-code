@@ -41,7 +41,7 @@ const localeLoaders: Record<SiteLanguage, () => Promise<{ default: MessageDictio
 
 const STORAGE_KEY = 'webtoappcloud-language';
 const warnedUntranslatedStrings = new Set<string>();
-const preservedTechnicalTerms = new Set([
+const preservedTechnicalTerms = new Set<string>([
   'AAB', 'AAMIR', 'ANDROID', 'APK', 'CH', 'CLOUD', 'GOOGLE', 'HABIB', 'HTTP',
   'HTTPS', 'IP', 'IPV4', 'JPG', 'PIN', 'PLAY', 'PNG', 'URL', 'WEBP', 'WEBTOAPP',
   'WHATSAPP',
@@ -67,7 +67,7 @@ function isSiteLanguage(value: string | null): value is SiteLanguage {
 
 function containsUntranslatedWords(source: string) {
   if (/^(?:https?:\/\/)?(?:[\w-]+\.)+[\w-]+(?:\/\S*)?$/i.test(source.trim())) return false;
-  const words = source.match(/[A-Za-z]{2,}/g) ?? [];
+  const words: string[] = source.match(/[A-Za-z]{2,}/g) ?? [];
   return words.some((word) => !preservedTechnicalTerms.has(word.toUpperCase()));
 }
 

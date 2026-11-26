@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { getBuildColor, themes, type ThemeId } from '@/lib/themes';
 import { getContainedImageBounds } from '@/lib/logo-fit';
+import { scrollToCurrentLocation, scrollToTop } from '@/lib/scroll-navigation';
 import { normalizeWebsiteAddress, type WebsiteAddressMode } from '@/lib/website-address';
 import { createDeviceFingerprint } from '@/lib/device-fingerprint';
 import { createPlayStoreSigningBundle, suggestPlayStorePackageName } from '@/lib/playstore-package';
@@ -105,6 +106,16 @@ async function prepareLogoForRatio(file: File, ratio: LogoRatio): Promise<File> 
 }
 
 function Brand({ small = false, external = false }: { small?: boolean; external?: boolean }) {
+  const handleHomeClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) return;
+    scrollToTop();
+  };
   const content = <>
     <span className={`brand-mark ${small ? 'brand-mark-small' : ''}`} data-testid="brand-motion-mark">
       <img src={`${import.meta.env.BASE_URL}webtoapp-cloud-mark.png`} alt="" decoding="async"/>
@@ -116,8 +127,8 @@ function Brand({ small = false, external = false }: { small?: boolean; external?
     <span className="brand-name">WebToApp <i>Cloud</i></span>
   </>;
   return external
-    ? <a href={import.meta.env.BASE_URL} data-testid="link-brand" className="brand-lockup">{content}</a>
-    : <Link href="/" data-testid="link-brand" className="brand-lockup">{content}</Link>;
+    ? <a href={import.meta.env.BASE_URL} onClick={handleHomeClick} aria-label="WebToApp Cloud home" data-testid="link-brand" className="brand-lockup">{content}</a>
+    : <Link href="/" onClick={handleHomeClick} aria-label="WebToApp Cloud home" data-testid="link-brand" className="brand-lockup">{content}</Link>;
 }
 const DEFAULT_GENERAL_CONTACT_MESSAGE =
   'Hello! I have a question about WebToApp Cloud. Please share more information.';
@@ -3405,6 +3416,14 @@ function AdminRouter() {
   </Switch></ErrorBoundary>;
 }
 
+function RouteScrollManager() {
+  const [location] = useLocation();
+  useLayoutEffect(() => {
+    scrollToCurrentLocation();
+  }, [location]);
+  return null;
+}
+
 function Router() {
   const location=usePublicStatusSessionLifecycle();
   return <ErrorBoundary resetKey={location}><Switch>
@@ -3421,11 +3440,11 @@ function AppContent({children}:{children:ReactNode}) {
   useLayoutEffect(() => {
     const previousScrollRestoration = window.history.scrollRestoration;
     window.history.scrollRestoration = 'manual';
-    const scrollToTop = () => window.scrollTo(0, 0);
-    scrollToTop();
-    window.addEventListener('pageshow', scrollToTop);
+    const restoreTop = () => scrollToCurrentLocation();
+    restoreTop();
+    window.addEventListener('pageshow', restoreTop);
     return () => {
-      window.removeEventListener('pageshow', scrollToTop);
+      window.removeEventListener('pageshow', restoreTop);
       window.history.scrollRestoration = previousScrollRestoration;
     };
   }, []);
@@ -3479,7 +3498,7 @@ function AppContent({children}:{children:ReactNode}) {
   }, []);
   if (!ready && loadFailed) return <div className="language-load-error" role="alert"><p>Could not load the selected language.</p><button className="btn-quiet" onClick={()=>setLanguage('en')}>Use English</button></div>;
   if (!ready) return <div className="language-loading" aria-busy="true"/>;
-  return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/,'')}>{children}<Toaster/></WouterRouter></TooltipProvider></QueryClientProvider>;
+  return <QueryClientProvider client={client}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/,'')}><RouteScrollManager/>{children}<Toaster/></WouterRouter></TooltipProvider></QueryClientProvider>;
 }
 function App() {
   return <LanguageProvider><AppContent><Router/></AppContent></LanguageProvider>;

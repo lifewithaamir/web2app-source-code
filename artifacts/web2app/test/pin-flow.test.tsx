@@ -739,6 +739,20 @@ describe('public mobile navigation', () => {
       expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
     });
   });
+
+  it('takes the header logo and product name back to the homepage', async () => {
+    goTo('/status');
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    render(<App />);
+
+    const brandLink = screen.getAllByTestId('link-brand')[0];
+    expect(brandLink.getAttribute('href')).toBe('/');
+    expect(brandLink.textContent).toContain('WebToApp');
+    fireEvent.click(brandLink);
+
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
 });
 
 describe('customer PIN return flow', () => {
