@@ -95,6 +95,15 @@ The APK is written under `artifacts/mobile/android/app/build/outputs/apk/release
 3. For a customer request, the API dispatches a `web2app_build` event. The workflow applies the request branding, builds the APK, uploads it to the configured storage, and updates the PIN status automatically.
 4. Download manual builds from the workflow’s **Artifacts** section. Customer builds appear on the PIN status page after the admin unlocks the download.
 
+## Start a website build on Northflank
+
+This manual workflow updates the website service only. It does not start an APK or Play Store build.
+
+1. In the GitHub repository, add `NORTHFLANK_API_TOKEN` under **Settings → Secrets and variables → Actions**. Use a Northflank API token with permission to update the target project service; do not put the token in workflow inputs or source code.
+2. Open **Actions → Start website build on Northflank → Run workflow** and select `main`.
+3. Enter the Northflank project and website service IDs. Enter the team ID only when using an organization-scoped token.
+4. The workflow asks Northflank to build the exact `main` commit selected for that run and prints the returned build ID. Check Northflank for build completion and deployment health.
+
 ### Calibrate the customer build estimate
 
 The public estimate is approximate, not a completion guarantee. `BUILD_ESTIMATE_MINUTES` controls the value returned by the API and embedded in the web build; set the same value in both runtime/build environments.
