@@ -5,6 +5,12 @@ description: Type and build environment quirks when the complete pnpm workspace 
 
 Keep production host builds scoped to the deployable API and website; run full-workspace checks separately. Vite configs must tolerate missing `PORT` and `BASE_PATH` during builds while allowing platform-provided values at runtime.
 
+The user confirms that Git pushes automatically start the existing Northflank website build. Preserve that push-triggered flow; a separate manual API token workflow is optional and must not replace it.
+
+**Why:** The user expects the existing Northflank build to start automatically whenever a new Git commit is pushed.
+
+**How to apply:** Treat each relevant push as a production-build trigger. Do not require `NORTHFLANK_API_TOKEN` for the existing automatic flow, and confirm before pushing changes that would start another external build.
+
 Do not downgrade shared React types to fix a peer `Ref` conflict. A clean external install can resolve `react-day-picker` against a different React type version than a warm local dependency tree, so bridge that incompatibility at the affected component boundary in each shipped UI copy.
 
 **Why:** Northflank's clean build exposed a React ref type split in the actual website even though local typechecking passed; a global type downgrade had previously caused unrelated mobile and UI type errors. The production deployment should not build preview-only or Expo services.

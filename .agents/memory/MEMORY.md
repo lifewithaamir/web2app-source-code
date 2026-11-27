@@ -20,7 +20,7 @@
 - [GitHub dispatch payload limit](github-dispatch-payload-limit.md) — keep repository_dispatch client payloads under 10 top-level properties; nest app config and callbacks.
 - [GitHub Actions callback secrets](github-actions-callback-secrets.md) — isolate callback payloads; Actions reads GitHub secrets, not Replit workspace secrets.
 - [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
-- [Northflank workspace builds](northflank-workspace-builds.md) — scope production builds to web/API and resolve React peer-type splits locally; don't downgrade shared types.
+- [Northflank workspace builds](northflank-workspace-builds.md) — preserve automatic website builds on Git pushes; keep production builds scoped to web/API.
 - [Database portability](database-portability.md) — prepare external schemas safely; Replit-managed production data is not a mirror of Northflank production.
 - [Integration test database safety](integration-test-db-safety.md) — run API integration tests on isolated databases because failed requests can leak into the admin queue.
 - [Build callback recovery](build-callback-recovery.md) — keep customer builds in progress through short API restarts; retry callback delivery after eight minutes without rebuilding the APK.
