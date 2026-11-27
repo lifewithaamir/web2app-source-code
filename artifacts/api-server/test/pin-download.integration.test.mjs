@@ -1227,6 +1227,37 @@ async function runReviewEligibilityPath(downloadedBuild, deletedBuild) {
   assert.equal(overlongComment.response.status, 400);
 
   await runReviewRetentionAndPaginationPath();
+  await runApkStorageUnavailablePath(downloadedBuild);
+}
+
+async function runApkStorageUnavailablePath(downloadedBuild) {
+  process.env.FILE_STORAGE_DRIVER = "s3";
+  unavailableS3Keys.add(downloadedBuild.apkObjectKey);
+  try {
+    const availability = await requestJson(
+      "/api/apps/current/download/availability",
+      { ip: downloadedBuild.ip, cookie: downloadedBuild.appCookie },
+    );
+    assert.equal(
+      availability.response.status,
+      503,
+      "a temporary storage outage must not report a completed APK as missing",
+    );
+    assert.match(availability.data.message, /try again shortly/i);
+
+    const download = await requestJson("/api/apps/current/download", {
+      ip: downloadedBuild.ip,
+      cookie: downloadedBuild.appCookie,
+    });
+    assert.equal(
+      download.response.status,
+      503,
+      "the APK download route must report a temporary storage failure",
+    );
+    assert.match(download.data.message, /storage could not serve it/i);
+  } finally {
+    unavailableS3Keys.delete(downloadedBuild.apkObjectKey);
+  }
 }
 
 async function runReviewRetentionAndPaginationPath() {
@@ -1678,6 +1709,80 @@ async function runStorageUnavailablePath() {
     [tokenHash],
   );
   assert.equal(retryableTicket.rowCount, 1, "a temporary storage outage should preserve the upload ticket");
+}
+
+async function runConcurrentRequestPinPath() {
+  process.env.FILE_STORAGE_DRIVER = "local";
+  await pool.query(
+    `UPDATE web2app_storage_settings
+        SET limit_bytes = 1000000000000,
+            used_bytes = 0,
+            reserved_bytes = 0
+      WHERE id = 1`,
+  );
+  const beforeReservations = await pool.query(
+    "SELECT COUNT(*)::int AS count FROM web2app_request_pin_registry",
+  );
+  const results = await Promise.all(
+    Array.from({ length: 12 }, async (_, index) => {
+      const ip = allocateTestIp();
+      const challenge = await captcha(ip);
+      return requestJson("/api/apps", {
+        method: "POST",
+        ip,
+        body: {
+          appName: `Parallel ${index + 1}`,
+          websiteUrl: "https://example.org",
+          themeColor: "#123456",
+          logoObjectKey: null,
+          selectedLanguages: ["en"],
+          defaultLanguage: "en",
+          enablePullToRefresh: false,
+          enableBackToTop: false,
+          captchaId: challenge.id,
+          captchaAnswer: challenge.answer,
+        },
+      });
+    }),
+  );
+  const acceptedPins = [];
+  for (const result of results) {
+    if (result.response.status === 201) {
+      assert.match(result.data.pin, /^[A-Za-z0-9_~-]{6}$/);
+      acceptedPins.push(result.data.pin);
+      pins.push(result.data.pin);
+      continue;
+    }
+    assert.equal(
+      result.response.status,
+      507,
+      `concurrent requests should either be accepted or safely rejected while storage is busy: ${JSON.stringify(result.data)}`,
+    );
+    assert.match(result.data.message, /storage/i);
+  }
+  assert.ok(acceptedPins.length > 0, "at least one simultaneous request should complete");
+  assert.equal(
+    new Set(acceptedPins).size,
+    acceptedPins.length,
+    "simultaneous successful requests must never share a customer PIN",
+  );
+  const [savedRequests, afterReservations] = await Promise.all([
+    pool.query(
+      "SELECT pin FROM web2app_app_requests WHERE app_name LIKE 'Parallel %'",
+    ),
+    pool.query("SELECT COUNT(*)::int AS count FROM web2app_request_pin_registry"),
+  ]);
+  assert.equal(savedRequests.rowCount, acceptedPins.length);
+  assert.equal(
+    afterReservations.rows[0].count - beforeReservations.rows[0].count,
+    results.length,
+    "each attempted request must permanently reserve exactly one keyed PIN without leaving failed app rows",
+  );
+  const reservations = await pool.query(
+    "SELECT pin_hash FROM web2app_request_pin_registry WHERE pin_hash = ANY($1::text[])",
+    [acceptedPins.map(requestPinHash)],
+  );
+  assert.equal(reservations.rowCount, acceptedPins.length);
 }
 
 async function runPlayStoreProfileRetentionPath() {
@@ -2557,7 +2662,10 @@ async function startS3Stub() {
       response.writeHead(204).end();
       return;
     }
-    if (request.method === "HEAD" && unavailableS3Keys.has(key)) {
+    if (
+      ["GET", "HEAD"].includes(request.method) &&
+      unavailableS3Keys.has(key)
+    ) {
       response.writeHead(503, { "content-type": "application/xml" }).end(
         "<Error><Code>ServiceUnavailable</Code><Message>Temporary outage</Message></Error>",
       );
@@ -2871,6 +2979,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     await runReviewEligibilityPath(s3Build, localBuild);
     await runExpiredRequestPath();
     await runStorageUnavailablePath();
+    await runConcurrentRequestPinPath();
   } finally {
     globalThis.fetch = originalFetch;
   }
