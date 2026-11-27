@@ -35,12 +35,13 @@ test("customer APK workflow uses the slim native wrapper and records its size", 
 });
 
 test("native wrapper keeps only internet access and opens configured websites", async () => {
-  const [manifest, activity, gradle, config, viewer] = await Promise.all([
+  const [manifest, activity, gradle, config, viewer, keep] = await Promise.all([
     text("app/src/main/AndroidManifest.xml"),
     text("app/src/main/java/com/webtoappcloud/wrapper/MainActivity.java"),
     text("app/build.gradle"),
     text("app/src/main/assets/web2app-config.json"),
     readFile(new URL("../app/viewer.tsx", import.meta.url), "utf8"),
+    text("app/src/main/res/raw/keep.xml"),
   ]);
 
   assert.match(manifest, /android\.permission\.INTERNET/);
@@ -73,6 +74,7 @@ test("native wrapper keeps only internet access and opens configured websites", 
   assert.match(gradle, /ANDROID_DEBUG_KEYSTORE_FILE/);
   assert.match(gradle, /minifyEnabled true/);
   assert.match(gradle, /shrinkResources true/);
+  assert.match(keep, /tools:keep="@drawable\/app_icon"/);
   assert.match(gradle, /androidx\.webkit:webkit/);
   assert.equal(JSON.parse(config).websiteUrl, "https://webtoappcloud.com/");
 });
