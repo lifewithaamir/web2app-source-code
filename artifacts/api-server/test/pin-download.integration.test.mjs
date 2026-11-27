@@ -2490,7 +2490,7 @@ test(
   assert.match(workflow, /repository_dispatch:[\s\S]*?types:[\s\S]*?- web2app_build/);
   assert.match(
     workflow,
-    /WEB2APP_BUILD_CONFIG: \$\{\{ toJson\(github\.event\.client_payload\.app\) \}\}/,
+    /WEB2APP_BUILD_CONFIG="\$build_config" node artifacts\/mobile\/scripts\/apply-cloud-build-config\.mjs/,
   );
   assert.match(
     workflow,
@@ -2505,9 +2505,9 @@ test(
     /name: Upload APK[\s\S]*?if: github\.event_name == 'workflow_dispatch'/,
   );
   assert.match(workflow, /retention-days: 4/);
-  assert.match(workflow, /name: Upload APK to the app request[\s\S]*?--upload-file "\$APK"[\s\S]*?"\$APK_UPLOAD_URL"/);
-  assert.match(workflow, /name: Mark app request ready[\s\S]*?BUILD_COMPLETE_URL/);
-  assert.match(workflow, /name: Mark app request failed[\s\S]*?BUILD_FAILED_URL/);
+  assert.match(workflow, /name: Upload APK to the app request[\s\S]*?--upload-file "\$APK"[\s\S]*?"\$upload_url"/);
+  assert.match(workflow, /name: Mark app request ready[\s\S]*?callbacks\.completeUrl/);
+  assert.match(workflow, /name: Mark app request failed[\s\S]*?callbacks\.failedUrl/);
   assert.match(
     workflow,
     /name: Record customer build timing[\s\S]*?includes Actions queue[\s\S]*?GITHUB_STEP_SUMMARY/,
