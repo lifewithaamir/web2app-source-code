@@ -1135,6 +1135,8 @@ async function runReviewEligibilityPath(downloadedBuild, deletedBuild) {
   assert.equal(duplicateAfterPendingRemoval.response.status, 409);
   assert.equal(duplicateAfterPendingRemoval.data.code, "already_submitted");
 
+  await runApkStorageUnavailablePath(downloadedBuild);
+
   const downloadedExpiry = await waitForPostDownloadExpiry(
     downloadedBuild.pin,
     3,
@@ -1227,16 +1229,23 @@ async function runReviewEligibilityPath(downloadedBuild, deletedBuild) {
   assert.equal(overlongComment.response.status, 400);
 
   await runReviewRetentionAndPaginationPath();
-  await runApkStorageUnavailablePath(downloadedBuild);
 }
 
 async function runApkStorageUnavailablePath(downloadedBuild) {
   process.env.FILE_STORAGE_DRIVER = "s3";
+  const pinAccess = await accessPin(downloadedBuild.ip, downloadedBuild.pin);
+  assert.equal(pinAccess.response.status, 200);
+  const appCookie = pinAccess.response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("web2app_app_session="))
+    ?.split(";")[0];
+  assert.ok(appCookie, "PIN access should create a fresh app session cookie");
+
   unavailableS3Keys.add(downloadedBuild.apkObjectKey);
   try {
     const availability = await requestJson(
       "/api/apps/current/download/availability",
-      { ip: downloadedBuild.ip, cookie: downloadedBuild.appCookie },
+      { ip: downloadedBuild.ip, cookie: appCookie },
     );
     assert.equal(
       availability.response.status,
@@ -1247,7 +1256,7 @@ async function runApkStorageUnavailablePath(downloadedBuild) {
 
     const download = await requestJson("/api/apps/current/download", {
       ip: downloadedBuild.ip,
-      cookie: downloadedBuild.appCookie,
+      cookie: appCookie,
     });
     assert.equal(
       download.response.status,
