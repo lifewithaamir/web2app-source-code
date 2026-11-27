@@ -53,11 +53,19 @@ try {
   fail(`Could not list the release APK contents: ${error.message}`);
 }
 
-const packagedIconPath = apkEntries.find((entry) =>
-  /^res\/drawable-nodpi(?:-v\d+)?\/app_icon\.png$/.test(entry),
+const packagedIconCandidates = apkEntries.filter((entry) =>
+  /^res\/drawable[^/]*\/app_icon\.(?:png|webp)$/i.test(entry),
 );
+const packagedIconPath = packagedIconCandidates[0];
 if (!packagedIconPath) {
-  fail("The release APK does not contain the app_icon branding resource.");
+  const similarlyNamedEntries = apkEntries.filter((entry) =>
+    /(?:^|\/)app_icon(?:\.|$)/i.test(entry),
+  );
+  fail(
+    `The release APK does not contain a drawable app_icon image. Similar entries: ${
+      similarlyNamedEntries.join(", ") || "none"
+    }.`,
+  );
 }
 
 let packagedIcon;

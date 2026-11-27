@@ -46,6 +46,7 @@ import { AdminAuthenticatorSettings } from '@/components/admin-authenticator-set
 import { AdminOverviewActivityChart } from '@/components/admin-overview-activity-chart';
 import { ReviewLinkPrompt } from '@/components/review-link-prompt';
 import { HomeReviews } from '@/components/home-reviews';
+import { DeveloperCredit } from '@/components/developer-credit';
 import { AboutPage } from '@/pages/about-page';
 import ReviewsPage from '@/pages/reviews-page';
 import { AdminReviewsPage } from '@/pages/admin-reviews-page';
@@ -526,7 +527,7 @@ function Footer({ ads = false }: { ads?: boolean }) {
           <div className="footer-bottom">
             <span className="footer-copyright">© {year} WebToApp Cloud. {t('All rights reserved.')}</span>
             <div className="footer-attribution">
-              <span className="footer-credit">{t(ENGLISH_MESSAGES.footerDevelopedBy)} <strong>CH Aamir Habib</strong></span>
+              <span className="footer-credit">{t(ENGLISH_MESSAGES.footerDevelopedBy)} <DeveloperCredit /></span>
               <span className="footer-right">{t(ENGLISH_MESSAGES.footerBuiltForLaunch)}</span>
             </div>
           </div>
