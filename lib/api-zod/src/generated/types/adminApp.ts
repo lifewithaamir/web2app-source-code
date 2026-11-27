@@ -12,6 +12,11 @@ export interface AdminApp {
   pin: string;
   appName: string;
   websiteUrl: string;
+  /**
+     * @nullable
+     * @pattern ^[A-Z]{2}$
+     */
+  countryCode: string | null;
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: Date;

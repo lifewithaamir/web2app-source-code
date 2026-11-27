@@ -26,6 +26,8 @@ import type {
   AdminApp,
   AdminAppPage,
   AdminAppUpdate,
+  AdminCustomerReview,
+  AdminCustomerReviewPage,
   AdminDashboard,
   AdminGitHubActionsCapacity,
   AdminLoginInput,
@@ -65,6 +67,10 @@ import type {
   Contact,
   ContactClickInput,
   ContactInput,
+  CustomerReviewError,
+  CustomerReviewInput,
+  CustomerReviewPage,
+  CustomerReviewSubmission,
   DownloadAdminPlayStoreSigningVaultBody,
   DownloadAvailability,
   ExpiredAppStatus,
@@ -77,7 +83,9 @@ import type {
   HealthStatus,
   ListAdminAppsParams,
   ListAdminPlayStoreRequestsParams,
+  ListAdminReviewsParams,
   ListAdminSystemLogsParams,
+  ListPublicReviewsParams,
   MarkApkBuildStartedBody,
   MarkApkBuildStartedParams,
   NorthflankLogBatchInput,
@@ -342,6 +350,90 @@ export function useGetPublicImpactStats<TData = Awaited<ReturnType<typeof getPub
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetPublicImpactStatsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPublicReviewsUrl = (params?: ListPublicReviewsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/public/reviews?${stringifiedParams}` : `/api/public/reviews`
+}
+
+/**
+ * @summary List approved customer reviews
+ */
+export const listPublicReviews = async (params?: ListPublicReviewsParams, options?: Parameters<typeof customFetch>[1]): Promise<CustomerReviewPage> => {
+
+  return customFetch<CustomerReviewPage>(getListPublicReviewsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPublicReviewsQueryKey = (params?: ListPublicReviewsParams,) => {
+    return [
+    `/api/public/reviews`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPublicReviewsQueryOptions = <TData = Awaited<ReturnType<typeof listPublicReviews>>, TError = ErrorType<unknown>>(params?: ListPublicReviewsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPublicReviews>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPublicReviewsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPublicReviews>>> = ({ signal }) => listPublicReviews(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPublicReviews>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPublicReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof listPublicReviews>>>
+export type ListPublicReviewsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List approved customer reviews
+ */
+
+export function useListPublicReviews<TData = Awaited<ReturnType<typeof listPublicReviews>>, TError = ErrorType<unknown>>(
+ params?: ListPublicReviewsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPublicReviews>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPublicReviewsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -1179,6 +1271,77 @@ export const useCreateAppRequest = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateAppRequestMutationOptions(options));
+    }
+
+export const getSubmitCustomerReviewUrl = () => {
+
+
+
+
+  return `/api/reviews`
+}
+
+/**
+ * @summary Submit a review after a verified APK download
+ */
+export const submitCustomerReview = async (customerReviewInput: CustomerReviewInput, options?: Parameters<typeof customFetch>[1]): Promise<CustomerReviewSubmission> => {
+
+  return customFetch<CustomerReviewSubmission>(getSubmitCustomerReviewUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerReviewInput)
+  }
+);}
+
+
+
+
+
+export const getSubmitCustomerReviewMutationOptions = <TError = ErrorType<CustomerReviewError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitCustomerReview>>, TError,{data: BodyType<CustomerReviewInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitCustomerReview>>, TError,{data: BodyType<CustomerReviewInput>}, TContext> => {
+
+const mutationKey = ['submitCustomerReview'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitCustomerReview>>, {data: BodyType<CustomerReviewInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitCustomerReview(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitCustomerReviewMutationResult = NonNullable<Awaited<ReturnType<typeof submitCustomerReview>>>
+    export type SubmitCustomerReviewMutationBody = BodyType<CustomerReviewInput>
+    export type SubmitCustomerReviewMutationError = ErrorType<CustomerReviewError>
+
+    /**
+ * @summary Submit a review after a verified APK download
+ */
+export const useSubmitCustomerReview = <TError = ErrorType<CustomerReviewError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitCustomerReview>>, TError,{data: BodyType<CustomerReviewInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof submitCustomerReview>>,
+        TError,
+        {data: BodyType<CustomerReviewInput>},
+        TContext
+      > => {
+      return useMutation(getSubmitCustomerReviewMutationOptions(options));
     }
 
 export const getCheckAppRequestEligibilityUrl = () => {
@@ -3177,6 +3340,232 @@ export function useListAdminApps<TData = Awaited<ReturnType<typeof listAdminApps
 
 
 
+
+export const getListAdminReviewsUrl = (params?: ListAdminReviewsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/reviews?${stringifiedParams}` : `/api/admin/reviews`
+}
+
+/**
+ * @summary List customer reviews for moderation
+ */
+export const listAdminReviews = async (params?: ListAdminReviewsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminCustomerReviewPage> => {
+
+  return customFetch<AdminCustomerReviewPage>(getListAdminReviewsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminReviewsQueryKey = (params?: ListAdminReviewsParams,) => {
+    return [
+    `/api/admin/reviews`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminReviewsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminReviews>>, TError = ErrorType<unknown>>(params?: ListAdminReviewsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminReviews>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminReviewsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminReviews>>> = ({ signal }) => listAdminReviews(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminReviews>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminReviews>>>
+export type ListAdminReviewsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List customer reviews for moderation
+ */
+
+export function useListAdminReviews<TData = Awaited<ReturnType<typeof listAdminReviews>>, TError = ErrorType<unknown>>(
+ params?: ListAdminReviewsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminReviews>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminReviewsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveCustomerReviewUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/reviews/${id}/approve`
+}
+
+/**
+ * @summary Approve a pending customer review
+ */
+export const approveCustomerReview = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<AdminCustomerReview> => {
+
+  return customFetch<AdminCustomerReview>(getApproveCustomerReviewUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveCustomerReviewMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveCustomerReview>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveCustomerReview>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['approveCustomerReview'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveCustomerReview>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  approveCustomerReview(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveCustomerReviewMutationResult = NonNullable<Awaited<ReturnType<typeof approveCustomerReview>>>
+
+    export type ApproveCustomerReviewMutationError = ErrorType<void>
+
+    /**
+ * @summary Approve a pending customer review
+ */
+export const useApproveCustomerReview = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveCustomerReview>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveCustomerReview>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getApproveCustomerReviewMutationOptions(options));
+    }
+
+export const getDeleteCustomerReviewUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/reviews/${id}`
+}
+
+/**
+ * @summary Remove a pending or published review
+ */
+export const deleteCustomerReview = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getDeleteCustomerReviewUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteCustomerReviewMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCustomerReview>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCustomerReview>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteCustomerReview'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCustomerReview>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteCustomerReview(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCustomerReviewMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCustomerReview>>>
+
+    export type DeleteCustomerReviewMutationError = ErrorType<void>
+
+    /**
+ * @summary Remove a pending or published review
+ */
+export const useDeleteCustomerReview = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCustomerReview>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCustomerReview>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteCustomerReviewMutationOptions(options));
+    }
 
 export const getRestartAdminAppBuildUrl = (pin: string,) => {
 

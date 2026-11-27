@@ -1,6 +1,7 @@
 export const ENGLISH_MESSAGES = {
   websiteLanguage: 'Website language',
   howItWorks: 'How it works',
+  reviewNav: 'Customer reviews',
   checkBuild: 'Check a build',
   startBuild: 'Start a build',
   pwaInstallApp: 'Install app',

@@ -97,6 +97,51 @@ export const GetPublicImpactStatsResponse = zod.object({
 
 
 /**
+ * @summary List approved customer reviews
+ */
+export const listPublicReviewsQueryPageDefault = 1;
+export const listPublicReviewsQueryPageMultipleOf = 1;
+
+export const listPublicReviewsQueryPageSizeDefault = 10;
+export const listPublicReviewsQueryPageSizeMax = 50;
+export const listPublicReviewsQueryPageSizeMultipleOf = 1;
+
+
+
+export const ListPublicReviewsQueryParams = zod.object({
+  "page": zod.coerce.number().min(1).multipleOf(listPublicReviewsQueryPageMultipleOf).default(listPublicReviewsQueryPageDefault),
+  "pageSize": zod.coerce.number().min(1).max(listPublicReviewsQueryPageSizeMax).multipleOf(listPublicReviewsQueryPageSizeMultipleOf).default(listPublicReviewsQueryPageSizeDefault)
+})
+
+export const listPublicReviewsResponseItemsItemRatingMax = 5;
+export const listPublicReviewsResponseItemsItemRatingMultipleOf = 1;
+
+export const listPublicReviewsResponseItemsItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const listPublicReviewsResponsePageMultipleOf = 1;
+
+export const listPublicReviewsResponsePageSizeMultipleOf = 1;
+
+export const listPublicReviewsResponseTotalMultipleOf = 1;
+
+
+
+export const ListPublicReviewsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "maskedAppName": zod.string(),
+  "rating": zod.number().min(1).max(listPublicReviewsResponseItemsItemRatingMax).multipleOf(listPublicReviewsResponseItemsItemRatingMultipleOf),
+  "badge": zod.enum(['silver', 'gold', 'diamond']),
+  "comment": zod.string().nullable(),
+  "countryCode": zod.string().regex(listPublicReviewsResponseItemsItemCountryCodeRegExp).nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "page": zod.number().multipleOf(listPublicReviewsResponsePageMultipleOf),
+  "pageSize": zod.number().multipleOf(listPublicReviewsResponsePageSizeMultipleOf),
+  "total": zod.number().multipleOf(listPublicReviewsResponseTotalMultipleOf)
+})
+
+
+/**
  * @summary Report a browser application error for admin diagnostics
  */
 export const reportClientErrorBodyMessageMax = 1000;
@@ -357,6 +402,39 @@ export const CreateAppRequestResponse = zod.object({
   "queueNumber": zod.number().min(1).multipleOf(createAppRequestResponseQueueNumberMultipleOf).nullable(),
   "estimatedWaitMinutes": zod.number().min(1).multipleOf(createAppRequestResponseEstimatedWaitMinutesMultipleOf).nullable(),
   "estimatedReadyAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Submit a review after a verified APK download
+ */
+export const submitCustomerReviewBodyPinMin = 6;
+export const submitCustomerReviewBodyPinMax = 12;
+
+
+export const submitCustomerReviewBodyPinRegExp = new RegExp('^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$');
+export const submitCustomerReviewBodyRatingMax = 5;
+export const submitCustomerReviewBodyRatingMultipleOf = 1;
+
+export const submitCustomerReviewBodyCommentMax = 500;
+
+export const submitCustomerReviewBodyCaptchaIdMax = 36;
+
+export const submitCustomerReviewBodyCaptchaAnswerRegExp = new RegExp('^\\d{4}$');
+
+
+export const SubmitCustomerReviewBody = zod.object({
+  "pin": zod.string().min(submitCustomerReviewBodyPinMin).max(submitCustomerReviewBodyPinMax).regex(submitCustomerReviewBodyPinRegExp),
+  "rating": zod.number().min(1).max(submitCustomerReviewBodyRatingMax).multipleOf(submitCustomerReviewBodyRatingMultipleOf),
+  "badge": zod.enum(['silver', 'gold', 'diamond']),
+  "comment": zod.string().max(submitCustomerReviewBodyCommentMax).nullish(),
+  "captchaId": zod.string().min(1).max(submitCustomerReviewBodyCaptchaIdMax),
+  "captchaAnswer": zod.string().regex(submitCustomerReviewBodyCaptchaAnswerRegExp)
+})
+
+export const SubmitCustomerReviewResponse = zod.object({
+  "success": zod.boolean(),
+  "status": zod.enum(['pending', 'approved'])
 })
 
 
@@ -997,6 +1075,7 @@ export const ListAdminAppsQueryParams = zod.object({
   "pageSize": zod.coerce.number().min(1).max(listAdminAppsQueryPageSizeMax).default(listAdminAppsQueryPageSizeDefault)
 })
 
+export const listAdminAppsResponseItemsItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
 export const listAdminAppsResponseItemsItemDownloadCountMin = 0;
 export const listAdminAppsResponseItemsItemDownloadCountMultipleOf = 1;
 
@@ -1011,6 +1090,7 @@ export const ListAdminAppsResponse = zod.object({
   "pin": zod.string(),
   "appName": zod.string(),
   "websiteUrl": zod.string(),
+  "countryCode": zod.string().regex(listAdminAppsResponseItemsItemCountryCodeRegExp).nullable(),
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),
@@ -1033,6 +1113,96 @@ export const ListAdminAppsResponse = zod.object({
   "pageSize": zod.number(),
   "total": zod.number(),
   "apkConcurrencyLimit": zod.number().min(1).max(listAdminAppsResponseApkConcurrencyLimitMax)
+})
+
+
+/**
+ * @summary List customer reviews for moderation
+ */
+export const listAdminReviewsQueryPageDefault = 1;
+export const listAdminReviewsQueryPageMultipleOf = 1;
+
+export const listAdminReviewsQueryPageSizeDefault = 20;
+export const listAdminReviewsQueryPageSizeMax = 100;
+export const listAdminReviewsQueryPageSizeMultipleOf = 1;
+
+
+
+export const ListAdminReviewsQueryParams = zod.object({
+  "status": zod.enum(['pending', 'approved']).optional(),
+  "page": zod.coerce.number().min(1).multipleOf(listAdminReviewsQueryPageMultipleOf).default(listAdminReviewsQueryPageDefault),
+  "pageSize": zod.coerce.number().min(1).max(listAdminReviewsQueryPageSizeMax).multipleOf(listAdminReviewsQueryPageSizeMultipleOf).default(listAdminReviewsQueryPageSizeDefault)
+})
+
+export const listAdminReviewsResponseItemsItemRatingMax = 5;
+export const listAdminReviewsResponseItemsItemRatingMultipleOf = 1;
+
+export const listAdminReviewsResponseItemsItemCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+export const listAdminReviewsResponsePageMultipleOf = 1;
+
+export const listAdminReviewsResponsePageSizeMultipleOf = 1;
+
+export const listAdminReviewsResponseTotalMultipleOf = 1;
+
+
+
+export const ListAdminReviewsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "maskedAppName": zod.string(),
+  "rating": zod.number().min(1).max(listAdminReviewsResponseItemsItemRatingMax).multipleOf(listAdminReviewsResponseItemsItemRatingMultipleOf),
+  "badge": zod.enum(['silver', 'gold', 'diamond']),
+  "comment": zod.string().nullable(),
+  "countryCode": zod.string().regex(listAdminReviewsResponseItemsItemCountryCodeRegExp).nullable(),
+  "status": zod.enum(['pending', 'approved']),
+  "createdAt": zod.coerce.date()
+})),
+  "page": zod.number().multipleOf(listAdminReviewsResponsePageMultipleOf),
+  "pageSize": zod.number().multipleOf(listAdminReviewsResponsePageSizeMultipleOf),
+  "total": zod.number().multipleOf(listAdminReviewsResponseTotalMultipleOf)
+})
+
+
+/**
+ * @summary Approve a pending customer review
+ */
+
+
+
+export const ApproveCustomerReviewParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const approveCustomerReviewResponseRatingMax = 5;
+export const approveCustomerReviewResponseRatingMultipleOf = 1;
+
+export const approveCustomerReviewResponseCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
+
+
+export const ApproveCustomerReviewResponse = zod.object({
+  "id": zod.number(),
+  "maskedAppName": zod.string(),
+  "rating": zod.number().min(1).max(approveCustomerReviewResponseRatingMax).multipleOf(approveCustomerReviewResponseRatingMultipleOf),
+  "badge": zod.enum(['silver', 'gold', 'diamond']),
+  "comment": zod.string().nullable(),
+  "countryCode": zod.string().regex(approveCustomerReviewResponseCountryCodeRegExp).nullable(),
+  "status": zod.enum(['pending', 'approved']),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Remove a pending or published review
+ */
+
+
+
+export const DeleteCustomerReviewParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const DeleteCustomerReviewResponse = zod.object({
+  "success": zod.boolean()
 })
 
 
@@ -1567,6 +1737,7 @@ export const UpdateAdminAppBody = zod.object({
   "isUnlocked": zod.boolean()
 })
 
+export const updateAdminAppResponseCountryCodeRegExp = new RegExp('^[A-Z]{2}$');
 export const updateAdminAppResponseDownloadCountMin = 0;
 export const updateAdminAppResponseDownloadCountMultipleOf = 1;
 
@@ -1578,6 +1749,7 @@ export const UpdateAdminAppResponse = zod.object({
   "pin": zod.string(),
   "appName": zod.string(),
   "websiteUrl": zod.string(),
+  "countryCode": zod.string().regex(updateAdminAppResponseCountryCodeRegExp).nullable(),
   "status": zod.enum(['queued', 'building', 'ready', 'failed', 'expired']),
   "isUnlocked": zod.boolean(),
   "createdAt": zod.coerce.date(),

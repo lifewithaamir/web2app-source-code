@@ -8,7 +8,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   pwaInstallDesktop: '使用地址栏中的安装图标，或从浏览器菜单选择“安装 WebToApp Cloud”。',
   pwaInstallOther: '如需安装，请在 Chrome 或 Safari 中打开此网站并使用浏览器菜单。',
   close: '关闭',
-  websiteLanguage: '网站语言', howItWorks: '使用方式', checkBuild: '查询构建状态', startBuild: '开始构建',
+  websiteLanguage: '网站语言', howItWorks: '使用方式', reviewNav: '客户评价', checkBuild: '查询构建状态', startBuild: '开始构建',
   home: '首页', makeMyApp: '创建我的应用', iHavePin: '我有 PIN', explore: '浏览', support: '支持',
   footerTagline: '为网络业务打造的实用应用。', allRightsReserved: '版权所有。', backToHome: '返回首页',
   heroEyebrow: '您的网站已准备好适配 Android', heroTitle: '将您的网站', heroTitleEmphasis: '转换为 Android 应用。',

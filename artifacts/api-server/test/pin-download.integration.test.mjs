@@ -41,6 +41,7 @@ const captchaIds = [];
 const objectKeys = new Set();
 const rateLimitKeys = new Set();
 const adminSessionHashes = new Set();
+const reviewFixtureHashes = new Set();
 const clientIps = [];
 let adminUsername;
 let server;
@@ -66,6 +67,12 @@ process.env.FILE_STORAGE_LOCAL_DIR = tempDirectory;
 
 function keyedDigest(value) {
   return createHmac("sha256", TEST_SECRET).update(value).digest("hex");
+}
+
+function requestPinHash(pin) {
+  return createHmac("sha256", TEST_SECRET)
+    .update(`webtoappcloud:request-pin-registry:v1:${pin.trim()}`)
+    .digest("hex");
 }
 
 function rememberAdminSession(response) {
@@ -106,7 +113,7 @@ function totpForCounter(secret, counter) {
 }
 
 function trackRateLimitKeys(ip, deviceFingerprint = null) {
-  for (const prefix of ["captcha", "app-create", "app-create-daily", "app-access", "admin-login"]) {
+  for (const prefix of ["captcha", "app-create", "app-create-daily", "app-access", "admin-login", "customer-review"]) {
     rateLimitKeys.add(keyedDigest(`${prefix}:${ip}`));
   }
   if (deviceFingerprint) {
@@ -162,7 +169,7 @@ async function waitForPostDownloadExpiry(pin, expectedDownloadCount = 1) {
 }
 
 function makeHeaders(ip, cookie) {
-  const headers = { "x-forwarded-for": ip };
+  const headers = { "x-forwarded-for": ip, "cf-ipcountry": "PK" };
   if (cookie) headers.cookie = cookie;
   return headers;
 }
@@ -293,7 +300,7 @@ async function createAppRequest(
   );
   pins.push(created.data.pin);
   const stored = await pool.query(
-    `SELECT pin, app_name, website_url, created_at, expires_at, build_upload_object_key
+    `SELECT pin, app_name, website_url, country_code, created_at, expires_at, build_upload_object_key
        FROM web2app_app_requests
       WHERE pin = $1`,
     [created.data.pin],
@@ -303,6 +310,7 @@ async function createAppRequest(
   assert.equal(storedRequest.pin, created.data.pin);
   assert.equal(storedRequest.app_name, appName);
   assert.equal(storedRequest.website_url, requestBody.websiteUrl);
+  assert.equal(storedRequest.country_code, "PK");
   assert.ok(storedRequest.build_upload_object_key, "new requests should reserve an APK object key");
   assert.equal(
     new Date(storedRequest.expires_at).getTime(),
@@ -537,6 +545,61 @@ async function accessPin(ip, pin) {
     body: { pin, captchaId: challenge.id, captchaAnswer: challenge.answer },
     ip,
   });
+}
+
+function allocateTestIp() {
+  const ip = `198.51.100.${nextIp++}`;
+  clientIps.push(ip);
+  trackRateLimitKeys(ip);
+  return ip;
+}
+
+async function submitReview(pin, overrides = {}) {
+  const ip = allocateTestIp();
+  const challenge = await captcha(ip);
+  return requestJson("/api/reviews", {
+    method: "POST",
+    ip,
+    body: {
+      pin,
+      rating: 5,
+      badge: "diamond",
+      comment: "A clear and helpful service.",
+      captchaId: challenge.id,
+      captchaAnswer: challenge.answer,
+      ...overrides,
+    },
+  });
+}
+
+async function createReadyButUndownloadedRequest(appName) {
+  process.env.FILE_STORAGE_DRIVER = "local";
+  const ip = allocateTestIp();
+  const created = await createAppRequest(ip, appName);
+  const uploadUrl = new URL(created.payload.callbacks.artifactUploadUrl);
+  const upload = await fetch(
+    new URL(`${uploadUrl.pathname}${uploadUrl.search}`, apiOrigin),
+    {
+      method: "PUT",
+      headers: {
+        "content-type": APK_MIME,
+        "x-forwarded-for": ip,
+        "cf-ipcountry": "PK",
+      },
+      body: APK_BYTES,
+    },
+  );
+  assert.equal(upload.status, 200);
+  const completed = await requestJson(callbackPath(created.payload.callbacks.completeUrl), {
+    method: "POST",
+    body: {
+      artifactId: String(7_900_000 + pins.length),
+      runId: String(8_900_000 + pins.length),
+    },
+    ip,
+  });
+  assert.equal(completed.response.status, 200);
+  return { ...created, ip };
 }
 
 async function runStorageHappyPath(driver) {
@@ -942,6 +1005,286 @@ async function runStorageHappyPath(driver) {
   );
 
   return { pin: created.pin, ip, appCookie, apkObjectKey: created.apkObjectKey };
+}
+
+async function runReviewEligibilityPath(downloadedBuild, deletedBuild) {
+  const unusedPin = "R" + randomUUID().replace(/-/g, "").slice(0, 5).toUpperCase();
+  const invalidPin = await submitReview(unusedPin);
+  assert.equal(invalidPin.response.status, 400);
+  assert.equal(invalidPin.data.code, "invalid_pin");
+
+  const queuedIp = allocateTestIp();
+  const queued = await createAppRequest(queuedIp, `Review queued ${randomUUID()}`);
+  const queuedReview = await submitReview(queued.pin);
+  assert.equal(queuedReview.response.status, 409);
+  assert.equal(queuedReview.data.code, "build_not_complete");
+
+  const adminRequest = await requestJson(
+    `/api/admin/apps?page=1&pageSize=10&pin=${queued.pin}`,
+    { ip: queuedIp, cookie: adminCookie },
+  );
+  assert.equal(adminRequest.response.status, 200);
+  assert.equal(adminRequest.data.items[0]?.countryCode, "PK");
+  assert.equal(
+    Object.hasOwn(queued.data ?? {}, "countryCode"),
+    false,
+    "the customer request response must not disclose the request country",
+  );
+
+  const failedIp = allocateTestIp();
+  const failed = await createAppRequest(failedIp, `Review failed ${randomUUID()}`);
+  const failedCallback = await requestJson(callbackPath(failed.payload.callbacks.failedUrl), {
+    method: "POST",
+    ip: failedIp,
+    body: { errorMessage: "Integration test build failure" },
+  });
+  assert.equal(failedCallback.response.status, 200);
+  const failedReview = await submitReview(failed.pin);
+  assert.equal(failedReview.response.status, 409);
+  assert.equal(failedReview.data.code, "build_failed");
+
+  const undownloaded = await createReadyButUndownloadedRequest(
+    `Review undownloaded ${randomUUID()}`,
+  );
+  const undownloadedReview = await submitReview(undownloaded.pin);
+  assert.equal(undownloadedReview.response.status, 409);
+  assert.equal(undownloadedReview.data.code, "download_required");
+
+  const deletedPending = await submitReview(deletedBuild.pin);
+  assert.equal(deletedPending.response.status, 202);
+  assert.equal(deletedPending.data.status, "pending");
+  const deletedPendingHash = requestPinHash(deletedBuild.pin);
+  const [pendingContent] = (
+    await pool.query(
+      "SELECT id FROM web2app_customer_reviews WHERE pin_hash = $1",
+      [deletedPendingHash],
+    )
+  ).rows;
+  assert.ok(pendingContent?.id);
+  const pendingQueue = await requestJson(
+    "/api/admin/reviews?page=1&pageSize=100&status=pending",
+    { ip: deletedBuild.ip, cookie: adminCookie },
+  );
+  assert.equal(pendingQueue.response.status, 200);
+  const pendingItem = pendingQueue.data.items.find(
+    (review) => review.id === pendingContent.id,
+  );
+  assert.ok(pendingItem, "a new review should appear in the admin approval queue");
+  assert.equal(Object.hasOwn(pendingItem, "pin"), false);
+  const deletedPendingReview = await requestJson(
+    `/api/admin/reviews/${pendingContent.id}`,
+    { method: "DELETE", ip: deletedBuild.ip, cookie: adminCookie },
+  );
+  assert.equal(deletedPendingReview.response.status, 200);
+  const duplicateAfterPendingRemoval = await submitReview(deletedBuild.pin);
+  assert.equal(duplicateAfterPendingRemoval.response.status, 409);
+  assert.equal(duplicateAfterPendingRemoval.data.code, "already_submitted");
+
+  const downloadedExpiry = await waitForPostDownloadExpiry(
+    downloadedBuild.pin,
+    3,
+  );
+  assert.ok(downloadedExpiry.downloadCount >= 3);
+  await pool.query(
+    `UPDATE web2app_app_requests
+        SET expires_at = NOW() - INTERVAL '1 second',
+            play_store_profile_expires_at = NOW() - INTERVAL '1 second'
+      WHERE pin = $1`,
+    [downloadedBuild.pin],
+  );
+  const { cleanupExpiredRequests } = await import(
+    `${pathToFileURL(new URL("../dist/expiry-cleanup.mjs", import.meta.url).pathname)}?review-expiry=${randomUUID()}`
+  );
+  await cleanupExpiredRequests();
+  const removedRequest = await pool.query(
+    "SELECT 1 FROM web2app_app_requests WHERE pin = $1",
+    [downloadedBuild.pin],
+  );
+  assert.equal(removedRequest.rowCount, 0, "the test APK/profile record should expire");
+  const downloadedLedger = await pool.query(
+    `SELECT country_code, build_state, downloaded_at, masked_app_name
+       FROM web2app_request_pin_registry
+      WHERE pin_hash = $1`,
+    [requestPinHash(downloadedBuild.pin)],
+  );
+  assert.equal(downloadedLedger.rows[0]?.country_code, "PK");
+  assert.equal(downloadedLedger.rows[0]?.build_state, "ready");
+  assert.ok(downloadedLedger.rows[0]?.downloaded_at);
+  assert.ok(downloadedLedger.rows[0]?.masked_app_name);
+
+  const approvedCandidate = await submitReview(downloadedBuild.pin, {
+    rating: 4,
+    badge: "gold",
+    comment: "The APK was easy to download.",
+  });
+  assert.equal(approvedCandidate.response.status, 202);
+  const approvedHash = requestPinHash(downloadedBuild.pin);
+  const [review] = (
+    await pool.query(
+      "SELECT id, masked_app_name FROM web2app_customer_reviews WHERE pin_hash = $1",
+      [approvedHash],
+    )
+  ).rows;
+  assert.ok(review?.id);
+  const unpublishedReviews = await requestJson(
+    "/api/public/reviews?page=1&pageSize=50",
+  );
+  assert.equal(
+    unpublishedReviews.data.items.some((item) => item.id === review.id),
+    false,
+    "pending reviews must not be public",
+  );
+  const approval = await requestJson(
+    `/api/admin/reviews/${review.id}/approve`,
+    { method: "POST", ip: downloadedBuild.ip, cookie: adminCookie },
+  );
+  assert.equal(approval.response.status, 200);
+  const publicReviews = await requestJson(
+    "/api/public/reviews?page=1&pageSize=50",
+  );
+  const publishedReview = publicReviews.data.items.find(
+    (item) => item.id === review.id,
+  );
+  assert.ok(publishedReview, "an approved review should become publicly visible");
+  assert.equal(publishedReview.countryCode, "PK");
+  assert.equal(publishedReview.maskedAppName, review.masked_app_name);
+  assert.equal(Object.hasOwn(publishedReview, "pin"), false);
+  assert.equal(Object.hasOwn(publishedReview, "websiteUrl"), false);
+  const removedPublished = await requestJson(
+    `/api/admin/reviews/${review.id}`,
+    { method: "DELETE", ip: downloadedBuild.ip, cookie: adminCookie },
+  );
+  assert.equal(removedPublished.response.status, 200);
+  const publicAfterRemoval = await requestJson(
+    "/api/public/reviews?page=1&pageSize=50",
+  );
+  assert.equal(
+    publicAfterRemoval.data.items.some((item) => item.id === review.id),
+    false,
+  );
+  const duplicateAfterPublishedRemoval = await submitReview(downloadedBuild.pin);
+  assert.equal(duplicateAfterPublishedRemoval.response.status, 409);
+  assert.equal(duplicateAfterPublishedRemoval.data.code, "already_submitted");
+
+  const overlongComment = await submitReview(downloadedBuild.pin, {
+    comment: "x".repeat(501),
+  });
+  assert.equal(overlongComment.response.status, 400);
+
+  await runReviewRetentionAndPaginationPath();
+}
+
+async function runReviewRetentionAndPaginationPath() {
+  const oldPendingPins = Array.from({ length: 100 }, (_, index) =>
+    `OLD${String(index).padStart(3, "0")}`.slice(0, 6),
+  );
+  const publicFixturePins = Array.from({ length: 11 }, (_, index) =>
+    `PUB${String(index).padStart(3, "0")}`.slice(0, 6),
+  );
+  const retentionPin = "NEW" + randomUUID().replace(/-/g, "").slice(0, 3).toUpperCase();
+  const allFixturePins = [...oldPendingPins, ...publicFixturePins, retentionPin];
+  const hashes = allFixturePins.map(requestPinHash);
+  hashes.forEach((hash) => reviewFixtureHashes.add(hash));
+  const now = Date.now();
+  const allReviewedPins = [...oldPendingPins, ...publicFixturePins];
+  const reviewedHashes = allReviewedPins.map(requestPinHash);
+  const maskedNames = allReviewedPins.map((pin, index) =>
+    publicFixturePins.includes(pin)
+      ? `Pagination review ${String(index).padStart(3, "0")}`
+      : "Old retention review",
+  );
+  await pool.query(
+    `INSERT INTO web2app_request_pin_registry
+       (pin_hash, country_code, build_state, downloaded_at, masked_app_name, review_submitted_at)
+     SELECT fixture.pin_hash, 'PK', 'ready', NOW(), fixture.masked_name, NOW()
+       FROM unnest($1::text[], $2::text[]) AS fixture(pin_hash, masked_name)`,
+    [reviewedHashes, maskedNames],
+  );
+  const createdAt = allReviewedPins.map((pin, index) =>
+    new Date(
+      now -
+        (publicFixturePins.includes(pin)
+          ? (index - oldPendingPins.length) * 10
+          : 30_000 + index * 10),
+    ),
+  );
+  const statuses = allReviewedPins.map((pin) =>
+    publicFixturePins.includes(pin) ? "approved" : "pending",
+  );
+  const approvals = allReviewedPins.map((pin) =>
+    publicFixturePins.includes(pin) ? new Date() : null,
+  );
+  await pool.query(
+    `INSERT INTO web2app_customer_reviews
+       (pin_hash, masked_app_name, rating, badge, comment, status, created_at, approved_at)
+     SELECT fixture.pin_hash, fixture.masked_name, 5, 'silver', 'Pagination fixture',
+            fixture.status, fixture.created_at, fixture.approved_at
+       FROM unnest(
+         $1::text[], $2::text[], $3::text[], $4::timestamptz[], $5::timestamptz[]
+       ) AS fixture(pin_hash, masked_name, status, created_at, approved_at)`,
+    [reviewedHashes, maskedNames, statuses, createdAt, approvals],
+  );
+  const [retentionHash] = [requestPinHash(retentionPin)];
+  reviewFixtureHashes.add(retentionHash);
+  await pool.query(
+    `INSERT INTO web2app_request_pin_registry
+       (pin_hash, country_code, build_state, downloaded_at, masked_app_name)
+     VALUES ($1, 'PK', 'ready', NOW(), 'Retention newest app')`,
+    [retentionHash],
+  );
+  const retentionSubmission = await submitReview(retentionPin, {
+    badge: "diamond",
+    comment: "This review triggers the 100-item retention limit.",
+  });
+  assert.equal(retentionSubmission.response.status, 202);
+  const totalAfterRetention = await pool.query(
+    "SELECT COUNT(*)::int AS total FROM web2app_customer_reviews",
+  );
+  assert.equal(totalAfterRetention.rows[0]?.total, 100);
+  const oldestContent = await pool.query(
+    "SELECT 1 FROM web2app_customer_reviews WHERE pin_hash = $1",
+    [requestPinHash(oldPendingPins[0])],
+  );
+  assert.equal(oldestContent.rowCount, 0, "older review content should be pruned");
+  const permanentClaim = await pool.query(
+    "SELECT review_submitted_at FROM web2app_request_pin_registry WHERE pin_hash = $1",
+    [requestPinHash(oldPendingPins[0])],
+  );
+  assert.ok(
+    permanentClaim.rows[0]?.review_submitted_at,
+    "pruning review content must preserve the PIN claim",
+  );
+
+  const firstPage = await requestJson("/api/public/reviews?page=1&pageSize=10");
+  const secondPage = await requestJson("/api/public/reviews?page=2&pageSize=10");
+  const fixtureIds = new Set(
+    (
+      await pool.query(
+        "SELECT id FROM web2app_customer_reviews WHERE pin_hash = ANY($1::text[]) AND status = 'approved'",
+        [publicFixturePins.map(requestPinHash)],
+      )
+    ).rows.map((row) => row.id),
+  );
+  const visibleFixtureIds = [
+    ...firstPage.data.items,
+    ...secondPage.data.items,
+  ]
+    .map((item) => item.id)
+    .filter((id) => fixtureIds.has(id));
+  assert.equal(
+    visibleFixtureIds.length,
+    11,
+    "public review pagination should include all eleven recent approved fixtures",
+  );
+  const visibleDates = [
+    ...firstPage.data.items,
+    ...secondPage.data.items,
+  ].map((item) => Date.parse(item.createdAt));
+  assert.deepEqual(
+    visibleDates,
+    [...visibleDates].sort((left, right) => right - left),
+    "public reviews should be ordered newest first across pages",
+  );
 }
 
 async function runExpiredRequestPath() {
@@ -2061,6 +2404,14 @@ async function cleanup() {
         "DELETE FROM web2app_visitor_analytics WHERE ip_hash = ANY($1::text[])",
         [clientIps.map((ip) => keyedDigest(`visitor:${ip}`))],
       );
+      await pool.query(
+        "DELETE FROM web2app_customer_reviews WHERE pin_hash = ANY($1::text[])",
+        [[...reviewFixtureHashes, ...pins.map(requestPinHash)]],
+      );
+      await pool.query(
+        "DELETE FROM web2app_request_pin_registry WHERE pin_hash = ANY($1::text[])",
+        [[...reviewFixtureHashes]],
+      );
       await pool.query("DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])", [pins]);
       await pool.query(
         "DELETE FROM web2app_admin_sessions WHERE token_hash = ANY($1::text[])",
@@ -2295,6 +2646,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     });
     assert.equal(afterLogout.status, 401, "a revoked PIN session must not access app status");
 
+    await runReviewEligibilityPath(s3Build, localBuild);
     await runExpiredRequestPath();
   } finally {
     globalThis.fetch = originalFetch;

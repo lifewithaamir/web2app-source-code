@@ -8,7 +8,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   pwaInstallDesktop: 'Usa l’icona di installazione nella barra degli indirizzi o scegli «Installa WebToApp Cloud» dal menu del browser.',
   pwaInstallOther: 'Per installare, apri questo sito in Chrome o Safari e usa il menu del browser.',
   close: 'Chiudi',
-  websiteLanguage: 'Lingua del sito', howItWorks: 'Come funziona', checkBuild: 'Controlla una build', startBuild: 'Avvia una build',
+  websiteLanguage: 'Lingua del sito', howItWorks: 'Come funziona', reviewNav: 'Recensioni clienti', checkBuild: 'Controlla una build', startBuild: 'Avvia una build',
   home: 'Home', makeMyApp: 'Crea la mia app', iHavePin: 'Ho un PIN', explore: 'Esplora', support: 'Assistenza',
   footerTagline: 'App pratiche per le aziende che operano sul web.', allRightsReserved: 'Tutti i diritti riservati.', backToHome: 'Torna alla home',
   heroEyebrow: 'IL TUO SITO WEB, PRONTO PER ANDROID', heroTitle: 'Trasforma il tuo sito web', heroTitleEmphasis: 'in un’app Android.',

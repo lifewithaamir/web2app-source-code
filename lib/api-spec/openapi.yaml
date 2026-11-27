@@ -51,6 +51,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicImpactStats"
+  /public/reviews:
+    get:
+      operationId: listPublicReviews
+      tags: [public]
+      summary: List approved customer reviews
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: number
+            minimum: 1
+            multipleOf: 1
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: number
+            minimum: 1
+            maximum: 50
+            multipleOf: 1
+            default: 10
+      responses:
+        "200":
+          description: Approved reviews ordered newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerReviewPage"
   /telemetry/client-errors:
     post:
       operationId: reportClientError
@@ -360,6 +388,42 @@ paths:
           description: App PIN allocation could not be completed
         "429":
           description: Request cooldown or temporary abuse limit is active
+  /reviews:
+    post:
+      operationId: submitCustomerReview
+      tags: [public]
+      summary: Submit a review after a verified APK download
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerReviewInput"
+      responses:
+        "202":
+          description: Review accepted and waiting for admin approval
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerReviewSubmission"
+        "400":
+          description: Invalid PIN, CAPTCHA, or review content
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerReviewError"
+        "409":
+          description: Build or download requirements are not met, or PIN already reviewed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerReviewError"
+        "429":
+          description: Review submission rate limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerReviewError"
   /apps/request-eligibility:
     post:
       operationId: checkAppRequestEligibility
@@ -881,6 +945,78 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminAppPage"
+  /admin/reviews:
+    get:
+      operationId: listAdminReviews
+      tags: [admin]
+      summary: List customer reviews for moderation
+      security:
+        - adminSession: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/CustomerReviewStatus"
+        - in: query
+          name: page
+          schema:
+            type: number
+            minimum: 1
+            multipleOf: 1
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: number
+            minimum: 1
+            maximum: 100
+            multipleOf: 1
+            default: 20
+      responses:
+        "200":
+          description: Reviews ordered newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCustomerReviewPage"
+  /admin/reviews/{id}/approve:
+    post:
+      operationId: approveCustomerReview
+      tags: [admin]
+      summary: Approve a pending customer review
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Review approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCustomerReview"
+        "404":
+          description: Review not found
+        "409":
+          description: Review is already approved
+  /admin/reviews/{id}:
+    delete:
+      operationId: deleteCustomerReview
+      tags: [admin]
+      summary: Remove a pending or published review
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Review content removed; the PIN claim remains permanent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: Review not found
   /admin/apps/{pin}/restart:
     post:
       operationId: restartAdminAppBuild
@@ -2379,6 +2515,9 @@ components:
           type: string
         websiteUrl:
           type: string
+        countryCode:
+          type: ["string", "null"]
+          pattern: "^[A-Z]{2}$"
         status:
           $ref: "#/components/schemas/AdminAppStatus"
         isUnlocked:
@@ -2424,7 +2563,7 @@ components:
           type: ["number", "null"]
           minimum: 1
           multipleOf: 1
-      required: [pin, appName, websiteUrl, status, isUnlocked, createdAt, buildQueueEnteredAt, buildError, githubBuildDispatchedAt, githubBuildStartedAt, downloadCount, expiresAt, profileExpiresAt, playStoreStatus]
+      required: [pin, appName, websiteUrl, countryCode, status, isUnlocked, createdAt, buildQueueEnteredAt, buildError, githubBuildDispatchedAt, githubBuildStartedAt, downloadCount, expiresAt, profileExpiresAt, playStoreStatus]
     AdminAppStatus:
       type: string
       enum: [queued, building, ready, failed, expired]
@@ -2737,3 +2876,143 @@ components:
         isActive:
           type: boolean
       required: [category, labelName, phoneNumber, messageTemplate, isActive]
+    CustomerReviewBadge:
+      type: string
+      enum: [silver, gold, diamond]
+    CustomerReviewStatus:
+      type: string
+      enum: [pending, approved]
+    CustomerReviewErrorCode:
+      type: string
+      enum:
+        - invalid_pin
+        - captcha_invalid
+        - build_not_complete
+        - build_failed
+        - download_required
+        - already_submitted
+        - rate_limited
+    CustomerReviewError:
+      type: object
+      properties:
+        code:
+          $ref: "#/components/schemas/CustomerReviewErrorCode"
+        message:
+          type: string
+      required: [code, message]
+    CustomerReviewInput:
+      type: object
+      properties:
+        pin:
+          type: string
+          minLength: 6
+          maxLength: 12
+          pattern: "^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$"
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+          multipleOf: 1
+        badge:
+          $ref: "#/components/schemas/CustomerReviewBadge"
+        comment:
+          type: ["string", "null"]
+          maxLength: 500
+        captchaId:
+          type: string
+          minLength: 1
+          maxLength: 36
+        captchaAnswer:
+          type: string
+          pattern: "^\\d{4}$"
+      required: [pin, rating, badge, captchaId, captchaAnswer]
+    CustomerReviewSubmission:
+      type: object
+      properties:
+        success:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/CustomerReviewStatus"
+      required: [success, status]
+    CustomerReview:
+      type: object
+      properties:
+        id:
+          type: number
+        maskedAppName:
+          type: string
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+          multipleOf: 1
+        badge:
+          $ref: "#/components/schemas/CustomerReviewBadge"
+        comment:
+          type: ["string", "null"]
+        countryCode:
+          type: ["string", "null"]
+          pattern: "^[A-Z]{2}$"
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, maskedAppName, rating, badge, comment, countryCode, createdAt]
+    CustomerReviewPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerReview"
+        page:
+          type: number
+          multipleOf: 1
+        pageSize:
+          type: number
+          multipleOf: 1
+        total:
+          type: number
+          multipleOf: 1
+      required: [items, page, pageSize, total]
+    AdminCustomerReview:
+      type: object
+      properties:
+        id:
+          type: number
+        maskedAppName:
+          type: string
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+          multipleOf: 1
+        badge:
+          $ref: "#/components/schemas/CustomerReviewBadge"
+        comment:
+          type: ["string", "null"]
+        countryCode:
+          type: ["string", "null"]
+          pattern: "^[A-Z]{2}$"
+        status:
+          $ref: "#/components/schemas/CustomerReviewStatus"
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, maskedAppName, rating, badge, comment, countryCode, status, createdAt]
+    AdminCustomerReviewPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCustomerReview"
+        page:
+          type: number
+          multipleOf: 1
+        pageSize:
+          type: number
+          multipleOf: 1
+        total:
+          type: number
+          multipleOf: 1
+      required: [items, page, pageSize, total]

@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -25,6 +26,7 @@ export const appRequestsTable = pgTable(
     themeColor: varchar("theme_color", { length: 7 }).notNull(),
     logoObjectKey: text("logo_object_key"),
     logoRatio: varchar("logo_ratio", { length: 5 }).notNull().default("1:1"),
+    countryCode: varchar("country_code", { length: 2 }),
     enablePullToRefresh: boolean("enable_pull_to_refresh").notNull().default(false),
     enableBackToTop: boolean("enable_back_to_top").notNull().default(false),
     selectedLanguages: jsonb("selected_languages").$type<string[]>().notNull(),
@@ -129,9 +131,63 @@ export const requestPinRegistryTable = pgTable(
   "web2app_request_pin_registry",
   {
     pinHash: varchar("pin_hash", { length: 64 }).primaryKey(),
+    countryCode: varchar("country_code", { length: 2 }),
+    buildState: varchar("build_state", { length: 16 }).notNull().default("queued"),
+    downloadedAt: timestamp("downloaded_at", { withTimezone: true }),
+    maskedAppName: varchar("masked_app_name", { length: 60 }),
+    reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("web2app_request_pin_registry_created_idx").on(table.createdAt)],
+  (table) => [
+    index("web2app_request_pin_registry_created_idx").on(table.createdAt),
+    index("web2app_request_pin_registry_review_idx").on(
+      table.reviewSubmittedAt,
+      table.downloadedAt,
+    ),
+    check(
+      "web2app_request_pin_registry_build_state_check",
+      sql`${table.buildState} IN ('queued', 'building', 'ready', 'failed')`,
+    ),
+  ],
+);
+
+// Review text is intentionally stored separately from the permanent, keyed PIN
+// registry so old review content can be pruned without releasing a PIN claim.
+export const customerReviewsTable = pgTable(
+  "web2app_customer_reviews",
+  {
+    id: serial("id").primaryKey(),
+    pinHash: varchar("pin_hash", { length: 64 })
+      .notNull()
+      .references(() => requestPinRegistryTable.pinHash, { onDelete: "restrict" }),
+    maskedAppName: varchar("masked_app_name", { length: 60 }).notNull(),
+    rating: integer("rating").notNull(),
+    badge: varchar("badge", { length: 12 }).notNull(),
+    comment: varchar("comment", { length: 500 }),
+    status: varchar("status", { length: 12 }).notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("web2app_customer_reviews_pin_uidx").on(table.pinHash),
+    index("web2app_customer_reviews_status_created_idx").on(
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    check(
+      "web2app_customer_reviews_rating_check",
+      sql`${table.rating} BETWEEN 1 AND 5`,
+    ),
+    check(
+      "web2app_customer_reviews_badge_check",
+      sql`${table.badge} IN ('silver', 'gold', 'diamond')`,
+    ),
+    check(
+      "web2app_customer_reviews_status_check",
+      sql`${table.status} IN ('pending', 'approved')`,
+    ),
+  ],
 );
 
 export const requestPinGeneratorTable = pgTable("web2app_request_pin_generator", {

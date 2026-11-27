@@ -669,6 +669,11 @@ export interface AdminApp {
   pin: string;
   appName: string;
   websiteUrl: string;
+  /**
+     * @nullable
+     * @pattern ^[A-Z]{2}$
+     */
+  countryCode: string | null;
   status: AdminAppStatus;
   isUnlocked: boolean;
   createdAt: string;
@@ -961,6 +966,138 @@ export interface ContactInput {
   isActive: boolean;
 }
 
+export type CustomerReviewBadge = typeof CustomerReviewBadge[keyof typeof CustomerReviewBadge];
+
+
+export const CustomerReviewBadge = {
+  silver: 'silver',
+  gold: 'gold',
+  diamond: 'diamond',
+} as const;
+
+export type CustomerReviewStatus = typeof CustomerReviewStatus[keyof typeof CustomerReviewStatus];
+
+
+export const CustomerReviewStatus = {
+  pending: 'pending',
+  approved: 'approved',
+} as const;
+
+export type CustomerReviewErrorCode = typeof CustomerReviewErrorCode[keyof typeof CustomerReviewErrorCode];
+
+
+export const CustomerReviewErrorCode = {
+  invalid_pin: 'invalid_pin',
+  captcha_invalid: 'captcha_invalid',
+  build_not_complete: 'build_not_complete',
+  build_failed: 'build_failed',
+  download_required: 'download_required',
+  already_submitted: 'already_submitted',
+  rate_limited: 'rate_limited',
+} as const;
+
+export interface CustomerReviewError {
+  code: CustomerReviewErrorCode;
+  message: string;
+}
+
+export interface CustomerReviewInput {
+  /**
+     * @minLength 6
+     * @maxLength 12
+     * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
+     */
+  pin: string;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  rating: number;
+  badge: CustomerReviewBadge;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  comment?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 36
+     */
+  captchaId: string;
+  /** @pattern ^\d{4}$ */
+  captchaAnswer: string;
+}
+
+export interface CustomerReviewSubmission {
+  success: boolean;
+  status: CustomerReviewStatus;
+}
+
+export interface CustomerReview {
+  id: number;
+  maskedAppName: string;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  rating: number;
+  badge: CustomerReviewBadge;
+  /** @nullable */
+  comment: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Z]{2}$
+     */
+  countryCode: string | null;
+  createdAt: string;
+}
+
+export interface CustomerReviewPage {
+  items: CustomerReview[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface AdminCustomerReview {
+  id: number;
+  maskedAppName: string;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  rating: number;
+  badge: CustomerReviewBadge;
+  /** @nullable */
+  comment: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Z]{2}$
+     */
+  countryCode: string | null;
+  status: CustomerReviewStatus;
+  createdAt: string;
+}
+
+export interface AdminCustomerReviewPage {
+  items: AdminCustomerReview[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export type ListPublicReviewsParams = {
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 50
+ */
+pageSize?: number;
+};
+
 export type UploadLocalObjectParams = {
 token: string;
 };
@@ -1000,6 +1137,19 @@ queueOnly?: boolean;
  * @pattern ^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$
  */
 pin?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+pageSize?: number;
+};
+
+export type ListAdminReviewsParams = {
+status?: CustomerReviewStatus;
 /**
  * @minimum 1
  */

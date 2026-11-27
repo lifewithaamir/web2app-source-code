@@ -44,7 +44,11 @@ import { LanguageProvider, LocalizedTree, SiteLanguageSelect, useLanguage } from
 import { ENGLISH_MESSAGES } from '@/lib/i18n/messages';
 import { AdminAuthenticatorSettings } from '@/components/admin-authenticator-settings';
 import { AdminOverviewActivityChart } from '@/components/admin-overview-activity-chart';
+import { ReviewLinkPrompt } from '@/components/review-link-prompt';
+import { HomeReviews } from '@/components/home-reviews';
 import { AboutPage } from '@/pages/about-page';
+import ReviewsPage from '@/pages/reviews-page';
+import { AdminReviewsPage } from '@/pages/admin-reviews-page';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
 import buildContract from '../../mobile/constants/app-build-contract.json';
@@ -423,6 +427,7 @@ function HowItWorksLink({ testId, onNavigate }: { testId: string; onNavigate?: (
 }
 
 function PublicHeader() {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
@@ -455,6 +460,7 @@ function PublicHeader() {
     <nav ref={navRef} id="public-navigation" className={`public-nav ${open ? 'nav-open' : ''}`}>
       <HowItWorksLink testId="link-how" onNavigate={() => setOpen(false)}/>
       <a href="/status" data-testid="link-status" onClick={() => setOpen(false)}>Check a build</a>
+      <Link href="/reviews" data-testid="link-reviews-nav" onClick={() => setOpen(false)}>{t(ENGLISH_MESSAGES.reviewNav)}</Link>
       <BuildStartAction className="nav-cta" testId="link-start" onNavigate={() => setOpen(false)}>Start a build <ArrowRight size={15}/></BuildStartAction>
       <SiteLanguageSelect/>
     </nav>
@@ -1042,6 +1048,7 @@ function Home() {
           </>
         )}
       </section>
+      <HomeReviews/>
       <section className="proof-strip shell"><div><strong>01</strong><span>No account needed</span></div><div><strong>02</strong><span>Private build PIN</span></div><div><strong>03</strong><span>Your website stays yours</span></div></section>
       <section id="how" className="how-section shell">
         <div className="section-heading"><div><div className="eyebrow">A SMALL, CLEAR PROCESS</div><h2>Three steps.<br/><em>Then it’s yours.</em></h2></div><p>We keep the process straightforward, so you can get back to the work of running your business.</p></div>
@@ -1452,6 +1459,7 @@ function CreatePage() {
         {publishingHref&&<a className="btn-quiet playstore-publishing-cta" href={publishingHref} target="_blank" rel="noreferrer noopener" data-testid="link-created-playstore-contact"><GooglePlayMark/><WhatsAppMark/> Google Play publishing <ExternalLink size={14}/></a>}
         <Link className="btn-primary" href="/status" data-testid="link-view-status">Track build <ArrowRight size={16}/></Link>
       </div>
+      {buildStatus==='ready'&&(liveStatus?.downloadCount??0)>0&&<ReviewLinkPrompt pin={complete.pin}/>}
       <Link href="/" className="back-link" data-testid="link-home">Home</Link>
     </div></main></PublicFrame>;
   }
@@ -1906,6 +1914,7 @@ function StatusPage() {
         {playStoreContacts.length>0?<div className="playstore-offer-actions">{playStoreContacts.map((contact,index)=><a key={`${contact.phoneNumber}-${index}`} className="btn-quiet playstore-publishing-cta" href={`https://wa.me/${contact.phoneNumber.replace(/\D/g,'')}?text=${encodeURIComponent(playStoreMessage(contact.messageTemplate))}`} onClick={()=>trackContact.mutate({data:{category:contact.category}})} target="_blank" rel="noreferrer noopener" data-testid={`link-status-playstore-contact-${index}`}><GooglePlayMark/><WhatsAppMark/> Contact for publishing <ExternalLink size={14}/></a>)}</div>:<small className="field-help">Publishing contact is not configured yet.</small>}
       </section>
       {downloadStarted&&status.isUnlocked&&status.status==='ready'&&<p className="download-started-note" role="status"><ArrowDownToLine size={15}/>{downloadViaNative?'Android is preparing your APK download. Check the notification or Downloads folder.':'Download started in your browser. Check its Downloads panel for progress.'}</p>}
+      {status.status==='ready'&&status.downloadCount>0&&<ReviewLinkPrompt pin={status.pin}/>}
       <div className="status-meta"><span>PIN <b className="font-mono">{status.pin}</b></span><span>Request received {new Date(status.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span><span>Expires {new Date(status.expiresAt).toLocaleDateString()}</span><span data-testid="text-download-count">Successful downloads <b>{status.downloadCount}</b></span></div>
       <button className="text-button" onClick={checkAnotherPin} data-testid="button-check-another">Check another PIN</button>
     </section>}
@@ -2035,6 +2044,7 @@ function AdminSessionControls({onExpired}:{onExpired:()=>void}) {
 }
 function AdminShell({children,active}:{children:ReactNode;active:string}) {
   const session=useGetAdminSession();const logout=useAdminLogout();const [,go]=useLocation();const queryClient=useQueryClient();
+  const {t}=useLanguage();
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const finishLogout=()=>{
     clearAdminQueryCache(queryClient);
@@ -2061,11 +2071,12 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
     window.addEventListener('keydown',closeOnEscape);
     return()=>{document.body.style.overflow=previousOverflow;window.removeEventListener('keydown',closeOnEscape);};
   },[mobileNavOpen]);
-   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='playstore'?'Play Store packages':active==='logs'?'System Logs':active==='storage'?'Storage usage':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
+   const pageTitle=active==='dashboard'?'Admin Dashboard':active==='apps'?'App Requests':active==='reviews'?t(ENGLISH_MESSAGES.reviewNav):active==='playstore'?'Play Store packages':active==='logs'?'System Logs':active==='storage'?'Storage usage':active==='settings'?'Admin Settings':active==='video'?'Public Site Settings':'Google Ads Manager';
    usePageMeta(`${pageTitle} — WebToApp Cloud`, 'Private WebToApp Cloud administration.',true);
    return <LocalizedTree><div className="admin-layout"><aside className={`admin-sidebar${mobileNavOpen?' mobile-nav-open':''}`}><div className="admin-sidebar-header"><Brand external/><button type="button" className="admin-mobile-menu-button" onClick={()=>setMobileNavOpen(open=>!open)} aria-label={mobileNavOpen?'Close admin navigation':'Open admin navigation'} aria-expanded={mobileNavOpen} aria-controls="admin-primary-nav" data-testid="button-admin-mobile-menu">{mobileNavOpen?<X size={20}/>:<Menu size={20}/>}</button></div><div className="admin-sidebar-label">WORKSPACE</div><nav className="admin-side-nav" id="admin-primary-nav" aria-label="Admin navigation" data-mobile-open={mobileNavOpen}>
      <Link href="/admin/dashboard" onClick={()=>setMobileNavOpen(false)} className={active==='dashboard'?'active':''} data-testid="link-admin-dashboard"><LayoutDashboard size={18}/> Overview</Link>
      <Link href="/admin/apps" onClick={()=>setMobileNavOpen(false)} className={active==='apps'?'active':''} data-testid="link-admin-apps"><AppWindow size={18}/> App requests</Link>
+      <Link href="/admin/reviews" onClick={()=>setMobileNavOpen(false)} className={active==='reviews'?'active':''} data-testid="link-admin-reviews"><ShieldCheck size={18}/> {t(ENGLISH_MESSAGES.reviewNav)}</Link>
      <Link href="/admin/playstore" onClick={()=>setMobileNavOpen(false)} className={active==='playstore'?'active':''} data-testid="link-admin-playstore"><GooglePlayMark/> Play Store packages</Link>
       <Link href="/admin/storage" onClick={()=>setMobileNavOpen(false)} className={active==='storage'?'active':''} data-testid="link-admin-storage"><HardDrive size={18}/> Storage</Link>
      <Link href="/admin/logs" onClick={()=>setMobileNavOpen(false)} className={active==='logs'?'active':''} data-testid="link-admin-logs"><FileText size={18}/> Logs</Link>
@@ -2074,7 +2085,7 @@ function AdminShell({children,active}:{children:ReactNode;active:string}) {
      <Link href="/admin/google-ads" onClick={()=>setMobileNavOpen(false)} className={active==='ads'?'active':''} data-testid="link-admin-google-ads"><Megaphone size={18}/> Google Ads</Link>
      </nav><div className="admin-sidebar-bottom"><div className="session-user"><span className="user-avatar">{(session.data?.username||'A').slice(0,1).toUpperCase()}</span><div><b>{session.data?.username}</b><small>Administrator</small></div></div><button className="logout-button" onClick={()=>logout.mutate(undefined,{onSuccess:finishLogout,onError:(error)=>{if(isUnauthorizedApiError(error))finishExpiredSession();}})} disabled={logout.isPending} data-testid="button-admin-logout"><LogOut size={16}/> Sign out</button>{logout.isError&&!isUnauthorizedApiError(logout.error)&&<small className="logout-error" role="alert" data-testid="state-admin-logout-error">Sign out failed. Check your connection and try again.</small>}</div></aside>
           {mobileNavOpen&&<button type="button" className="admin-mobile-nav-backdrop" onClick={()=>setMobileNavOpen(false)} aria-label="Close admin navigation"/>}
-          <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><AdminSessionControls onExpired={finishExpiredSession}/><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{session.data?.authenticated&&session.isError&&!isUnauthorizedApiError(session.error)&&<div className="error-box" role="alert" data-testid="warning-admin-session-refresh">Session refresh failed. Your current session is still active; retry the check. <FeedbackRefreshButton className="inline-retry" onRefresh={()=>session.refetch()} isFetching={session.isFetching} label="Try again" workingLabel="Retrying…" successLabel="Checked" failureLabel="Retry failed" testId="button-retry-admin-session"/></div>}{children}</main></div></div></LocalizedTree>;
+          <div className="admin-main"><header className="admin-topbar"><div><span className="admin-top-label">WEBTOAPP CLOUD</span><span className="admin-top-separator">/</span><span>{active==='dashboard'?'Overview':active==='apps'?'App requests':active==='reviews'?t(ENGLISH_MESSAGES.reviewNav):active==='playstore'?'Play Store packages':active==='storage'?'Storage':active==='settings'?'Settings':active==='video'?'Site settings & offers':'Google Ads'}</span></div><div className="admin-top-actions"><AdminSessionControls onExpired={finishExpiredSession}/><SiteLanguageSelect/><span className="admin-live"><i/> SYSTEM READY</span></div></header><main className="admin-content">{session.data?.authenticated&&session.isError&&!isUnauthorizedApiError(session.error)&&<div className="error-box" role="alert" data-testid="warning-admin-session-refresh">Session refresh failed. Your current session is still active; retry the check. <FeedbackRefreshButton className="inline-retry" onRefresh={()=>session.refetch()} isFetching={session.isFetching} label="Try again" workingLabel="Retrying…" successLabel="Checked" failureLabel="Retry failed" testId="button-retry-admin-session"/></div>}{children}</main></div></div></LocalizedTree>;
 }
 function AdminDashboard() {
   const query=useGetAdminDashboard();const data=query.data;
@@ -3455,15 +3466,20 @@ function usePublicStatusSessionLifecycle() {
 function PublicRouter() {
   const location=usePublicStatusSessionLifecycle();
   return <ErrorBoundary resetKey={location}><Switch>
-    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/><Route path="/about" component={PublicAboutPage}/>
+    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/><Route path="/reviews" component={()=><PublicFrame><ReviewsPage/></PublicFrame>}/><Route path="/about" component={PublicAboutPage}/>
     <Route component={NotFound}/>
   </Switch></ErrorBoundary>;
+}
+
+function AdminReviewsRoute() {
+  return <AdminGate><AdminShell active="reviews"><AdminReviewsPage/></AdminShell></AdminGate>;
 }
 
 function AdminRouter() {
   const [location]=useLocation();
   return <ErrorBoundary resetKey={location}><Switch>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
+    <Route path="/admin/reviews" component={AdminReviewsRoute}/>
     <Route path="/admin/storage" component={AdminStorage}/>
     <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/playstore" component={AdminPlayStoreRequests}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>
     <Route path="/admin/video-settings" component={AdminVideoSettings}/><Route path="/admin/google-ads" component={AdminGoogleAds}/>
@@ -3482,8 +3498,9 @@ function RouteScrollManager() {
 function Router() {
   const location=usePublicStatusSessionLifecycle();
   return <ErrorBoundary resetKey={location}><Switch>
-    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/><Route path="/about" component={PublicAboutPage}/>
+    <Route path="/" component={Home}/><Route path="/create" component={CreatePage}/><Route path="/status" component={StatusPage}/><Route path="/reviews" component={()=><PublicFrame><ReviewsPage/></PublicFrame>}/><Route path="/about" component={PublicAboutPage}/>
     <Route path="/admin/login" component={AdminLogin}/><Route path="/admin/dashboard" component={AdminDashboard}/>
+    <Route path="/admin/reviews" component={AdminReviewsRoute}/>
     <Route path="/admin/storage" component={AdminStorage}/>
     <Route path="/admin/apps" component={AdminApps}/><Route path="/admin/playstore" component={AdminPlayStoreRequests}/><Route path="/admin/logs" component={AdminLogs}/><Route path="/admin/settings" component={AdminSettings}/>
     <Route path="/admin/video-settings" component={AdminVideoSettings}/><Route path="/admin/google-ads" component={AdminGoogleAds}/>

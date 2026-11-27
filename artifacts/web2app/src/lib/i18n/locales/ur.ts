@@ -1,7 +1,7 @@
 import type { MessageKey } from '../messages';
 
 const messages: Partial<Record<MessageKey, string>> = {
-  websiteLanguage: 'ویب سائٹ کی زبان', howItWorks: 'یہ کیسے کام کرتا ہے', checkBuild: 'ایپ کی صورتحال دیکھیں', startBuild: 'ایپ بنانا شروع کریں',
+  websiteLanguage: 'ویب سائٹ کی زبان', howItWorks: 'یہ کیسے کام کرتا ہے', reviewNav: 'صارفین کی آراء', checkBuild: 'ایپ کی صورتحال دیکھیں', startBuild: 'ایپ بنانا شروع کریں',
   pwaInstallApp: 'ایپ انسٹال کریں', pwaInstallTitle: 'WebToApp Cloud انسٹال کریں',
   pwaInstallDescription: 'فوری رسائی کے لیے WebToApp Cloud کو اپنی ہوم اسکرین پر شامل کریں۔',
   pwaInstallIOS: 'Share پر ٹیپ کریں، پھر “Add to Home Screen” منتخب کریں۔',

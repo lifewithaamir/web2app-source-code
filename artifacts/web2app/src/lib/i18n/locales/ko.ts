@@ -8,7 +8,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   pwaInstallDesktop: '주소 표시줄의 설치 아이콘을 사용하거나 브라우저 메뉴에서 “WebToApp Cloud 설치”를 선택하세요.',
   pwaInstallOther: '설치하려면 Chrome 또는 Safari에서 이 사이트를 열고 브라우저 메뉴를 이용하세요.',
   close: '닫기',
-  websiteLanguage: '웹사이트 언어', howItWorks: '이용 방법', checkBuild: '빌드 상태 확인', startBuild: '빌드 시작',
+  websiteLanguage: '웹사이트 언어', howItWorks: '이용 방법', reviewNav: '고객 후기', checkBuild: '빌드 상태 확인', startBuild: '빌드 시작',
   home: '홈', makeMyApp: '내 앱 만들기', iHavePin: 'PIN이 있어요', explore: '둘러보기', support: '지원',
   footerTagline: '웹 비즈니스를 위한 실용적인 앱.', allRightsReserved: '모든 권리 보유.', backToHome: '홈으로 돌아가기',
   heroEyebrow: '내 웹사이트를 Android 앱으로', heroTitle: '웹사이트를', heroTitleEmphasis: 'Android 앱으로 바꾸세요.',

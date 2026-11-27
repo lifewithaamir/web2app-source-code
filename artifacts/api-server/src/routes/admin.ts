@@ -997,6 +997,17 @@ router.post("/admin/apps/:pin/restart", requireAdmin, async (req, res): Promise<
       )
       .returning({ id: appRequestsTable.id });
     requeued = Boolean(updated);
+    if (updated) {
+      await db
+        .update(requestPinRegistryTable)
+        .set({ buildState: "queued" })
+        .where(
+          eq(
+            requestPinRegistryTable.pinHash,
+            requestPinHash(params.data.pin),
+          ),
+        );
+    }
   } catch (error) {
     logger.error(
       { err: error, appRequestId: app.id },
@@ -2773,6 +2784,7 @@ router.patch("/admin/apps/:pin", requireAdmin, async (req, res) => {
       pin: appRequestsTable.pin,
       appName: appRequestsTable.appName,
       websiteUrl: appRequestsTable.websiteUrl,
+        countryCode: appRequestsTable.countryCode,
       status: appRequestsTable.status,
       isUnlocked: appRequestsTable.isUnlocked,
       createdAt: appRequestsTable.createdAt,

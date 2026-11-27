@@ -8,7 +8,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   pwaInstallDesktop: 'استخدم رمز التثبيت في شريط العنوان أو اختر «تثبيت WebToApp Cloud» من قائمة المتصفح.',
   pwaInstallOther: 'للتثبيت، افتح هذا الموقع في Chrome أو Safari واستخدم قائمة المتصفح.',
   close: 'إغلاق',
-  websiteLanguage: 'لغة الموقع', howItWorks: 'كيف يعمل', checkBuild: 'تحقّق من التطبيق', startBuild: 'ابدأ الإنشاء',
+  websiteLanguage: 'لغة الموقع', howItWorks: 'كيف يعمل', reviewNav: 'مراجعات العملاء', checkBuild: 'تحقّق من التطبيق', startBuild: 'ابدأ الإنشاء',
   home: 'الرئيسية', makeMyApp: 'أنشئ تطبيقي', iHavePin: 'لديّ رمز PIN', explore: 'استكشف', support: 'الدعم',
   footerTagline: 'تطبيقات عملية للأعمال التي تدير الويب.', allRightsReserved: 'جميع الحقوق محفوظة.', backToHome: 'العودة إلى الرئيسية',
   heroEyebrow: 'موقعك جاهز لنظام أندرويد', heroTitle: 'حوّل موقعك الإلكتروني', heroTitleEmphasis: 'إلى تطبيق أندرويد.',

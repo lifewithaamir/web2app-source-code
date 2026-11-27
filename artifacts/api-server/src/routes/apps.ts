@@ -95,6 +95,7 @@ import {
   createUploadTicketWithCapacity,
   StorageCapacityError,
 } from "../lib/storage-capacity";
+import { countryCodeFromRequest, maskAppName } from "../lib/request-country";
 
 const router: IRouter = Router();
 const PLAY_STORE_SIGNING_SOURCE_LIMIT = 12 * 1024 * 1024;
@@ -136,6 +137,35 @@ async function refreshAppRetentionAfterDownload(appRequestId: number): Promise<v
         successfulDownloadCount: sql`${appRequestsTable.successfulDownloadCount} + 1`,
       })
       .where(eq(appRequestsTable.id, appRequestId));
+    const [request] = await tx
+      .select({
+        pin: appRequestsTable.pin,
+        appName: appRequestsTable.appName,
+        countryCode: appRequestsTable.countryCode,
+      })
+      .from(appRequestsTable)
+      .where(eq(appRequestsTable.id, appRequestId))
+      .limit(1);
+    if (request) {
+      await tx
+        .insert(requestPinRegistryTable)
+        .values({
+          pinHash: requestPinHash(request.pin),
+          countryCode: request.countryCode,
+          buildState: "ready",
+          downloadedAt,
+          maskedAppName: maskAppName(request.appName),
+        })
+        .onConflictDoUpdate({
+          target: requestPinRegistryTable.pinHash,
+          set: {
+            countryCode: request.countryCode,
+            buildState: "ready",
+            downloadedAt,
+            maskedAppName: maskAppName(request.appName),
+          },
+        });
+    }
     await tx
       .update(appSessionsTable)
       .set({ expiresAt })
@@ -408,6 +438,7 @@ router.post("/apps", async (req, res) => {
   }
 
   const expiresAt = new Date(Date.now() + APP_LIFETIME_MS);
+  const countryCode = countryCodeFromRequest(req);
   const playStoreProfileExpiresAt = new Date(
     Date.now() + PLAY_STORE_PROFILE_RETENTION_MS,
   );
@@ -420,7 +451,12 @@ router.post("/apps", async (req, res) => {
         return await db.transaction(async (tx) => {
           const [reservation] = await tx
             .insert(requestPinRegistryTable)
-            .values({ pinHash: requestPinHash(pin) })
+            .values({
+              pinHash: requestPinHash(pin),
+              countryCode,
+              buildState: "queued",
+              maskedAppName: maskAppName(appName),
+            })
             .onConflictDoNothing()
             .returning({ pinHash: requestPinRegistryTable.pinHash });
           if (!reservation) return undefined;
@@ -439,6 +475,7 @@ router.post("/apps", async (req, res) => {
               websiteUrl,
               themeColor: input.themeColor,
               logoRatio: input.logoRatio,
+              countryCode,
               enablePullToRefresh: input.enablePullToRefresh,
               enableBackToTop: input.enableBackToTop,
               logoObjectKey: input.logoObjectKey ?? null,
@@ -794,6 +831,10 @@ router.post("/internal/builds/:pin/started", async (req, res) => {
         inArray(appRequestsTable.status, ["queued", "building"]),
       ),
     );
+  await db
+    .update(requestPinRegistryTable)
+    .set({ buildState: "building" })
+    .where(eq(requestPinRegistryTable.pinHash, requestPinHash(pin)));
   res.json({ success: true });
 });
 
@@ -840,6 +881,12 @@ router.post("/internal/builds/:pin/complete", async (req, res) => {
         ),
       )
       .returning({ id: appRequestsTable.id });
+    if (completedApp) {
+      await tx
+        .update(requestPinRegistryTable)
+        .set({ buildState: "ready" })
+        .where(eq(requestPinRegistryTable.pinHash, requestPinHash(pin)));
+    }
     completedNow = Boolean(completedApp);
   });
   if (completedNow) {
@@ -892,6 +939,10 @@ router.post("/internal/builds/:pin/failed", async (req, res) => {
     res.json({ success: true, alreadyFinalized: true });
     return;
   }
+  await db
+    .update(requestPinRegistryTable)
+    .set({ buildState: "failed" })
+    .where(eq(requestPinRegistryTable.pinHash, requestPinHash(pin)));
   await persistSystemLog({
     level: "error",
     message: "GitHub APK build workflow reported a failure.",
