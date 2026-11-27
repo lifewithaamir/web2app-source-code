@@ -102,6 +102,15 @@ const mocks = vi.hoisted(() => ({
   clipboardWrite: vi.fn(),
 }));
 
+async function chooseWebsiteFeatureChoices(
+  user: ReturnType<typeof userEvent.setup>,
+  pullToRefresh = true,
+  backToTop = false,
+) {
+  await user.click(screen.getByTestId(`radio-pull-to-refresh-${pullToRefresh ? 'yes' : 'no'}`));
+  await user.click(screen.getByTestId(`radio-back-to-top-${backToTop ? 'yes' : 'no'}`));
+}
+
 vi.mock('../src/lib/admin-session-navigation', () => ({
   redirectToAdminLogin: mocks.redirectToAdminLogin,
 }));
@@ -756,6 +765,34 @@ describe('public mobile navigation', () => {
 });
 
 describe('customer PIN return flow', () => {
+  it('requires an explicit yes or no for both website controls and submits those choices', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
+    await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
+    await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    expect((screen.getByTestId('radio-pull-to-refresh-yes') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByTestId('radio-pull-to-refresh-no') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByTestId('radio-back-to-top-yes') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByTestId('radio-back-to-top-no') as HTMLInputElement).checked).toBe(false);
+
+    await user.click(screen.getByTestId('button-submit-app'));
+    expect(mocks.createRequest).not.toHaveBeenCalled();
+    expect(screen.getByTestId('website-feature-error').textContent).toContain(
+      'Choose Yes or No for both features before submitting.',
+    );
+
+    await chooseWebsiteFeatureChoices(user, true, false);
+    await user.click(screen.getByTestId('button-submit-app'));
+    await waitFor(() => expect(mocks.createRequest).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        enablePullToRefresh: true,
+        enableBackToTop: false,
+      }),
+    }));
+  });
+
   it('replaces the square-bracket PIN placeholder in the Play Store WhatsApp message', async () => {
     mocks.config.contacts = [{
       category: 'playstore_publishing',
@@ -770,6 +807,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'www.northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect(mocks.createRequest).toHaveBeenCalledWith(expect.objectContaining({
@@ -790,6 +828,7 @@ describe('customer PIN return flow', () => {
     await user.click(screen.getByTestId('radio-url-ip'));
     await user.type(screen.getByTestId('input-website-url'), '192.168.1.1');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect(mocks.createRequest).toHaveBeenCalledWith(expect.objectContaining({
@@ -805,6 +844,7 @@ describe('customer PIN return flow', () => {
     await user.type(screen.getByTestId('input-website-url'), 'http://www.northside.example/shop');
     expect((screen.getByTestId('radio-url-http') as HTMLInputElement).checked).toBe(true);
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect(mocks.createRequest).toHaveBeenCalledWith(expect.objectContaining({
@@ -1031,6 +1071,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     await waitFor(() => {
@@ -1067,6 +1108,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect((await screen.findByTestId('error-logo-upload')).textContent).toContain(
@@ -1095,6 +1137,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect((await screen.findByTestId('error-logo-upload')).textContent).toContain(
@@ -1134,6 +1177,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect(mocks.createRequest).toHaveBeenCalledWith({
@@ -1156,6 +1200,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect((await screen.findByTestId('text-created-pin')).textContent).toContain('482913');
@@ -1211,6 +1256,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
@@ -1229,6 +1275,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect(await screen.findByTestId('button-download-app')).toBeTruthy();
@@ -1254,6 +1301,7 @@ describe('customer PIN return flow', () => {
     mocks.checkRequestEligibility.mockImplementationOnce(
       () => new Promise((resolve) => { resolveAvailability = resolve; }),
     );
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     expect(screen.getByTestId('form-create-app')).toBe(form);
@@ -1284,6 +1332,7 @@ describe('customer PIN return flow', () => {
     await user.type(await screen.findByTestId('input-app-name'), 'Northside Bakery');
     await user.type(screen.getByTestId('input-website-url'), 'https://northside.example');
     await user.type(screen.getByTestId('input-captcha-answer'), '1234');
+    await chooseWebsiteFeatureChoices(user);
     await user.click(screen.getByTestId('button-submit-app'));
 
     const visiblePin = await screen.findByTestId('text-created-pin');

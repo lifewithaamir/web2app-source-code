@@ -53,6 +53,7 @@ ${nativeAppPwaPolicy}
   window.__web2appBridgeInstalled = true;
 
   var lastBackToTopState = null;
+  var lastPullToRefreshState = null;
   var lastScrollState = null;
 
   function isVisible(element) {
@@ -95,8 +96,32 @@ ${nativeAppPwaPolicy}
     return false;
   }
 
+  function hasPullToRefreshControl() {
+    if (window.__WEBTOAPPCLOUD_WEBSITE_PULL_TO_REFRESH__ === true) return true;
+    if (document.querySelector('[data-webtoapp-pull-to-refresh], [data-pull-to-refresh], .pull-to-refresh, .pulltorefresh, .swipe-refresh, .ptr')) {
+      return true;
+    }
+    var elements = document.querySelectorAll('a, button, [role="button"], [aria-label], [title]');
+    var pattern = /(pull[\\s_-]*to[\\s_-]*refresh|pull[\\s_-]*down[\\s_-]*(to[\\s_-]*)?refresh|swipe[\\s_-]*down[\\s_-]*(to[\\s_-]*)?(refresh|reload)|refresh[\\s_-]*on[\\s_-]*pull)/i;
+    for (var i = 0; i < elements.length; i += 1) {
+      var element = elements[i];
+      if (!isVisible(element)) continue;
+      var label = [
+        element.id,
+        element.className,
+        element.getAttribute('aria-label'),
+        element.getAttribute('title'),
+        element.getAttribute('data-testid'),
+        element.textContent
+      ].join(' ');
+      if (pattern.test(label)) return true;
+    }
+    return false;
+  }
+
   function report() {
     var backToTop = hasBackToTopControl();
+    var pullToRefresh = hasPullToRefreshControl();
     var scrollY = window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
     var canScroll = document.documentElement.scrollHeight > window.innerHeight + 24;
 
@@ -105,6 +130,14 @@ ${nativeAppPwaPolicy}
       window.ReactNativeWebView.postMessage(JSON.stringify({
         type: 'web2app-back-to-top',
         available: backToTop
+      }));
+    }
+
+    if (pullToRefresh !== lastPullToRefreshState) {
+      lastPullToRefreshState = pullToRefresh;
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'web2app-pull-to-refresh',
+        available: pullToRefresh
       }));
     }
 
@@ -125,7 +158,7 @@ ${nativeAppPwaPolicy}
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['id', 'class', 'style', 'aria-label', 'title', 'href']
+    attributeFilter: ['id', 'class', 'style', 'aria-label', 'title', 'href', 'data-testid', 'data-pull-to-refresh', 'data-webtoapp-pull-to-refresh']
   });
   window.setTimeout(report, 0);
   window.setTimeout(report, 600);
@@ -139,6 +172,7 @@ export default function ViewerScreen() {
   const [canGoBack, setCanGoBack] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [websiteHasBackToTop, setWebsiteHasBackToTop] = useState(false);
+  const [websiteHasPullToRefresh, setWebsiteHasPullToRefresh] = useState(false);
   const [pageCanScroll, setPageCanScroll] = useState(false);
   const [scrollY, setScrollY] = useState(0);
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
@@ -218,6 +252,9 @@ export default function ViewerScreen() {
       if (message.type === 'web2app-back-to-top') {
         setWebsiteHasBackToTop(Boolean(message.available));
       }
+      if (message.type === 'web2app-pull-to-refresh') {
+        setWebsiteHasPullToRefresh(Boolean(message.available));
+      }
       if (message.type === 'web2app-scroll') {
         setScrollY(Number(message.y) || 0);
         setPageCanScroll(Boolean(message.canScroll));
@@ -263,15 +300,15 @@ export default function ViewerScreen() {
         bounces
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
-        refreshControl={
+        refreshControl={appConfig.enablePullToRefresh ? (
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            enabled={Platform.OS !== 'android' || scrollY <= 0}
+            enabled={!websiteHasPullToRefresh && (Platform.OS !== 'android' || scrollY <= 0)}
             tintColor={theme.accent}
             colors={[theme.accent]}
           />
-        }
+        ) : undefined}
       >
         {viewportHeight !== null && <NativeWebView
           ref={webviewRef}
@@ -294,7 +331,7 @@ export default function ViewerScreen() {
           onMessage={onWebViewMessage}
         />}
       </ScrollView>
-      {appConfig.enableBackToTop !== false &&
+      {appConfig.enableBackToTop === true &&
         !websiteHasBackToTop &&
         pageCanScroll &&
         scrollY > 160 && (

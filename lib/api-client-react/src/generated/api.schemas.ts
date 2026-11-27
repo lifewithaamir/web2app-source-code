@@ -345,6 +345,10 @@ export interface AppRequestInput {
      */
   logoObjectKey?: string | null;
   logoRatio?: AppRequestInputLogoRatio;
+  /** Enables the generated app's pull-down website refresh gesture. */
+  enablePullToRefresh: boolean;
+  /** Enables the generated app's floating back-to-top control. */
+  enableBackToTop: boolean;
   /** @minItems 1 */
   selectedLanguages: LanguageCode[];
   defaultLanguage: LanguageCode;

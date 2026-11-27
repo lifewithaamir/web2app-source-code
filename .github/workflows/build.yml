@@ -92,6 +92,8 @@ jobs:
                 themeColor: "#d4af37",
                 defaultLanguage: "en",
                 selectedLanguages: ["en"],
+                enablePullToRefresh: false,
+                enableBackToTop: false,
                 logoRatio: "1:1"
               }')"
           fi

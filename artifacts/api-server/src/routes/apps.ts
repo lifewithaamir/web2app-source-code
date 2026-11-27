@@ -439,6 +439,8 @@ router.post("/apps", async (req, res) => {
               websiteUrl,
               themeColor: input.themeColor,
               logoRatio: input.logoRatio,
+              enablePullToRefresh: input.enablePullToRefresh,
+              enableBackToTop: input.enableBackToTop,
               logoObjectKey: input.logoObjectKey ?? null,
               selectedLanguages: input.selectedLanguages,
               defaultLanguage: input.defaultLanguage,

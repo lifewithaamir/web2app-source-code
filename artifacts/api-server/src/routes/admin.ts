@@ -2286,6 +2286,8 @@ router.post(
           logoUrl,
           selectedLanguages: app.selectedLanguages,
           defaultLanguage: app.defaultLanguage,
+          enablePullToRefresh: app.enablePullToRefresh,
+          enableBackToTop: app.enableBackToTop,
           applicationId,
           versionName: input.versionName,
           versionCode: updated.playStoreBuildVersionCode ?? initialVersionCode,

@@ -25,6 +25,8 @@ export const appRequestsTable = pgTable(
     themeColor: varchar("theme_color", { length: 7 }).notNull(),
     logoObjectKey: text("logo_object_key"),
     logoRatio: varchar("logo_ratio", { length: 5 }).notNull().default("1:1"),
+    enablePullToRefresh: boolean("enable_pull_to_refresh").notNull().default(false),
+    enableBackToTop: boolean("enable_back_to_top").notNull().default(false),
     selectedLanguages: jsonb("selected_languages").$type<string[]>().notNull(),
     defaultLanguage: varchar("default_language", { length: 5 }).notNull(),
     status: varchar("status", { length: 16 }).notNull().default("queued"),

@@ -679,6 +679,19 @@ body {
 .back-to-top { position:fixed;right:24px;bottom:24px;z-index:20;width:46px;height:46px;display:grid;place-items:center;border:1px solid #d5e4e8;border-radius:50%;background:#fff;color:#2878a9;box-shadow:0 8px 24px rgba(31,65,84,.16);cursor:pointer;transition:transform .18s,background .18s; }
 .back-to-top:hover { transform:translateY(-3px);background:#eef7f9; }
 @media (max-width: 767px) { .back-to-top { right:16px;bottom:16px;width:42px;height:42px; } }
+.website-feature-options { display:grid;gap:12px;min-width:0;margin:0;padding:16px;border:1px solid #dbe5e4;border-radius:14px;background:#fbfdfc; }
+.website-feature-options > .field-help { margin-top:-8px; }
+.website-feature-choice { display:grid;gap:8px;min-width:0;margin:0;padding:12px;border:1px solid #e1e9e8;border-radius:11px;background:#fff; }
+.website-feature-choice > legend { padding:0 4px;color:#243f50;font-size:13px;font-weight:750; }
+.website-feature-choice > p { margin:0;color:#71838c;font-size:12px;line-height:1.55; }
+.website-feature-options.has-error .website-feature-choice[aria-invalid="true"] { border-color:#cc675e; }
+.website-feature-options.has-error { border-color:#cc675e; }
+.website-feature-detection { color:#667b84;font-size:11px;line-height:1.5; }
+.website-feature-options .website-feature-options { display:flex;gap:8px; }
+.website-feature-options .website-feature-options label { min-width:92px;min-height:38px;padding:7px 12px;display:flex;align-items:center;gap:8px;border:1px solid #dce6e5;border-radius:9px;color:#49616e;font-size:12px;font-weight:700;cursor:pointer; }
+.website-feature-options .website-feature-options label.selected { border-color:#3985a7;background:#edf7fa;color:#1f6788; }
+.website-feature-options .website-feature-options input { accent-color:#2878a9; }
+.website-feature-error { color:#a44236;font-size:12px;line-height:1.45; }
 .form-intro { max-width:590px;margin-bottom:22px; }
 .form-intro .eyebrow { margin-top:3px; }
 .form-intro h1 { font-size:46px;margin:12px 0 10px; }

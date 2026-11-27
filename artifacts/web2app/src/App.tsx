@@ -1139,6 +1139,9 @@ function CreatePage() {
   const submit = useCreateAppRequest();
   const queryClient = useQueryClient();
    const [name,setName] = useState(''); const [url,setUrl] = useState(''); const [urlMode,setUrlMode] = useState<WebsiteAddressMode>('https'); const [urlError,setUrlError] = useState('');
+  const [enablePullToRefresh,setEnablePullToRefresh] = useState<boolean|null>(null);
+  const [enableBackToTop,setEnableBackToTop] = useState<boolean|null>(null);
+  const [featureChoiceError,setFeatureChoiceError] = useState(false);
    const [themeId,setThemeId] = useState<ThemeId>('dark-luxury'); const [previewMode,setPreviewMode] = useState<'app'|'launcher'|'splash'>('app'); const [logoRatio,setLogoRatio] = useState<LogoRatio>('1:1');
    const [logo,setLogo] = useState(''); const [sourceLogoFile,setSourceLogoFile] = useState<File|null>(null); const [pendingLogo,setPendingLogo] = useState<File|null>(null); const [logoPreviewUrl,setLogoPreviewUrl] = useState('');
   const [logoProcessing,setLogoProcessing] = useState(false); const [logoUploadPending,setLogoUploadPending] = useState(false); const [logoUploadError,setLogoUploadError] = useState('');
@@ -1289,6 +1292,10 @@ function CreatePage() {
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (requestSubmissionInProgressRef.current || submit.isPending || logoProcessing || logoUploadPending || eligibilityChecking) return;
+    if (enablePullToRefresh === null || enableBackToTop === null) {
+      setFeatureChoiceError(true);
+      return;
+    }
     let cleanUrl: string;
     try {
       cleanUrl = normalizeWebsiteAddress(url, urlMode);
@@ -1342,7 +1349,7 @@ function CreatePage() {
         setLogoUploadPending(false);
       }
     }
-     const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,selectedLanguages:['en'],defaultLanguage:'en',captchaId:challenge.id,captchaAnswer,...(deviceFingerprintRef.current?{deviceFingerprint:deviceFingerprintRef.current}:{})};
+     const input: AppRequestInput = {appName:name.trim(),websiteUrl:cleanUrl,themeColor:getBuildColor(themeId),logoObjectKey,logoRatio,enablePullToRefresh,enableBackToTop,selectedLanguages:['en'],defaultLanguage:'en',captchaId:challenge.id,captchaAnswer,...(deviceFingerprintRef.current?{deviceFingerprint:deviceFingerprintRef.current}:{})};
     setUrl(cleanUrl);
     submit.mutate(
       {data:input},
@@ -1489,6 +1496,54 @@ function CreatePage() {
              {urlError&&<small id="website-address-error" className="website-address-error" role="alert">{urlError}</small>}
            </fieldset>
       </div>
+      <fieldset className={`website-feature-options ${featureChoiceError?'has-error':''}`} aria-invalid={featureChoiceError} aria-describedby={featureChoiceError?'website-feature-intro website-feature-error':'website-feature-intro'}>
+        <legend className="label">{t(ENGLISH_MESSAGES.websiteFeatureOptions)}</legend>
+        <small id="website-feature-intro" className="field-help">{t(ENGLISH_MESSAGES.websiteFeatureOptionsHelp)}</small>
+        <small className="website-feature-detection">{t(ENGLISH_MESSAGES.websiteFeatureDetectionNotice)}</small>
+        {([
+          {
+            id: 'pull-to-refresh',
+            title: ENGLISH_MESSAGES.pullToRefresh,
+            help: ENGLISH_MESSAGES.pullToRefreshHelp,
+            value: enablePullToRefresh,
+            setValue: setEnablePullToRefresh,
+          },
+          {
+            id: 'back-to-top',
+            title: ENGLISH_MESSAGES.backToTop,
+            help: ENGLISH_MESSAGES.backToTopHelp,
+            value: enableBackToTop,
+            setValue: setEnableBackToTop,
+          },
+        ] as const).map((feature) => (
+          <fieldset className="website-feature-choice" key={feature.id} aria-invalid={featureChoiceError && feature.value === null}>
+            <legend>{t(feature.title)}</legend>
+            <p>{t(feature.help)}</p>
+            <div className="website-feature-options" role="radiogroup" aria-label={t(feature.title)}>
+              {[true, false].map((value) => (
+                <label className={feature.value === value ? 'selected' : ''} key={String(value)}>
+                  <input
+                    type="radio"
+                    name={`website-feature-${feature.id}`}
+                    value={String(value)}
+                    checked={feature.value === value}
+                    onChange={() => {
+                      feature.setValue(value);
+                      if (
+                        (feature.id === 'pull-to-refresh' ? value : enablePullToRefresh) !== null &&
+                        (feature.id === 'back-to-top' ? value : enableBackToTop) !== null
+                      ) setFeatureChoiceError(false);
+                    }}
+                    data-testid={`radio-${feature.id}-${value ? 'yes' : 'no'}`}
+                  />
+                  <span>{t(value ? ENGLISH_MESSAGES.yes : ENGLISH_MESSAGES.no)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+        {featureChoiceError&&<small id="website-feature-error" className="website-feature-error" role="alert" data-testid="website-feature-error">{t(ENGLISH_MESSAGES.featureChoiceRequired)}</small>}
+      </fieldset>
     <fieldset className="theme-picker"><legend className="label">Choose an app theme</legend><div className="theme-options">{themes.map((theme)=><label className={`theme-option ${themeId===theme.id?'selected':''}`} key={theme.id} data-testid={`option-theme-${theme.id}`}><input type="radio" name="app-theme" value={theme.id} checked={themeId===theme.id} onChange={()=>setThemeId(theme.id)}/><span className="theme-swatches" style={{background:theme.colors.bg}}><i style={{background:theme.colors.accent}}/><i style={{background:theme.colors.text}}/></span><b>{theme.name}</b></label>)}</div>
          <div className="theme-preview-heading"><b>Theme preview</b><small>See how your selected theme looks on the app screen, icon, and splash screen.</small></div>
          <div className="theme-live-preview" data-testid="theme-live-preview" data-theme-id={selectedTheme.id} aria-live="polite">

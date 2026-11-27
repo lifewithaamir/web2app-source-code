@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
         + "if(e&&e.preventDefault)e.preventDefault();"
         + "if(e&&e.stopImmediatePropagation)e.stopImmediatePropagation();"
         + "},true);"
-        + "var lastTop=null,lastScroll=null;"
+        + "var lastTop=null,lastPull=null,lastScroll=null;"
         + "function visible(el){var s=getComputedStyle(el),r=el.getBoundingClientRect();"
         + "return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>.01&&r.width>0&&r.height>0;}"
         + "function hasTop(){var es=document.querySelectorAll('a,button,[role=button],input[type=button],input[type=submit]');"
@@ -72,15 +72,24 @@ public final class MainActivity extends Activity {
         + "var label=[e.id,e.className,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('href'),e.textContent].join(' ');"
         + "if(p.test(label)||/(^|[#/])top([/?#]|$)/i.test(e.getAttribute('href')||''))return true;"
         + "var h=e.getAttribute('onclick')||'';if(/scroll(To|By)|scrollTop/i.test(h)&&/top|0/i.test(h))return true;}return false;}"
+        + "function hasPull(){"
+        + "if(window.__WEBTOAPPCLOUD_WEBSITE_PULL_TO_REFRESH__===true)return true;"
+        + "if(document.querySelector('[data-webtoapp-pull-to-refresh],[data-pull-to-refresh],.pull-to-refresh,.pulltorefresh,.swipe-refresh,.ptr'))return true;"
+        + "var es=document.querySelectorAll('a,button,[role=button],[aria-label],[title]');"
+        + "var p=/(pull[\\s_-]*to[\\s_-]*refresh|pull[\\s_-]*down[\\s_-]*(to[\\s_-]*)?refresh|swipe[\\s_-]*down[\\s_-]*(to[\\s_-]*)?(refresh|reload)|refresh[\\s_-]*on[\\s_-]*pull)/i;"
+        + "for(var i=0;i<es.length;i++){var e=es[i];if(!visible(e))continue;"
+        + "var label=[e.id,e.className,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.textContent].join(' ');"
+        + "if(p.test(label))return true;}return false;}"
         + "function report(){if(!window.WebToApp||!window.WebToApp.postMessage)return;"
-        + "var top=hasTop(),y=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;"
+        + "var top=hasTop(),pull=hasPull(),y=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;"
         + "var can=document.documentElement.scrollHeight>window.innerHeight+24;"
         + "if(top!==lastTop){lastTop=top;window.WebToApp.postMessage(JSON.stringify({type:'top',available:top}));}"
+        + "if(pull!==lastPull){lastPull=pull;window.WebToApp.postMessage(JSON.stringify({type:'pull',available:pull}));}"
         + "var s=Math.round(y)+':'+can;if(s!==lastScroll){lastScroll=s;"
         + "window.WebToApp.postMessage(JSON.stringify({type:'scroll',y:y,canScroll:can}));}}"
         + "window.addEventListener('scroll',report,{passive:true});window.addEventListener('resize',report);"
         + "new MutationObserver(report).observe(document.documentElement,{childList:true,subtree:true,attributes:true,"
-        + "attributeFilter:['id','class','style','aria-label','title','href']});"
+        + "attributeFilter:['id','class','style','aria-label','title','href','data-testid','data-pull-to-refresh','data-webtoapp-pull-to-refresh']});"
         + "setTimeout(report,0);setTimeout(report,600);setTimeout(report,1500);"
         + "})();";
 
@@ -101,6 +110,7 @@ public final class MainActivity extends Activity {
     private Runnable hideSplashTask;
     private boolean documentStartScriptInstalled;
     private boolean hasShownWebsite;
+    private boolean websiteHasPullToRefresh;
     private boolean initialLoadFailed;
     private boolean websiteHasBackToTop;
     private boolean pageCanScroll;
@@ -225,14 +235,17 @@ public final class MainActivity extends Activity {
                     case MotionEvent.ACTION_MOVE:
                         float dy = event.getY() - touchStartY;
                         float dx = Math.abs(event.getX() - touchStartX);
-                        pullRefreshArmed = getScrollY() <= 0
+                        pullRefreshArmed = config.optBoolean("enablePullToRefresh", false)
+                            && !websiteHasPullToRefresh
+                            && getScrollY() <= 0
                             && dy > dp(PULL_REFRESH_DISTANCE_DP)
                             && dy > dx * 1.25f;
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         if (event.getActionMasked() == MotionEvent.ACTION_UP
-                            && pullRefreshArmed && System.currentTimeMillis() - lastRefreshAt > 1200) {
+                            && pullRefreshArmed && !websiteHasPullToRefresh
+                            && System.currentTimeMillis() - lastRefreshAt > 1200) {
                             lastRefreshAt = System.currentTimeMillis();
                             pullRefreshArmed = false;
                             reloadWebsite();
@@ -636,7 +649,7 @@ public final class MainActivity extends Activity {
     }
 
     private void updateBackToTop() {
-        boolean enabled = config.optBoolean("enableBackToTop", true)
+        boolean enabled = config.optBoolean("enableBackToTop", false)
             && pageCanScroll && pageScrollY > 160 && !websiteHasBackToTop;
         backToTop.setVisibility(enabled ? View.VISIBLE : View.GONE);
     }
@@ -678,6 +691,9 @@ public final class MainActivity extends Activity {
                     String type = event.optString("type");
                     if ("top".equals(type)) {
                         websiteHasBackToTop = event.optBoolean("available");
+                    } else if ("pull".equals(type)) {
+                        websiteHasPullToRefresh = event.optBoolean("available");
+                        if (websiteHasPullToRefresh) pullRefreshArmed = false;
                     } else if ("scroll".equals(type)) {
                         pageScrollY = event.optInt("y");
                         pageCanScroll = event.optBoolean("canScroll");

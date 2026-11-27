@@ -10,7 +10,8 @@ export default {
   appName: 'WebToApp Cloud',
   websiteUrl: 'https://example.com',
   showAppHeader: false,
-  enableBackToTop: true,
+  enablePullToRefresh: false,
+  enableBackToTop: false,
   logo: null,
   language: contract.defaultLanguage,
   languageDirection: contract.languages.find(

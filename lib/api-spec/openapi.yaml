@@ -1991,6 +1991,12 @@ components:
           type: string
           enum: ["1:1", "4:3", "16:9", "9:16"]
           default: "1:1"
+        enablePullToRefresh:
+          type: boolean
+          description: Enables the generated app's pull-down website refresh gesture.
+        enableBackToTop:
+          type: boolean
+          description: Enables the generated app's floating back-to-top control.
         selectedLanguages:
           type: array
           minItems: 1
@@ -2007,7 +2013,7 @@ components:
         deviceFingerprint:
           type: string
           pattern: "^[a-f0-9]{64}$"
-      required: [appName, websiteUrl, themeColor, selectedLanguages, defaultLanguage, captchaId, captchaAnswer]
+      required: [appName, websiteUrl, themeColor, enablePullToRefresh, enableBackToTop, selectedLanguages, defaultLanguage, captchaId, captchaAnswer]
     AppRequestEligibilityInput:
       type: object
       properties:

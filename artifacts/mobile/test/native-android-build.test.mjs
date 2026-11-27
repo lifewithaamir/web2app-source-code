@@ -35,11 +35,12 @@ test("customer APK workflow uses the slim native wrapper and records its size", 
 });
 
 test("native wrapper keeps only internet access and opens configured websites", async () => {
-  const [manifest, activity, gradle, config] = await Promise.all([
+  const [manifest, activity, gradle, config, viewer] = await Promise.all([
     text("app/src/main/AndroidManifest.xml"),
     text("app/src/main/java/com/webtoappcloud/wrapper/MainActivity.java"),
     text("app/build.gradle"),
     text("app/src/main/assets/web2app-config.json"),
+    readFile(new URL("../app/viewer.tsx", import.meta.url), "utf8"),
   ]);
 
   assert.match(manifest, /android\.permission\.INTERNET/);
@@ -59,6 +60,14 @@ test("native wrapper keeps only internet access and opens configured websites", 
   assert.match(activity, /CookieManager\.getInstance\(\)\.getCookie\(url\)/);
   assert.match(activity, /setDestinationInExternalPublicDir/);
   assert.match(activity, /window\.scrollTo/);
+  assert.match(activity, /config\.optBoolean\("enablePullToRefresh", false\)/);
+  assert.match(activity, /config\.optBoolean\("enableBackToTop", false\)/);
+  assert.match(activity, /config\.optBoolean\("enablePullToRefresh", false\)[\s\S]*?&& !websiteHasPullToRefresh\s*\n\s*&& getScrollY\(\) <= 0/);
+  assert.match(activity, /__WEBTOAPPCLOUD_WEBSITE_PULL_TO_REFRESH__/);
+  assert.match(activity, /websiteHasBackToTop/);
+  assert.match(activity, /websiteHasPullToRefresh/);
+  assert.match(viewer, /__WEBTOAPPCLOUD_WEBSITE_PULL_TO_REFRESH__/);
+  assert.match(viewer, /enabled={!websiteHasPullToRefresh/);
   assert.match(gradle, /def appVersionCode = Integer\.valueOf/);
   assert.match(gradle, /versionCode appVersionCode/);
   assert.match(gradle, /ANDROID_DEBUG_KEYSTORE_FILE/);

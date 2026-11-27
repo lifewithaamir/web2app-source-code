@@ -329,6 +329,8 @@ export const CreateAppRequestBody = zod.object({
   "themeColor": zod.string().regex(createAppRequestBodyThemeColorRegExp),
   "logoObjectKey": zod.string().max(createAppRequestBodyLogoObjectKeyMax).nullish(),
   "logoRatio": zod.enum(['1:1', '4:3', '16:9', '9:16']).default(createAppRequestBodyLogoRatioDefault),
+  "enablePullToRefresh": zod.boolean().describe('Enables the generated app\'s pull-down website refresh gesture.'),
+  "enableBackToTop": zod.boolean().describe('Enables the generated app\'s floating back-to-top control.'),
   "selectedLanguages": zod.array(zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko'])).min(1),
   "defaultLanguage": zod.enum(['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'tr', 'ar', 'ur', 'ru', 'zh', 'ja', 'ko']),
   "captchaId": zod.string(),

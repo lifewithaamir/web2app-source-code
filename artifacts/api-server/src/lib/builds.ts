@@ -16,6 +16,8 @@ export type BuildDispatchPayload = {
     logoUrl: string | null;
     selectedLanguages: string[];
     defaultLanguage: string;
+    enablePullToRefresh: boolean;
+    enableBackToTop: boolean;
   };
   callbacks: {
     artifactUploadUrl: string;
@@ -56,6 +58,8 @@ export type PlayStoreDispatchPayload = {
     logoUrl: string | null;
     selectedLanguages: string[];
     defaultLanguage: string;
+    enablePullToRefresh: boolean;
+    enableBackToTop: boolean;
     applicationId: string;
     versionName: string;
     versionCode: number;

@@ -6,5 +6,6 @@
   "versionCode": 1,
   "backgroundColor": "#1e293b",
   "accentColor": "#d4af37",
-  "enableBackToTop": true
+  "enablePullToRefresh": false,
+  "enableBackToTop": false
 }

@@ -135,6 +135,8 @@ async function dispatchNextQueuedBuild(): Promise<boolean> {
           : null,
         selectedLanguages: app.selectedLanguages,
         defaultLanguage: app.defaultLanguage,
+        enablePullToRefresh: app.enablePullToRefresh,
+        enableBackToTop: app.enableBackToTop,
       },
       callbacks: {
         artifactUploadUrl: publicUrl(uploadUrl),

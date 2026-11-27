@@ -209,6 +209,8 @@ async function createAppRequest(
     logoObjectKey,
     selectedLanguages: ["en"],
     defaultLanguage: "en",
+    enablePullToRefresh: true,
+    enableBackToTop: false,
     captchaId: challenge.id,
     captchaAnswer: challenge.answer,
     ...(deviceFingerprint ? { deviceFingerprint } : {}),
@@ -348,6 +350,14 @@ async function createAppRequest(
     dispatch.client_payload.app.defaultLanguage,
     requestBody.defaultLanguage,
   );
+  assert.equal(
+    dispatch.client_payload.app.enablePullToRefresh,
+    requestBody.enablePullToRefresh,
+  );
+  assert.equal(
+    dispatch.client_payload.app.enableBackToTop,
+    requestBody.enableBackToTop,
+  );
   assert.ok(
     Number.isFinite(Date.parse(dispatch.client_payload.buildRequestedAt)),
     "customer dispatch should include the request creation time for end-to-end timing",
@@ -383,6 +393,8 @@ async function runDailyRequestLimitPath() {
       logoObjectKey: null,
       selectedLanguages: ["en"],
       defaultLanguage: "en",
+      enablePullToRefresh: false,
+      enableBackToTop: true,
       captchaId: challenge.id,
       captchaAnswer: challenge.answer,
     },

@@ -40,6 +40,13 @@ export async function applyCloudBuildConfig({
   const selectedLanguages = Array.isArray(payload.selectedLanguages)
     ? payload.selectedLanguages
     : [defaultLanguage];
+  for (const name of ["enablePullToRefresh", "enableBackToTop"]) {
+    if (payload[name] !== undefined && typeof payload[name] !== "boolean") {
+      throw new Error(`${name} must be a boolean.`);
+    }
+  }
+  const enablePullToRefresh = payload.enablePullToRefresh === true;
+  const enableBackToTop = payload.enableBackToTop === true;
   const selectedTheme = themesByBuildColor.get(themeColor.toLowerCase());
 
   if (!appName || appName.length > 60) {
@@ -94,7 +101,8 @@ export async function applyCloudBuildConfig({
     appName,
     websiteUrl: websiteUrl.toString(),
     showAppHeader: false,
-    enableBackToTop: true,
+    enablePullToRefresh,
+    enableBackToTop,
     // The upload is retained only for a limited time. The selected logo is
     // already bundled into icon.png below, so custom-splash must use that
     // bundled asset instead of a URL that can expire after the request does.
@@ -117,7 +125,8 @@ export async function applyCloudBuildConfig({
     versionCode: versionCode ?? Number(appJson.expo.android?.versionCode ?? 1),
     backgroundColor: splashBackground,
     accentColor: selectedTheme.colors.accent,
-    enableBackToTop: true,
+    enablePullToRefresh,
+    enableBackToTop,
   };
 
   appJson.expo.name = appName;
