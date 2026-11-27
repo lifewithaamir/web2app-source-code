@@ -139,6 +139,13 @@ jobs:
         working-directory: artifacts/mobile/native-android
         run: ./gradlew assembleRelease --no-daemon
 
+      - name: Verify selected logo in the release APK
+        run: |
+          set -euo pipefail
+          APK="$(find artifacts/mobile/native-android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          test -n "$APK"
+          node artifacts/mobile/scripts/verify-release-apk-branding.mjs "$APK"
+
       - name: Record release APK size
         working-directory: artifacts/mobile/native-android
         run: |

@@ -197,7 +197,11 @@ const siteMetadataPlugin: Plugin = {
         next();
         return;
       }
-      const isPublicAppRoute = cleanAppPath === "/" || cleanAppPath === "/create" || cleanAppPath === "/status";
+      const isPublicAppRoute =
+        cleanAppPath === "/" ||
+        cleanAppPath === "/create" ||
+        cleanAppPath === "/status" ||
+        cleanAppPath === "/reviews";
       if (
         (req.method === "GET" || req.method === "HEAD") &&
         req.headers.accept?.includes("text/html") &&

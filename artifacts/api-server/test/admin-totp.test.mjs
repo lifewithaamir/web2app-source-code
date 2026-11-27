@@ -37,7 +37,9 @@ test("encrypts authenticator secrets and rejects tampered ciphertext", () => {
   assert.notEqual(encrypted, "private-base32-secret");
   assert.equal(decryptTotpSecret(encrypted), "private-base32-secret");
   const parts = encrypted.split(".");
-  parts[3] = `${parts[3].slice(0, -1)}A`;
+  const ciphertext = Buffer.from(parts[3], "base64");
+  ciphertext[0] ^= 0x01;
+  parts[3] = ciphertext.toString("base64");
   assert.throws(() => decryptTotpSecret(parts.join(".")));
 });
 

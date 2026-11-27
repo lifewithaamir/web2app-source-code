@@ -163,6 +163,43 @@ test(
         "a full collision attempt should persist the next PIN phase",
       );
 
+      const simultaneousPins = await Promise.all(
+        Array.from({ length: 12 }, (_, workerIndex) => {
+          let candidateNumber = 0;
+          return reserveUniqueRequestPin({
+            initialPhase: "digits",
+            attemptsPerPhase: 10,
+            makeCandidate: () => {
+              candidateNumber += 1;
+              if (candidateNumber === 1) return "777777";
+              return String(100000 + workerIndex * 100 + candidateNumber);
+            },
+            reserveCandidate: reservePin,
+            advancePhase: async () => undefined,
+          });
+        }),
+      );
+      const simultaneousPinValues = simultaneousPins.map((result) => result?.pin);
+      assert.equal(
+        new Set(simultaneousPinValues).size,
+        simultaneousPins.length,
+        "simultaneous requests must never receive the same PIN",
+      );
+      assert.ok(
+        simultaneousPinValues.every((pin) => pin && /^\d{6}$/.test(pin)),
+        "each simultaneous request should receive a six-character customer PIN",
+      );
+      assert.equal(
+        (
+          await pool.query(
+            `SELECT pin FROM ${qualified("app_requests")} WHERE pin = ANY($1::text[])`,
+            [simultaneousPinValues],
+          )
+        ).rowCount,
+        simultaneousPins.length,
+        "every simultaneous PIN should have a distinct saved request and reservation",
+      );
+
       const pinPatternSource = generatedApiSource.match(
         /accessAppStatusBodyPinRegExp = new RegExp\('([^']+)'\)/,
       );

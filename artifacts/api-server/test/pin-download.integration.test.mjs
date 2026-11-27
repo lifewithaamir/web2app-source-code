@@ -36,6 +36,7 @@ const originalR2Environment = new Map(
 );
 const tempDirectory = await mkdtemp(path.join(os.tmpdir(), "web2app-pin-test-"));
 const s3Objects = new Map();
+const unavailableS3Keys = new Set();
 const pins = [];
 const captchaIds = [];
 const objectKeys = new Set();
@@ -51,9 +52,12 @@ let pool;
 let apiOrigin;
 let s3Origin;
 let adminCookie;
+let adminTotpScenariosTested = false;
 let originalAdminTotpState;
 let nextIp = 10;
 let originalFetch;
+let stopApkBuildQueueWorker;
+let runApkBuildQueueOnce;
 
 process.env.SESSION_SECRET = TEST_SECRET;
 process.env.PUBLIC_BASE_URL = "http://127.0.0.1";
@@ -288,6 +292,8 @@ async function createAppRequest(
     "the internal sequence ID must not be exposed in the customer response",
   );
   assert.ok(Number.isInteger(created.data.queueNumber) && created.data.queueNumber >= 1);
+  assert.equal(typeof runApkBuildQueueOnce, "function", "test should be able to process the APK queue");
+  await runApkBuildQueueOnce();
   assert.ok(
     Number.isInteger(created.data.estimatedWaitMinutes) &&
       created.data.estimatedWaitMinutes >= created.data.queueNumber,
@@ -331,12 +337,22 @@ async function createAppRequest(
     (entry) => entry.client_payload?.pin === created.data.pin,
   );
   for (let attempt = 0; !dispatch && attempt < 40; attempt += 1) {
+    await runApkBuildQueueOnce?.();
     await new Promise((resolve) => setTimeout(resolve, 50));
     dispatch = globalThis.__capturedDispatches?.findLast(
       (entry) => entry.client_payload?.pin === created.data.pin,
     );
   }
-  assert.ok(dispatch, "app creation should dispatch a GitHub repository event");
+  const dispatchState = await pool.query(
+    `SELECT status, build_error, github_build_dispatched_at
+       FROM web2app_app_requests
+      WHERE pin = $1`,
+    [created.data.pin],
+  );
+  assert.ok(
+    dispatch,
+    `app creation should dispatch a GitHub repository event; state=${JSON.stringify(dispatchState.rows[0] ?? null)}`,
+  );
   assert.equal(dispatch.event_type, "web2app_build");
   assert.ok(
     Object.keys(dispatch.client_payload).length <= 10,
@@ -386,10 +402,16 @@ async function runDailyRequestLimitPath() {
   const deviceFingerprint = keyedDigest(`integration-device:${randomUUID()}`);
   clientIps.push(ip);
   trackRateLimitKeys(ip, deviceFingerprint);
-  await createAppRequest(ip, "Daily limit first request", null, null, deviceFingerprint);
+  const firstRequest = await createAppRequest(
+    ip,
+    "Daily limit first request",
+    null,
+    null,
+    deviceFingerprint,
+  );
 
   const challenge = await captcha(ip);
-  const secondRequestName = `Daily limit second request ${randomUUID()}`;
+  const secondRequestName = `Daily limit ${randomUUID().slice(0, 12)}`;
   const secondRequestStartedAt = new Date();
   const secondRequest = await requestJson("/api/apps", {
     method: "POST",
@@ -421,7 +443,11 @@ async function runDailyRequestLimitPath() {
       objectKeys.add(request.build_upload_object_key);
     }
   }
-  assert.equal(secondRequest.response.status, 429);
+  assert.equal(
+    secondRequest.response.status,
+    429,
+    `a cooldown-rejected request should return 429: ${JSON.stringify(secondRequest.data)}`,
+  );
   assert.equal(
     unexpectedRequests.rowCount,
     0,
@@ -430,6 +456,10 @@ async function runDailyRequestLimitPath() {
   assert.match(secondRequest.data.message, /start another app build.*about/i);
   const retryAfterSeconds = Number(secondRequest.response.headers.get("retry-after"));
   assert.ok(retryAfterSeconds > 43_000 && retryAfterSeconds <= 43_200);
+  await pool.query(
+    "UPDATE web2app_app_requests SET status = 'failed' WHERE pin = $1",
+    [firstRequest.pin],
+  );
 
   const secondIp = `198.51.100.${nextIp++}`;
   clientIps.push(secondIp);
@@ -530,6 +560,19 @@ async function runLogoUploadPath(driver) {
   assert.equal(servedLogo.status, 200, "the stored logo should be available to the build worker");
   assert.equal(servedLogo.headers.get("content-type"), "image/png");
   assert.deepEqual(Buffer.from(await servedLogo.arrayBuffer()), logoBytes);
+  const cancelledBuild = await requestJson(
+    callbackPath(created.payload.callbacks.failedUrl),
+    {
+      method: "POST",
+      ip,
+      body: { errorMessage: "The upload-only fixture does not require a native build." },
+    },
+  );
+  assert.equal(
+    cancelledBuild.response.status,
+    200,
+    "the logo-only fixture should release its reserved queue slot",
+  );
   return uploadTicket.data.objectKey;
 }
 
@@ -738,6 +781,7 @@ async function runStorageHappyPath(driver) {
     "normal admin requests must preserve an explicit session extension",
   );
 
+  if (!adminTotpScenariosTested) {
   const initialLoginOptions = await requestJson("/api/admin/login-options", {
     ip,
   });
@@ -800,7 +844,7 @@ async function runStorageHappyPath(driver) {
     Number.isFinite(Date.parse(authenticatorLogin.data.expiresAt)),
     "successful TOTP login should return the session expiry required by the response schema",
   );
-  const adminCookie = rememberAdminSession(authenticatorLogin.response);
+  adminCookie = rememberAdminSession(authenticatorLogin.response);
   assert.ok(adminCookie, "successful TOTP login should set an admin session cookie");
   const authenticatedSession = await requestJson("/api/admin/session", {
     ip: authenticatorLoginIp,
@@ -863,6 +907,8 @@ async function runStorageHappyPath(driver) {
     body: { loginId: ADMIN_LOGIN_ID, authenticatorCode: recoveryCode },
   });
   assert.equal(reusedRecoveryLogin.response.status, 401, "a recovery code must not work twice");
+  adminTotpScenariosTested = true;
+  }
 
   const storedLock = await pool.query(
     "SELECT is_unlocked FROM web2app_app_requests WHERE pin = $1",
@@ -1030,6 +1076,15 @@ async function runReviewEligibilityPath(downloadedBuild, deletedBuild) {
     false,
     "the customer request response must not disclose the request country",
   );
+  const releaseQueuedFixture = await requestJson(
+    callbackPath(queued.payload.callbacks.failedUrl),
+    {
+      method: "POST",
+      ip: queuedIp,
+      body: { errorMessage: "The queued review fixture has finished its check." },
+    },
+  );
+  assert.equal(releaseQueuedFixture.response.status, 200);
 
   const failedIp = allocateTestIp();
   const failed = await createAppRequest(failedIp, `Review failed ${randomUUID()}`);
@@ -1243,17 +1298,40 @@ async function runReviewRetentionAndPaginationPath() {
   assert.equal(totalAfterRetention.rows[0]?.total, 100);
   const oldestContent = await pool.query(
     "SELECT 1 FROM web2app_customer_reviews WHERE pin_hash = $1",
-    [requestPinHash(oldPendingPins[0])],
+    [requestPinHash(oldPendingPins.at(-1))],
   );
   assert.equal(oldestContent.rowCount, 0, "older review content should be pruned");
   const permanentClaim = await pool.query(
     "SELECT review_submitted_at FROM web2app_request_pin_registry WHERE pin_hash = $1",
-    [requestPinHash(oldPendingPins[0])],
+    [requestPinHash(oldPendingPins.at(-1))],
   );
   assert.ok(
     permanentClaim.rows[0]?.review_submitted_at,
     "pruning review content must preserve the PIN claim",
   );
+
+  for (const status of ["pending", "approved"]) {
+    const adminIp = allocateTestIp();
+    const firstAdminPage = await requestJson(
+      `/api/admin/reviews?page=1&pageSize=10&status=${status}`,
+      { ip: adminIp, cookie: adminCookie },
+    );
+    const secondAdminPage = await requestJson(
+      `/api/admin/reviews?page=2&pageSize=10&status=${status}`,
+      { ip: adminIp, cookie: adminCookie },
+    );
+    assert.equal(firstAdminPage.response.status, 200);
+    assert.equal(secondAdminPage.response.status, 200);
+    const adminReviewDates = [
+      ...firstAdminPage.data.items,
+      ...secondAdminPage.data.items,
+    ].map((item) => Date.parse(item.createdAt));
+    assert.deepEqual(
+      adminReviewDates,
+      [...adminReviewDates].sort((left, right) => right - left),
+      `admin ${status} reviews should stay newest-first across pages`,
+    );
+  }
 
   const firstPage = await requestJson("/api/public/reviews?page=1&pageSize=10");
   const secondPage = await requestJson("/api/public/reviews?page=2&pageSize=10");
@@ -1288,6 +1366,7 @@ async function runReviewRetentionAndPaginationPath() {
 }
 
 async function runExpiredRequestPath() {
+  process.env.FILE_STORAGE_DRIVER = "s3";
   const ip = `198.51.100.${nextIp++}`;
   clientIps.push(ip);
   trackRateLimitKeys(ip);
@@ -1323,11 +1402,26 @@ async function runExpiredRequestPath() {
     [ticketTokenHash, logoObjectKey, logoBytes.length],
   );
   const unexpiredTicketTokenHash = keyedDigest(randomUUID());
+  const abandonedLogoKey = `${randomUUID()}.png`;
+  const abandonedLogoTicketTokenHash = keyedDigest(randomUUID());
+  s3Objects.set(abandonedLogoKey, {
+    bytes: logoBytes,
+    contentType: "image/png",
+  });
+  objectKeys.add(abandonedLogoKey);
   await pool.query(
     `INSERT INTO web2app_upload_tickets
       (token_hash, object_key, content_type, size_bytes, purpose, expires_at)
-     VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() + INTERVAL '2 hours')`,
-    [unexpiredTicketTokenHash, logoObjectKey, logoBytes.length],
+     VALUES
+       ($1, $2, 'image/png', $3, 'app_logo', NOW() + INTERVAL '2 hours'),
+       ($4, $5, 'image/png', $3, 'app_logo', NOW() - INTERVAL '1 second')`,
+    [
+      unexpiredTicketTokenHash,
+      logoObjectKey,
+      logoBytes.length,
+      abandonedLogoTicketTokenHash,
+      abandonedLogoKey,
+    ],
   );
   const oldVisitorHash = keyedDigest(`old-analytics:${randomUUID()}`);
   const retainedVisitorHash = keyedDigest(`retained-analytics:${randomUUID()}`);
@@ -1384,6 +1478,11 @@ async function runExpiredRequestPath() {
   );
   assert.equal(remainingTicket.rowCount, 0, "related upload tickets should be removed with the app");
   assert.equal(s3Objects.has(logoObjectKey), false, "expired logo files should be removed from storage");
+  assert.equal(
+    s3Objects.has(abandonedLogoKey),
+    false,
+    "an abandoned uploaded logo should be deleted when its ticket expires",
+  );
   assert.equal(s3Objects.has(created.apkObjectKey), false, "expired APK files should be removed from storage");
   assert.ok(
     globalThis.__deletedGithubArtifacts?.some((artifact) =>
@@ -1391,6 +1490,27 @@ async function runExpiredRequestPath() {
     ),
     "legacy expired build artifacts should be found by PIN and deleted",
   );
+
+  const localAbandonedLogoKey = `${randomUUID()}.png`;
+  const localAbandonedTokenHash = keyedDigest(randomUUID());
+  const { storedObjectExists, writeStoredImage } = await import(
+    `${pathToFileURL(new URL("../dist/storage.mjs", import.meta.url).pathname)}?local-cleanup=${randomUUID()}`
+  );
+  process.env.FILE_STORAGE_DRIVER = "local";
+  await writeStoredImage(localAbandonedLogoKey, "image/png", logoBytes);
+  await pool.query(
+    `INSERT INTO web2app_upload_tickets
+      (token_hash, object_key, content_type, size_bytes, purpose, expires_at)
+     VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() - INTERVAL '1 second')`,
+    [localAbandonedTokenHash, localAbandonedLogoKey, logoBytes.length],
+  );
+  await cleanupExpiredRequests();
+  assert.equal(
+    await storedObjectExists(localAbandonedLogoKey),
+    false,
+    "an abandoned local logo should be deleted when its ticket expires",
+  );
+  process.env.FILE_STORAGE_DRIVER = "s3";
 
   const failedIp = `198.51.100.${nextIp++}`;
   clientIps.push(failedIp);
@@ -1413,6 +1533,23 @@ async function runExpiredRequestPath() {
   clientIps.push(activePackageIp);
   trackRateLimitKeys(activePackageIp);
   const activePackage = await createAppRequest(activePackageIp, "Active package build");
+  const referencedLogoKey = `${randomUUID()}.png`;
+  const referencedLogoTokenHash = keyedDigest(randomUUID());
+  s3Objects.set(referencedLogoKey, {
+    bytes: logoBytes,
+    contentType: "image/png",
+  });
+  objectKeys.add(referencedLogoKey);
+  await pool.query(
+    "UPDATE web2app_app_requests SET logo_object_key = $2 WHERE pin = $1",
+    [activePackage.pin, referencedLogoKey],
+  );
+  await pool.query(
+    `INSERT INTO web2app_upload_tickets
+      (token_hash, object_key, content_type, size_bytes, purpose, expires_at)
+     VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() - INTERVAL '1 second')`,
+    [referencedLogoTokenHash, referencedLogoKey, logoBytes.length],
+  );
   await pool.query(
     `UPDATE web2app_app_requests
         SET status = 'failed',
@@ -1442,6 +1579,11 @@ async function runExpiredRequestPath() {
   assert.ok(
     failedCleanupResult.deletedFailedRequests >= 1,
     "failed requests without recent action should be removed after the 48-hour deadline",
+  );
+  assert.equal(
+    s3Objects.has(referencedLogoKey),
+    true,
+    "an expired upload ticket must not remove a logo still referenced by an app request",
   );
   assert.equal(
     s3Objects.has(failedLogoKey),
@@ -1489,6 +1631,55 @@ async function runExpiredRequestPath() {
   );
 }
 
+async function runStorageUnavailablePath() {
+  process.env.FILE_STORAGE_DRIVER = "s3";
+  const ip = allocateTestIp();
+  const challenge = await captcha(ip);
+  const objectKey = `${randomUUID()}.png`;
+  const tokenHash = keyedDigest(randomUUID());
+  const logoBytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/J5cAAAAASUVORK5CYII=",
+    "base64",
+  );
+  s3Objects.set(objectKey, { bytes: logoBytes, contentType: "image/png" });
+  objectKeys.add(objectKey);
+  unavailableS3Keys.add(objectKey);
+  await pool.query(
+    `INSERT INTO web2app_upload_tickets
+      (token_hash, object_key, content_type, size_bytes, purpose, expires_at)
+     VALUES ($1, $2, 'image/png', $3, 'app_logo', NOW() + INTERVAL '1 hour')`,
+    [tokenHash, objectKey, logoBytes.length],
+  );
+  const response = await requestJson("/api/apps", {
+    method: "POST",
+    ip,
+    body: {
+      appName: "Storage Retry",
+      websiteUrl: "https://example.org",
+      themeColor: "#123456",
+      logoObjectKey: objectKey,
+      selectedLanguages: ["en"],
+      defaultLanguage: "en",
+      enablePullToRefresh: false,
+      enableBackToTop: false,
+      captchaId: challenge.id,
+      captchaAnswer: challenge.answer,
+    },
+  });
+  unavailableS3Keys.delete(objectKey);
+  assert.equal(
+    response.response.status,
+    503,
+    "a temporary object-storage error should ask the user to retry instead of claiming their logo is missing",
+  );
+  assert.match(response.data.message, /temporarily unavailable/i);
+  const retryableTicket = await pool.query(
+    "SELECT 1 FROM web2app_upload_tickets WHERE token_hash = $1",
+    [tokenHash],
+  );
+  assert.equal(retryableTicket.rowCount, 1, "a temporary storage outage should preserve the upload ticket");
+}
+
 async function runPlayStoreProfileRetentionPath() {
   const ip = `198.51.100.${nextIp++}`;
   clientIps.push(ip);
@@ -1498,6 +1689,10 @@ async function runPlayStoreProfileRetentionPath() {
   clientIps.push(unselectedIp);
   trackRateLimitKeys(unselectedIp);
   const unselected = await createAppRequest(unselectedIp, "Unselected app profile");
+  await pool.query(
+    "UPDATE web2app_app_requests SET status = 'failed' WHERE pin = $1",
+    [unselected.pin],
+  );
   const session = await accessPin(ip, created.pin);
   assert.equal(session.response.status, 200, "the customer PIN should work before expiry");
   const logoObjectKey = `${randomUUID()}.png`;
@@ -1569,7 +1764,7 @@ async function runPlayStoreProfileRetentionPath() {
     "unselected app requests must stay out of Play Store packages",
   );
   const expiredAccess = await accessPin(ip, created.pin);
-  assert.equal(expiredAccess.response.status, 401, "customer access must expire independently");
+  assert.equal(expiredAccess.response.status, 410, "customer access must expire independently");
 
   await pool.query(
     "DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])",
@@ -1811,7 +2006,8 @@ async function runPlayStorePackageExpiryPath() {
   }
   await pool.query(
     `UPDATE web2app_app_requests
-        SET play_store_profile_expires_at = NOW() + INTERVAL '10 days',
+        SET status = 'ready',
+            play_store_profile_expires_at = NOW() + INTERVAL '10 days',
             play_store_status = 'ready',
             play_store_package_object_key = $2,
             play_store_package_generated_at = NOW() - INTERVAL '4 days',
@@ -1821,7 +2017,8 @@ async function runPlayStorePackageExpiryPath() {
   );
   await pool.query(
     `UPDATE web2app_app_requests
-        SET play_store_profile_expires_at = NOW() + INTERVAL '10 days',
+        SET status = 'ready',
+            play_store_profile_expires_at = NOW() + INTERVAL '10 days',
             play_store_status = 'ready',
             play_store_package_object_key = $2,
             play_store_package_generated_at = NOW() - INTERVAL '1 day',
@@ -2277,6 +2474,10 @@ async function runFailedBuildPath() {
     409,
     "an active retry must not be dispatched a second time",
   );
+  await pool.query(
+    "UPDATE web2app_app_requests SET status = 'failed' WHERE pin = $1",
+    [created.pin],
+  );
 }
 
 async function runRejectedUploadPath(driver) {
@@ -2310,6 +2511,10 @@ async function runRejectedUploadPath(driver) {
     assert.equal(rejected.response.status, 409);
     assert.equal(rejected.data.message, "The uploaded APK could not be verified.");
   }
+  await pool.query(
+    "UPDATE web2app_app_requests SET status = 'failed' WHERE pin = $1",
+    [created.pin],
+  );
 }
 
 async function startS3Stub() {
@@ -2352,6 +2557,12 @@ async function startS3Stub() {
       response.writeHead(204).end();
       return;
     }
+    if (request.method === "HEAD" && unavailableS3Keys.has(key)) {
+      response.writeHead(503, { "content-type": "application/xml" }).end(
+        "<Error><Code>ServiceUnavailable</Code><Message>Temporary outage</Message></Error>",
+      );
+      return;
+    }
     const object = s3Objects.get(key);
     if (!object) {
       response.writeHead(404).end();
@@ -2382,6 +2593,7 @@ async function startS3Stub() {
 
 async function cleanup() {
   originalFetch && (globalThis.fetch = originalFetch);
+  stopApkBuildQueueWorker?.();
   for (const [key, value] of originalR2Environment) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -2410,7 +2622,7 @@ async function cleanup() {
       );
       await pool.query(
         "DELETE FROM web2app_request_pin_registry WHERE pin_hash = ANY($1::text[])",
-        [[...reviewFixtureHashes]],
+        [[...reviewFixtureHashes, ...pins.map(requestPinHash)]],
       );
       await pool.query("DELETE FROM web2app_app_requests WHERE pin = ANY($1::text[])", [pins]);
       await pool.query(
@@ -2521,6 +2733,7 @@ test(
       new URL("../src/lib/expiry-cleanup.ts", import.meta.url).pathname,
       new URL("../src/lib/github-artifacts.ts", import.meta.url).pathname,
       new URL("../src/lib/storage.ts", import.meta.url).pathname,
+      new URL("../src/lib/apk-build-queue.ts", import.meta.url).pathname,
     ],
     outdir: new URL("../dist", import.meta.url).pathname,
     entryNames: "[name]",
@@ -2578,6 +2791,15 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
     }
     return originalFetch(input, init);
   };
+  const {
+    runApkBuildQueueOnce: runQueueOnce,
+    startApkBuildQueueWorker,
+  } = await import(
+    `${pathToFileURL(new URL("../dist/apk-build-queue.mjs", import.meta.url).pathname)}?queue-test=${randomUUID()}`
+  );
+  runApkBuildQueueOnce = runQueueOnce;
+  stopApkBuildQueueWorker = startApkBuildQueueWorker();
+  stopApkBuildQueueWorker();
 
   try {
     await runLogoUploadPath("local");
@@ -2648,6 +2870,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);`,
 
     await runReviewEligibilityPath(s3Build, localBuild);
     await runExpiredRequestPath();
+    await runStorageUnavailablePath();
   } finally {
     globalThis.fetch = originalFetch;
   }

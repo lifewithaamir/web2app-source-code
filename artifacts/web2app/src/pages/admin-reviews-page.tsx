@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, Check, ChevronLeft, ChevronRight, Diamond, RefreshCw, Star, Trash2 } from 'lucide-react';
 import {
@@ -75,16 +75,17 @@ export function AdminReviewsPage() {
   const busy = approveReview.isPending || deleteReview.isPending;
   const totalPages = Math.max(1, Math.ceil((reviews.data?.total ?? 0) / ADMIN_PAGE_SIZE));
   const refreshReviewViews = () => {
-    void queryClient.invalidateQueries({ queryKey: getListAdminReviewsQueryKey(params), exact: true });
-    void queryClient.invalidateQueries({ queryKey: getListAdminReviewsQueryKey({ status: 'pending', page: 1, pageSize: ADMIN_PAGE_SIZE }) });
-    void queryClient.invalidateQueries({ queryKey: getListAdminReviewsQueryKey({ status: 'approved', page: 1, pageSize: ADMIN_PAGE_SIZE }) });
-    void queryClient.invalidateQueries({ queryKey: getListPublicReviewsQueryKey({ page: 1, pageSize: 10 }) });
+    void queryClient.invalidateQueries({ queryKey: getListAdminReviewsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListPublicReviewsQueryKey() });
   };
   const approve = (id: number) => approveReview.mutate({ id }, { onSuccess: refreshReviewViews });
   const remove = (review: AdminCustomerReview) => {
     if (!window.confirm(copy(language, 'confirmDelete'))) return;
     deleteReview.mutate({ id: review.id }, { onSuccess: refreshReviewViews });
   };
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
   return <div className="admin-reviews-page" dir={language === 'ar' || language === 'ur' ? 'rtl' : undefined}>
     <header className="admin-reviews-header">
       <div><h1>{copy(language, 'adminTitle')}</h1><p>{copy(language, 'adminIntro')}</p></div>

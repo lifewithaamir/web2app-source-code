@@ -107,6 +107,3 @@ export const REVIEW_COPY = {
 } as const;
 
 export type ReviewCopyKey = keyof typeof REVIEW_COPY.en;
-} as const;
-
-export type ReviewCopyKey = keyof typeof REVIEW_COPY.en;

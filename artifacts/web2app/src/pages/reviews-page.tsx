@@ -32,6 +32,12 @@ type ReviewFormValues = z.infer<ReturnType<typeof createReviewSchema>>;
 
 export function ReviewCard({ review }: { review: CustomerReview }) {
   const { language } = useLanguage();
+  const countryCode = review.countryCode && /^[A-Z]{2}$/.test(review.countryCode)
+    ? review.countryCode
+    : null;
+  const countryFlag = countryCode
+    ? String.fromCodePoint(...[...countryCode].map((letter) => 127397 + letter.charCodeAt(0)))
+    : null;
   return <article className="review-card" data-testid={`review-card-${review.id}`}>
     <div className="review-card-top">
       <div>
@@ -43,7 +49,10 @@ export function ReviewCard({ review }: { review: CustomerReview }) {
           <span className={`review-badge ${review.badge}`}><Diamond size={11}/>{message(language, review.badge === 'silver' ? 'badgeSilver' : review.badge === 'gold' ? 'badgeGold' : 'badgeDiamond').split(' ·')[0]}</span>
         </div>
       </div>
-      <time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
+      <div className="review-card-top-meta">
+        {countryFlag && countryCode && <span className="review-country" title={countryCode} aria-label={countryCode} data-testid={`review-country-${review.id}`}>{countryFlag}</span>}
+        <time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
+      </div>
     </div>
     {review.comment && <p className="review-comment" data-testid={`review-comment-${review.id}`}>{review.comment}</p>}
   </article>;

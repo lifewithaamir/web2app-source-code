@@ -28,6 +28,35 @@ export type UploadMime =
   | "application/vnd.android.package-archive"
   | "application/zip";
 
+export class StorageUnavailableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "StorageUnavailableError";
+  }
+}
+
+function isMissingStoredObjectError(error: unknown): boolean {
+  const failure = error as {
+    code?: unknown;
+    name?: unknown;
+    $metadata?: { httpStatusCode?: unknown };
+  };
+  return (
+    failure?.code === "ENOENT" ||
+    failure?.code === "NoSuchKey" ||
+    failure?.name === "NoSuchKey" ||
+    failure?.name === "NotFound" ||
+    failure?.$metadata?.httpStatusCode === 404
+  );
+}
+
+function storageUnavailable(message: string, error: unknown): StorageUnavailableError {
+  if (error instanceof StorageUnavailableError) return error;
+  return new StorageUnavailableError(message, {
+    cause: error instanceof Error ? error : new Error(String(error)),
+  });
+}
+
 const mimeExtensions: Record<UploadMime, string> = {
   "image/png": ".png",
   "image/jpeg": ".jpg",
@@ -303,8 +332,9 @@ export async function verifyStoredObject(
       return allowSmaller
         ? file.size > 0 && file.size <= expectedSize
         : file.size === expectedSize;
-    } catch {
-      return false;
+    } catch (error) {
+      if (isMissingStoredObjectError(error)) return false;
+      throw storageUnavailable("Could not check the stored file.", error);
     }
   }
   try {
@@ -315,8 +345,9 @@ export async function verifyStoredObject(
     return allowSmaller
       ? Boolean(result.ContentLength && result.ContentLength <= expectedSize)
       : result.ContentLength === expectedSize;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingStoredObjectError(error)) return false;
+    throw storageUnavailable("Could not check the stored file.", error);
   }
 }
 
@@ -349,8 +380,9 @@ export async function verifyStoredObjectSignature(
       bytes = Buffer.from(await result.Body.transformToByteArray());
     }
     return matchesFileSignature(contentType, bytes);
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingStoredObjectError(error)) return false;
+    throw storageUnavailable("Could not verify the stored file.", error);
   }
 }
 
@@ -366,8 +398,9 @@ export async function getStoredObjectSize(objectKey: string): Promise<number | n
       new HeadObjectCommand({ Bucket: bucket, Key: objectKey }),
     );
     return result.ContentLength ?? null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (isMissingStoredObjectError(error)) return null;
+    throw storageUnavailable("Could not check the stored file size.", error);
   }
 }
 
@@ -475,7 +508,13 @@ export async function readStoredObject(objectKey: string): Promise<{
   if (!isValidObjectKey(objectKey)) throw new Error("Invalid object key.");
   if (storageDriver() === "local") {
     const file = localPath(objectKey);
-    const info = await stat(file);
+    let info;
+    try {
+      info = await stat(file);
+    } catch (error) {
+      if (isMissingStoredObjectError(error)) throw error;
+      throw storageUnavailable("Could not open the stored file.", error);
+    }
     const ext = path.extname(file);
     const contentType =
       ext === ".png"
@@ -494,9 +533,15 @@ export async function readStoredObject(objectKey: string): Promise<{
     };
   }
   const { bucket, client } = getS3Settings();
-  const result = await client.send(
-    new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
-  );
+  let result;
+  try {
+    result = await client.send(
+      new GetObjectCommand({ Bucket: bucket, Key: objectKey }),
+    );
+  } catch (error) {
+    if (isMissingStoredObjectError(error)) throw error;
+    throw storageUnavailable("Could not open the stored file.", error);
+  }
   if (!result.Body) throw new Error("Stored object has no content.");
   return {
     body: result.Body as Readable,
@@ -512,14 +557,21 @@ export async function readStoredObjectBuffer(
   const object = await readStoredObject(objectKey);
   const chunks: Buffer[] = [];
   let total = 0;
-  for await (const chunk of object.body) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    total += bytes.length;
-    if (total > maxBytes) {
-      object.body.destroy();
-      throw new Error("Stored object exceeds its allowed size.");
+  try {
+    for await (const chunk of object.body) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += bytes.length;
+      if (total > maxBytes) {
+        object.body.destroy();
+        throw new Error("Stored object exceeds its allowed size.");
+      }
+      chunks.push(bytes);
     }
-    chunks.push(bytes);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Stored object exceeds its allowed size.") {
+      throw error;
+    }
+    throw storageUnavailable("Could not read the stored file.", error);
   }
   if (!total) throw new Error("Stored object is empty.");
   return Buffer.concat(chunks, total);

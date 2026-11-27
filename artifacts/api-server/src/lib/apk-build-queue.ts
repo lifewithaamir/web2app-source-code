@@ -388,7 +388,7 @@ export async function processApkBuildQueue(): Promise<void> {
   }
 }
 
-export function startApkBuildQueueWorker(): void {
+export function startApkBuildQueueWorker(): () => void {
   const runSafely = () => {
     void processApkBuildQueue().catch((error) => {
       logger.error({ err: error }, "APK build queue worker stopped unexpectedly");
@@ -404,4 +404,9 @@ export function startApkBuildQueueWorker(): void {
     },
     "APK build queue worker started",
   );
+  return () => clearInterval(timer);
+}
+
+export async function runApkBuildQueueOnce(): Promise<void> {
+  await processApkBuildQueue();
 }

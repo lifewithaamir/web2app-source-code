@@ -8,6 +8,7 @@ import router from "./routes";
 import { logger } from "./lib/logger";
 import { shouldPersistHttpFailure } from "./lib/request-log-policy";
 import { persistSystemLog } from "./lib/system-logs";
+import { StorageUnavailableError } from "./lib/storage";
 
 const app: Express = express();
 
@@ -222,6 +223,25 @@ app.use(
         meta: { source: "api_server", method: req.method, path: req.path, statusCode: 413 },
       });
       res.status(413).json({ message: "The uploaded file is larger than allowed." });
+      return;
+    }
+    if (error instanceof StorageUnavailableError) {
+      res.locals.systemLogCaptured = true;
+      void persistSystemLog({
+        level: "error",
+        message: "Object storage could not complete a request.",
+        stack: error.stack ?? null,
+        meta: {
+          source: "api_server",
+          method: req.method,
+          path: req.path,
+          statusCode: 503,
+        },
+      });
+      logger.error({ err: error, skipSystemLog: true }, "Object storage is temporarily unavailable");
+      res.status(503).json({
+        message: "Storage is temporarily unavailable. Please try again shortly.",
+      });
       return;
     }
     res.locals.systemLogCaptured = true;

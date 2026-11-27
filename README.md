@@ -68,6 +68,8 @@ The application does not require Replit-specific services. Host the web app and 
 
 Use the same bucket and S3 settings on every API instance. Uploaded logos and completed APKs are stored as objects, while PostgreSQL stores their object keys, so they remain readable after a restart or when another API instance handles the request.
 
+To move a local-storage deployment to S3, keep the local volume available and configure the target bucket credentials. First run the migration command without flags; it only checks referenced files and prints a dry-run report. Add `--apply` to copy files and verify each destination's size and file signature. The command does not switch `FILE_STORAGE_DRIVER` or alter database records. Keep the local source files until the S3 copy and application cutover have been checked. Only use `--delete-source` after a separate backup and verification; it removes each local file only after its S3 copy passes checks.
+
 Keep secrets in the hosting provider’s secret manager. Never commit `.env`, database credentials, GitHub tokens, or storage keys. Configure `PUBLIC_BASE_URL` as the public **API origin**. For automatic builds, set `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` that can dispatch workflows in that repository.
 
 The app-download and handling fee is configured separately with `DOWNLOAD_FEE_USD`. The optional Play Store publishing offer is managed from **Admin → Public site settings** and is stored in the database, so changing it updates the public homepage without a rebuild or redeploy. Add a Play Store publishing WhatsApp contact under **Admin → Settings** to give customers a direct inquiry link.
