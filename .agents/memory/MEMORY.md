@@ -4,7 +4,7 @@
 - [Customer language scope](customer-language-scope.md) — new app requests use English-only wrapper controls; do not translate or alter the customer's website.
 - [GitHub Actions usage visibility](github-actions-usage-visibility.md) — keep repository-only usage labeled as an estimate and let admins edit the persisted 2,000-minute allowance.
 - [Official WebToApp Cloud logo](brand-logo.md) — the user confirmed the square cloud-and-phone artwork as the product logo.
-- [Product and APK preview scope](product-preview-scope.md) — the customer-facing product is one website; its phone mockup is illustrative, while Expo source builds the actual APK.
+- [Product and APK preview scope](product-preview-scope.md) — the mockup is illustrative; current APK/AAB workflows use the Java WebView wrapper, not Expo.
 - [PWA install detection](pwa-install-detection.md) — offer native install where available, but a regular browser tab cannot universally detect an installed PWA.
 - [Admin SPA separation](admin-spa-separation.md) — keep the admin console as a separate same-domain SPA; protect data at the API, not by hiding its bundle.
 - [Expo shared config placement](expo-shared-config.md) — keep JSON imported by Expo Metro inside the mobile artifact; workspace-root imports fail bundling.
