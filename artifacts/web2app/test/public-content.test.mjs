@@ -19,6 +19,7 @@ const indexableRoutes = [
   '/contact',
   '/privacy-policy',
   '/terms',
+  '/reviews',
 ];
 
 describe('public publisher-content pages', () => {
@@ -106,15 +107,42 @@ describe('public publisher-content pages', () => {
 
     for (const route of indexableRoutes.filter((item) => item !== '/')) {
       expect(viteConfig).toContain(`"${route}"`);
-      expect(apiApp).toContain(`["${route}"`);
+      if (route === '/reviews') {
+        expect(apiApp).toContain('"/reviews"');
+      } else {
+        expect(apiApp).toContain(`["${route}"`);
+      }
       expect(sitemap).toContain(`"${route}"`);
     }
     expect(viteConfig).toContain('privacy.html');
     expect(apiApp).toContain('privacy.html');
+    expect(apiApp).toContain('new Set(["/", "/create", "/status", "/reviews"])');
+    expect(apiApp).toContain('reviewsPageHtml(indexContent)');
     expect(viteConfig).toContain('res.statusCode = 404');
     expect(apiApp).toContain('res.status(404).sendFile(notFoundFile)');
+    expect(viteConfig).toContain('Allow: /api/public/reviews');
     const adsTxt = await fs.readFile(path.join(publicDirectory, 'ads.txt'), 'utf8');
     expect(adsTxt.trim()).toBe('google.com, pub-4267720257522503, DIRECT, f08c47fec0942fa0');
+  });
+
+  it('publishes multiple practical guides and explicit ad-preference choices', async () => {
+    const guides = await fs.readFile(path.join(publicDirectory, 'guides.html'), 'utf8');
+    const about = await fs.readFile(path.join(publicDirectory, 'about.html'), 'utf8');
+    const contact = await fs.readFile(path.join(publicDirectory, 'contact.html'), 'utf8');
+    const privacy = await fs.readFile(path.join(publicDirectory, 'privacy-policy.html'), 'utf8');
+    const reviews = await fs.readFile(path.join(root, 'src/pages/reviews-page.tsx'), 'utf8');
+
+    for (const section of ['mobile-readiness', 'apk-or-aab', 'app-identity', 'offline-readiness', 'troubleshooting']) {
+      expect(guides).toContain(`id="${section}"`);
+    }
+    expect(guides).toContain('"@type":"CollectionPage"');
+    expect(about).toContain('test the website features your customers rely on');
+    expect(contact).toContain('active WhatsApp contact configured for the service');
+    expect(privacy).toContain('opt out of personalized advertising');
+    expect(privacy).toContain('https://adssettings.google.com/');
+    expect(reviews).toContain("rating: undefined");
+    expect(reviews).toContain("setLink('canonical', canonicalUrl)");
+    expect(reviews).toContain("setMeta('robots', 'index, follow')");
   });
 
   it('keeps local links in static pages pointed at known routes or shipped assets', async () => {

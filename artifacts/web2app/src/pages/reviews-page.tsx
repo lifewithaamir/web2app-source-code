@@ -22,7 +22,7 @@ const HANDOFF_KEY = 'webtoapp:review-pin-handoff';
 function createReviewSchema(language: string) {
   return z.object({
     pin: z.string().min(6, { message: message(language, 'errorInvalidPin') }).max(12, { message: message(language, 'errorInvalidPin') }).regex(/^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$/, { message: message(language, 'errorInvalidPin') }),
-    rating: z.number().min(1, { message: message(language, 'errorGeneric') }).max(5, { message: message(language, 'errorGeneric') }),
+    rating: z.number({ required_error: message(language, 'errorGeneric'), invalid_type_error: message(language, 'errorGeneric') }).min(1, { message: message(language, 'errorGeneric') }).max(5, { message: message(language, 'errorGeneric') }),
     badge: z.enum(['silver', 'gold', 'diamond']),
     comment: z.string().max(500, { message: message(language, 'errorGeneric') }),
     captchaAnswer: z.string().regex(/^\d{4}$/, { message: message(language, 'errorCaptcha') }),
@@ -84,20 +84,50 @@ export default function ReviewsPage() {
   const submitReview = useSubmitCustomerReview();
   const form = useForm<ReviewFormValues>({
     resolver: zodResolver(createReviewSchema(language)),
-    defaultValues: { pin: '', rating: 5, badge: 'silver', comment: '', captchaAnswer: '' },
+    defaultValues: { pin: '', rating: undefined, badge: 'silver', comment: '', captchaAnswer: '' },
   });
   const { watch, setValue, reset, handleSubmit } = form;
   const rating = watch('rating');
   const comment = watch('comment');
   useEffect(() => {
-    document.title = `${message(language, 'listTitle')} — WebToApp Cloud`;
-    let description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (!description) {
-      description = document.createElement('meta');
-      description.name = 'description';
-      document.head.appendChild(description);
-    }
-    description.content = message(language, 'intro');
+    const title = `${message(language, 'listTitle')} — WebToApp Cloud`;
+    const descriptionText = message(language, 'intro');
+    const canonicalUrl = 'https://webtoappcloud.com/reviews';
+    document.title = title;
+    const setMeta = (key: string, content: string, property = false) => {
+      const selector = property ? `meta[property="${key}"]` : `meta[name="${key}"]`;
+      let node = document.head.querySelector<HTMLMetaElement>(selector);
+      if (!node) {
+        node = document.createElement('meta');
+        property ? node.setAttribute('property', key) : node.setAttribute('name', key);
+        document.head.appendChild(node);
+      }
+      node.content = content;
+    };
+    const setLink = (rel: string, href: string, hreflang?: string) => {
+      const selector = hreflang
+        ? `link[rel="${rel}"][hreflang="${hreflang}"]`
+        : `link[rel="${rel}"]`;
+      let node = document.head.querySelector<HTMLLinkElement>(selector);
+      if (!node) {
+        node = document.createElement('link');
+        node.rel = rel;
+        if (hreflang) node.hreflang = hreflang;
+        document.head.appendChild(node);
+      }
+      node.href = href;
+    };
+    setMeta('description', descriptionText);
+    setMeta('robots', 'index, follow');
+    setMeta('og:title', title, true);
+    setMeta('og:description', descriptionText, true);
+    setMeta('og:type', 'website', true);
+    setMeta('og:url', canonicalUrl, true);
+    setMeta('twitter:title', title);
+    setMeta('twitter:description', descriptionText);
+    setLink('canonical', canonicalUrl);
+    setLink('alternate', canonicalUrl, 'en');
+    setLink('alternate', canonicalUrl, 'x-default');
   }, [language]);
   useEffect(() => {
     try {
@@ -126,7 +156,7 @@ export default function ReviewsPage() {
     } }, {
       onSuccess: () => {
         setResult(true);
-        reset({ pin: '', rating: 5, badge: 'silver', comment: '', captchaAnswer: '' });
+        reset({ pin: '', rating: undefined, badge: 'silver', comment: '', captchaAnswer: '' });
         captcha.mutate();
         void queryClient.invalidateQueries({ queryKey: getListAdminReviewsQueryKey({ status: 'pending', page: 1, pageSize: 10 }) });
       },

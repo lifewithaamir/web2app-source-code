@@ -103,7 +103,61 @@ const publicContentPages = new Map([
   ["/terms", "terms.html"],
 ]);
 const noindexPublicRoutes = new Set(["/create", "/status"]);
-const publicAppRoutes = new Set(["/", "/create", "/status"]);
+const publicAppRoutes = new Set(["/", "/create", "/status", "/reviews"]);
+
+function reviewsPageHtml(indexContent: Buffer): string {
+  const shell = indexContent.toString("utf8");
+  const shellCanonical = shell.match(/<link rel="canonical" href="(https?:\/\/[^/]+)\/?"/)?.[1];
+  const siteOrigin = shellCanonical ?? "https://webtoappcloud.com";
+  const canonicalUrl = new URL("/reviews", siteOrigin).toString();
+  const title = "Customer Reviews of WebToApp Cloud | Verified Feedback";
+  const description =
+    "Read approved reviews from customers who downloaded their WebToApp Cloud APK, and share feedback after your build.";
+
+  return shell
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
+    .replace(
+      /<meta name="description" content="[^"]*"\s*\/?>/,
+      `<meta name="description" content="${description}" />`,
+    )
+    .replace(
+      /<meta name="robots" content="[^"]*"\s*\/?>/,
+      '<meta name="robots" content="index, follow" />',
+    )
+    .replace(
+      /<link rel="canonical" href="[^"]*"\s*\/?>/,
+      `<link rel="canonical" href="${canonicalUrl}" />`,
+    )
+    .replace(
+      /<link rel="alternate" hreflang="en" href="[^"]*"\s*\/?>/,
+      `<link rel="alternate" hreflang="en" href="${canonicalUrl}" />`,
+    )
+    .replace(
+      /<link rel="alternate" hreflang="x-default" href="[^"]*"\s*\/?>/,
+      `<link rel="alternate" hreflang="x-default" href="${canonicalUrl}" />`,
+    )
+    .replace(
+      /<meta property="og:title" content="[^"]*"\s*\/?>/,
+      `<meta property="og:title" content="${title}" />`,
+    )
+    .replace(
+      /<meta property="og:description" content="[^"]*"\s*\/?>/,
+      `<meta property="og:description" content="${description}" />`,
+    )
+    .replace(
+      /<meta property="og:url" content="[^"]*"\s*\/?>/,
+      `<meta property="og:url" content="${canonicalUrl}" />`,
+    )
+    .replace(
+      /<meta name="twitter:title" content="[^"]*"\s*\/?>/,
+      `<meta name="twitter:title" content="${title}" />`,
+    )
+    .replace(
+      /<meta name="twitter:description" content="[^"]*"\s*\/?>/,
+      `<meta name="twitter:description" content="${description}" />`,
+    );
+}
+
 app.use((req, res, next) => {
   if (req.method !== "GET" && req.method !== "HEAD") {
     next();
@@ -180,7 +234,11 @@ app.use((req, res, next) => {
   if (!isAdminPage && noindexPublicRoutes.has(routePath)) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
   }
-  res.type("html").send(indexContent);
+  const responseHtml =
+    !isAdminPage && routePath === "/reviews"
+      ? reviewsPageHtml(indexContent)
+      : indexContent;
+  res.type("html").send(responseHtml);
 });
 
 app.use((_req, res) => {

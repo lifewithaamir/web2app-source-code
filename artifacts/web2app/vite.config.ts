@@ -107,13 +107,13 @@ const crawlerAgents = [
 const robotsTxt = `${crawlerAgents
   .map(
     (agent) =>
-      `User-agent: ${agent}\nAllow: /\nDisallow: /admin\nDisallow: /api\n`,
+      `User-agent: ${agent}\nAllow: /\nAllow: /api/public/reviews\nDisallow: /admin\nDisallow: /api\n`,
   )
   .join("\n")}\nSitemap: ${configuredSiteUrl}/sitemap.xml\n`;
 
 // Keep this list limited to canonical, indexable customer-facing pages.
 // /status is intentionally noindex; admin and API paths are private/non-page routes.
-const publicSitemapPaths = ["/", "/about", "/guides", "/faq", "/contact", "/privacy-policy", "/terms"] as const;
+const publicSitemapPaths = ["/", "/about", "/guides", "/faq", "/contact", "/privacy-policy", "/terms", "/reviews"] as const;
 const noindexPublicRoutes = new Set(["/create", "/status"]);
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

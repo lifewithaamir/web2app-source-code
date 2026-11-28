@@ -24,7 +24,7 @@
     <script defer src="/page-ads.js"></script>
     <script type="module" src="/page-i18n.js"></script>
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"Article","headline":"From website to Android app","description":"A practical guide to packaging a website as an Android app: requirements, themes, logos, build PINs, APK and AAB files, downloads, and Google Play.","datePublished":"2026-11-19","dateModified":"2026-11-19","author":{"@type":"Person","name":"CH Aamir Habib"},"publisher":{"@type":"Organization","name":"WebToApp Cloud","url":"https://webtoappcloud.com"},"mainEntityOfPage":{"@type":"WebPage","@id":"https://webtoappcloud.com/guides"}}
+      {"@context":"https://schema.org","@type":"CollectionPage","name":"Website-to-Android Guides for Owners","description":"Practical guides to preparing, building, and troubleshooting a website-based Android app.","dateModified":"2026-11-28","publisher":{"@type":"Organization","name":"WebToApp Cloud","url":"https://webtoappcloud.com"},"mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","position":1,"name":"Make a website ready for an Android WebView","url":"https://webtoappcloud.com/guides#mobile-readiness"},{"@type":"ListItem","position":2,"name":"Choose an APK or AAB for the right job","url":"https://webtoappcloud.com/guides#apk-or-aab"},{"@type":"ListItem","position":3,"name":"Prepare an app name, theme, and logo","url":"https://webtoappcloud.com/guides#app-identity"},{"@type":"ListItem","position":4,"name":"Understand offline limits before you build","url":"https://webtoappcloud.com/guides#offline-readiness"},{"@type":"ListItem","position":5,"name":"Troubleshoot a build or download","url":"https://webtoappcloud.com/guides#troubleshooting"}]}}
     </script>
   </head>
   <body>
@@ -38,8 +38,39 @@
       <p class="legal-eyebrow">PRACTICAL CUSTOMER GUIDE</p>
       <h1>From website to Android app</h1>
       <p class="legal-lede">WebToApp Cloud packages a website you own or have permission to use inside an Android app. The website remains the source of its pages and features; the package is a WebView wrapper, not a native rebuild.</p>
-      <p class="legal-meta"><span>Updated: 19 November 2026</span><span>About a 4-minute read</span></p>
+      <p class="legal-meta"><span>Updated: 28 November 2026</span><span>Practical guides for website owners</span></p>
       <p class="legal-meta"><span>Written by CH Aamir Habib, WebToApp Cloud operator</span></p>
+
+      <nav class="guide-toc" aria-label="Site navigation">
+        <ul>
+          <li><a href="#mobile-readiness">Make a website ready for an Android WebView</a></li>
+          <li><a href="#apk-or-aab">Choose an APK or AAB for the right job</a></li>
+          <li><a href="#app-identity">Prepare an app name, theme, and logo</a></li>
+          <li><a href="#offline-readiness">Understand offline limits before you build</a></li>
+          <li><a href="#troubleshooting">Troubleshoot a build or download</a></li>
+        </ul>
+      </nav>
+
+      <section class="guide-article" id="mobile-readiness">
+        <h2>Make a website ready for an Android WebView</h2>
+        <p>Test the live site on an Android phone before you request a package. Check narrow-screen layouts, tap targets, forms, sign-in, checkout, downloads, and external links; hover-only controls and fixed desktop widths are warning signs. Use HTTPS when available and try both Wi-Fi and mobile data. The wrapper displays the site it is given; it cannot repair broken layouts, blocked sign-in providers, or pop-ups rejected by an embedded browser. Ask your site’s developer to address those issues first.</p>
+      </section>
+      <section class="guide-article" id="apk-or-aab">
+        <h2>Choose an APK or AAB for the right job</h2>
+        <p>An APK is the installable file used for direct Android installation and device testing. An AAB is a publishing package uploaded to Google Play, which then creates device-specific downloads; it is not usually installed by tapping the bundle. WebToApp Cloud’s standard customer build is an APK. Optional Play Store package preparation is separate, and Google controls account verification, testing requirements, review, and publication. Before choosing that route, check your Play Console account’s current closed-testing rules and required declarations. Test the APK on the phones your audience uses; a successful build alone does not mean Google has approved a store listing.</p>
+      </section>
+      <section class="guide-article" id="app-identity">
+        <h2>Prepare an app name, theme, and logo</h2>
+        <p>Choose the app name people should see on their device and keep its spelling exactly as entered. Pick a theme with readable controls; its preview does not restyle your website. Use a crisp logo with the mark centered and clear space around it. The form fits logos to 1:1, 4:3, 16:9, or 9:16 without stretching, so select the proportion that suits the artwork. Avoid small lettering that will disappear at launcher-icon size. Review the preview before submitting and keep the original image in case you want to prepare a different crop.</p>
+      </section>
+      <section class="guide-article" id="offline-readiness">
+        <h2>Understand offline limits before you build</h2>
+        <p>A website wrapper does not automatically make the website work offline. Pages that rely on a server, sign-in, live inventory, payments, maps, or remote images still need a connection unless the website itself has tested offline support. Ask the site’s developer whether its service worker and cache rules cover the pages customers need, then test those pages after loading them once with the device in airplane mode. Also check how the site recovers when the connection returns and whether a form retry could submit twice. The wrapper cannot add offline data or change the website’s network behavior.</p>
+      </section>
+      <section class="guide-article" id="troubleshooting">
+        <h2>Troubleshoot a build or download</h2>
+        <p>Use the PIN status page to see whether a request is queued, building, ready, or failed; do not resubmit just because the queue is taking time. If a build fails, confirm the website is reachable and keep the PIN for a private support message. If a ready APK will not download, check device storage and browser file permissions, then retry from the status page. If it downloads but will not install, follow Android’s prompts and check device compatibility. A page error inside an installed app may come from the live website or its provider, not from the package build.</p>
+      </section>
 
       <h2>Before you request a build</h2>
       <p>Check the website on a phone first. It should open on the internet, fit a mobile screen, and allow the pages and actions you need inside a browser. Sign-in, payments, downloads, and other website features remain dependent on that site and its own providers.</p>
