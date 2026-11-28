@@ -412,6 +412,8 @@ body {
 .tutorial-facts svg { color: #38845e; }
 .video-frame {
   position: relative;
+  width: 100%;
+  min-width: 0;
   overflow: hidden;
   aspect-ratio: 16 / 9;
   min-height: 240px;
@@ -470,10 +472,11 @@ body {
 @media (max-width: 767px) {
   .tutorial-section,.faq-section { grid-template-columns: 1fr; padding-top: 40px; padding-bottom: 46px; }
   .tutorial-section { gap: 20px; }
+  .tutorial-section > * { min-width: 0; }
   .faq-section { gap: 15px; }
   .faq-list { grid-template-columns: 1fr; }
   .faq-list details:last-child:nth-child(odd) { grid-column: auto; }
-  .video-frame { min-height: 200px; }
+  .video-frame { min-height: 0; }
   .ad-placement-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .editor-panel { padding: 21px 18px; }
 }

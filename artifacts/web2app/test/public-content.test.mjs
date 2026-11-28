@@ -99,6 +99,15 @@ describe('public publisher-content pages', () => {
     expect(pageAds).not.toContain('innerHTML');
   });
 
+  it('lets the homepage tutorial video shrink to narrow mobile widths', async () => {
+    const css = await fs.readFile(path.join(root, 'src/index.css'), 'utf8');
+    const mobileRules = css.match(/@media \(max-width: 767px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+
+    expect(css).toMatch(/\.video-frame\s*\{[^}]*width:\s*100%;[^}]*min-width:\s*0;/);
+    expect(mobileRules).toContain('.tutorial-section > * { min-width: 0; }');
+    expect(mobileRules).toContain('.video-frame { min-height: 0; }');
+  });
+
   it('provides a contact route and a noindex 404 page without ads', async () => {
     const contact = await fs.readFile(path.join(publicDirectory, 'contact.html'), 'utf8');
     const notFound = await fs.readFile(path.join(publicDirectory, '404.html'), 'utf8');
