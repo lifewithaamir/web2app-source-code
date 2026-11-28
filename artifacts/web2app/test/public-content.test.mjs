@@ -131,6 +131,9 @@ describe('public publisher-content pages', () => {
     const contact = await fs.readFile(path.join(publicDirectory, 'contact.html'), 'utf8');
     const privacy = await fs.readFile(path.join(publicDirectory, 'privacy-policy.html'), 'utf8');
     const reviews = await fs.readFile(path.join(root, 'src/pages/reviews-page.tsx'), 'utf8');
+    const adminReviews = await fs.readFile(path.join(root, 'src/pages/admin-reviews-page.tsx'), 'utf8');
+    const reviewCopy = await fs.readFile(path.join(root, 'src/lib/review-copy.ts'), 'utf8');
+    const reviewStyles = await fs.readFile(path.join(root, 'src/index.css'), 'utf8');
 
     for (const section of ['mobile-readiness', 'apk-or-aab', 'app-identity', 'offline-readiness', 'troubleshooting']) {
       expect(guides).toContain(`id="${section}"`);
@@ -141,6 +144,13 @@ describe('public publisher-content pages', () => {
     expect(privacy).toContain('opt out of personalized advertising');
     expect(privacy).toContain('https://adssettings.google.com/');
     expect(reviews).toContain("rating: undefined");
+    expect(reviews).not.toContain('select-review-badge');
+    expect(reviews).not.toContain('review.badge');
+    expect(adminReviews).not.toContain('review-badge');
+    expect(reviewCopy).not.toContain('Enter your private PIN');
+    expect(reviewCopy.match(/pinPlaceholder:/g)).toHaveLength(15);
+    expect(reviewStyles).toContain('.review-pin-input {');
+    expect(reviewStyles).toContain('font-size:clamp(.78rem,3vw,.94rem)');
     expect(reviews).toContain("setLink('canonical', canonicalUrl)");
     expect(reviews).toContain("setMeta('robots', 'index, follow')");
   });

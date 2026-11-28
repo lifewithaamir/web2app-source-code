@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
-import { ArrowLeft, ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Diamond, RefreshCw, ShieldCheck, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, RefreshCw, ShieldCheck, Star } from 'lucide-react';
 import {
   getListAdminReviewsQueryKey,
   getListPublicReviewsQueryKey,
@@ -23,7 +23,6 @@ function createReviewSchema(language: string) {
   return z.object({
     pin: z.string().min(6, { message: message(language, 'errorInvalidPin') }).max(12, { message: message(language, 'errorInvalidPin') }).regex(/^(?:[A-Za-z0-9_~-]{6}|[A-Z0-9]{12})$/, { message: message(language, 'errorInvalidPin') }),
     rating: z.number({ required_error: message(language, 'errorGeneric'), invalid_type_error: message(language, 'errorGeneric') }).min(1, { message: message(language, 'errorGeneric') }).max(5, { message: message(language, 'errorGeneric') }),
-    badge: z.enum(['silver', 'gold', 'diamond']),
     comment: z.string().max(500, { message: message(language, 'errorGeneric') }),
     captchaAnswer: z.string().regex(/^\d{4}$/, { message: message(language, 'errorCaptcha') }),
   });
@@ -46,7 +45,6 @@ export function ReviewCard({ review }: { review: CustomerReview }) {
           <span className="review-stars" aria-label={`${review.rating} / 5`} data-testid={`review-rating-${review.rating}`}>
             {Array.from({ length: 5 }, (_, index) => <Star key={index} size={13} fill={index < review.rating ? 'currentColor' : 'none'} className={index < review.rating ? '' : 'empty-star'}/>)}
           </span>
-          <span className={`review-badge ${review.badge}`}><Diamond size={11}/>{message(language, review.badge === 'silver' ? 'badgeSilver' : review.badge === 'gold' ? 'badgeGold' : 'badgeDiamond').split(' ·')[0]}</span>
         </div>
       </div>
       <div className="review-card-top-meta">
@@ -84,7 +82,7 @@ export default function ReviewsPage() {
   const submitReview = useSubmitCustomerReview();
   const form = useForm<ReviewFormValues>({
     resolver: zodResolver(createReviewSchema(language)),
-    defaultValues: { pin: '', rating: undefined, badge: 'silver', comment: '', captchaAnswer: '' },
+    defaultValues: { pin: '', rating: undefined, comment: '', captchaAnswer: '' },
   });
   const { watch, setValue, reset, handleSubmit } = form;
   const rating = watch('rating');
@@ -149,14 +147,13 @@ export default function ReviewsPage() {
     submitReview.mutate({ data: {
       pin: values.pin.trim(),
       rating: values.rating,
-      badge: values.badge,
       comment: values.comment.trim() || null,
       captchaId: challenge.id,
       captchaAnswer: values.captchaAnswer,
     } }, {
       onSuccess: () => {
         setResult(true);
-        reset({ pin: '', rating: undefined, badge: 'silver', comment: '', captchaAnswer: '' });
+        reset({ pin: '', rating: undefined, comment: '', captchaAnswer: '' });
         captcha.mutate();
         void queryClient.invalidateQueries({ queryKey: getListAdminReviewsQueryKey({ status: 'pending', page: 1, pageSize: 10 }) });
       },
@@ -191,7 +188,7 @@ export default function ReviewsPage() {
             <form className="review-form" onSubmit={submit} noValidate data-testid="form-submit-review">
               <FormField control={form.control} name="pin" render={({ field }) => <FormItem>
                 <FormLabel className="review-field-label">{message(language, 'pinLabel')}</FormLabel>
-                <FormControl><input {...field} className="field font-mono" autoComplete="off" maxLength={12} placeholder={message(language, 'pinPlaceholder')} data-testid="input-review-pin"/></FormControl>
+                <FormControl><input {...field} className="field font-mono review-pin-input" autoComplete="off" maxLength={12} placeholder={message(language, 'pinPlaceholder')} data-testid="input-review-pin"/></FormControl>
                 <FormMessage/>
               </FormItem>}/>
               <FormField control={form.control} name="rating" render={({ field }) => <FormItem>
@@ -200,12 +197,6 @@ export default function ReviewsPage() {
                   {[1, 2, 3, 4, 5].map((value) => <button key={value} type="button" role="radio" aria-checked={field.value === value} aria-label={`${value} ${message(language, 'stars')}`} className={`review-star-button ${value <= rating ? 'is-lit' : ''}`} onClick={() => field.onChange(value)} data-testid={`button-review-rating-${value}`}><Star size={17} fill={value <= rating ? 'currentColor' : 'none'}/></button>)}
                 </div>
                 <FormMessage/>
-              </FormItem>}/>
-              <FormField control={form.control} name="badge" render={({ field }) => <FormItem>
-                <FormLabel className="review-field-label">{message(language, 'badgeLabel')}</FormLabel>
-                <FormControl><select {...field} className="field" data-testid="select-review-badge">
-                  <option value="silver">{message(language, 'badgeSilver')}</option><option value="gold">{message(language, 'badgeGold')}</option><option value="diamond">{message(language, 'badgeDiamond')}</option>
-                </select></FormControl><FormMessage/>
               </FormItem>}/>
               <FormField control={form.control} name="comment" render={({ field }) => <FormItem>
                 <FormLabel className="review-field-label">{message(language, 'commentLabel')}</FormLabel>

@@ -212,7 +212,8 @@ router.post("/reviews", async (req, res): Promise<void> => {
         pinHash,
         maskedAppName: eligibility.maskedAppName ?? "App •••",
         rating: input.rating,
-        badge: input.badge,
+        // Keep the legacy storage column populated; customers now rate builds with stars only.
+        badge: input.badge ?? "silver",
         comment: input.comment?.trim() || null,
         status: "pending",
         createdAt: now,

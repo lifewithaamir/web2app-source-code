@@ -16,7 +16,7 @@
     "Before sharing a package, test the website features your customers rely on—such as sign-in, checkout, forms, and external links—on the Android devices you support. A wrapper can display the site, but cannot guarantee that every third-party website feature behaves identically on every device or network.": "分享软件包前，请在支持的 Android 设备上测试客户依赖的网站功能，例如登录、结账、表单和外部链接。封装应用可以显示网站，但不能保证第三方网站功能在每台设备和每种网络上都完全相同。",
     "The homepage footer opens the active WhatsApp contact configured for the service. Contacts can change, so use that current link instead of relying on a number copied from an older message. Include a PIN only when support needs it to find your request, and never send a signing-key password.": "首页页脚会打开为服务配置的当前 WhatsApp 联系方式。联系人可能变更，请使用当前链接，而不要依赖从旧消息复制的号码。仅在支持人员需要查找请求时提供 PIN，切勿发送签名密钥密码。",
     "Google and its advertising partners may use cookies or similar identifiers to serve and measure ads. Where enabled and permitted, ads may be personalized using visits to this and other websites.": "Google 及其广告合作伙伴可能使用 Cookie 或类似标识符来投放和衡量广告。在启用且允许的情况下，广告可能会根据用户访问本网站及其他网站的记录进行个性化。",
-    "You can manage or opt out of personalized advertising through Google’s ": "您可以通过 Google 的",
+    "You can manage or opt out of personalized advertising through Google’s": "您可以通过 Google 的 ",
     ". This choice may not remove all advertising or essential browser storage. Where a consent message applies to your location, use its controls to review or change your choices.": "管理或退出个性化广告。此选择可能不会移除所有广告或必要的浏览器存储。如果您所在地区适用同意提示，请使用提示中的控件查看或更改选择。",
     "WebToApp Cloud home": "WebToApp Cloud 首页",
     "Site navigation": "网站导航",

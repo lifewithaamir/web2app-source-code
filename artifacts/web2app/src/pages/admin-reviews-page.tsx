@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Check, ChevronLeft, ChevronRight, Diamond, RefreshCw, Star, Trash2 } from 'lucide-react';
+import { BadgeCheck, Check, ChevronLeft, ChevronRight, RefreshCw, Star, Trash2 } from 'lucide-react';
 import {
   getListAdminReviewsQueryKey,
   getListPublicReviewsQueryKey,
@@ -47,7 +47,6 @@ function AdminReviewRow({
             <span className="review-stars" aria-label={`${review.rating} / 5`} data-testid={`text-admin-review-rating-${review.id}`}>
               {Array.from({ length: 5 }, (_, index) => <Star key={index} size={12} fill={index < review.rating ? 'currentColor' : 'none'} className={index < review.rating ? '' : 'empty-star'}/>)}
             </span>
-            <span className={`review-badge ${review.badge}`}><Diamond size={11}/>{copy(language, review.badge === 'silver' ? 'badgeSilver' : review.badge === 'gold' ? 'badgeGold' : 'badgeDiamond').split(' ·')[0]}</span>
             <span className={`review-status ${review.status}`} data-testid={`status-admin-review-${review.id}`}>{copy(language, review.status === 'pending' ? 'statusPending' : 'statusApproved')}</span>
             {countryFlag && <span className="review-admin-country" data-testid={`text-admin-review-country-${review.id}`} aria-label={review.countryCode ?? undefined}>{countryFlag} {review.countryCode}</span>}
             <time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>

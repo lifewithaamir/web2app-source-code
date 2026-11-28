@@ -2925,7 +2925,7 @@ components:
         captchaAnswer:
           type: string
           pattern: "^\\d{4}$"
-      required: [pin, rating, badge, captchaId, captchaAnswer]
+      required: [pin, rating, captchaId, captchaAnswer]
     CustomerReviewSubmission:
       type: object
       properties:

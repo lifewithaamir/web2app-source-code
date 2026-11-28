@@ -19,7 +19,7 @@ export interface CustomerReviewInput {
      * @maximum 5
      */
   rating: number;
-  badge: CustomerReviewBadge;
+  badge?: CustomerReviewBadge;
   /**
      * @maxLength 500
      * @nullable

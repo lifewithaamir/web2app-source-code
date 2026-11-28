@@ -426,7 +426,7 @@ export const submitCustomerReviewBodyCaptchaAnswerRegExp = new RegExp('^\\d{4}$'
 export const SubmitCustomerReviewBody = zod.object({
   "pin": zod.string().min(submitCustomerReviewBodyPinMin).max(submitCustomerReviewBodyPinMax).regex(submitCustomerReviewBodyPinRegExp),
   "rating": zod.number().min(1).max(submitCustomerReviewBodyRatingMax).multipleOf(submitCustomerReviewBodyRatingMultipleOf),
-  "badge": zod.enum(['silver', 'gold', 'diamond']),
+  "badge": zod.enum(['silver', 'gold', 'diamond']).optional(),
   "comment": zod.string().max(submitCustomerReviewBodyCommentMax).nullish(),
   "captchaId": zod.string().min(1).max(submitCustomerReviewBodyCaptchaIdMax),
   "captchaAnswer": zod.string().regex(submitCustomerReviewBodyCaptchaAnswerRegExp)
