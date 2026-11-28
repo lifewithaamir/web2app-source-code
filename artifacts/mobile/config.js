@@ -16,7 +16,7 @@ export default {
   language: contract.defaultLanguage,
   languageDirection: contract.languages.find(
     (language) => language.code === contract.defaultLanguage,
-  ).dir,
+  )?.dir ?? 'ltr',
   selectedLanguages: [contract.defaultLanguage],
   primaryColor: contract.themes[0].colors.accent,
   themeSettings: {

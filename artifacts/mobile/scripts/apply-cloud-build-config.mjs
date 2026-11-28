@@ -10,6 +10,7 @@ const supportedLanguages = new Map(
 const themesByBuildColor = new Map(
   contract.themes.map((theme) => [theme.buildColor.toLowerCase(), theme]),
 );
+const supportedLogoRatios = new Set(contract.logoRatios);
 
 export async function applyCloudBuildConfig({
   projectRoot = path.resolve(import.meta.dirname, ".."),
@@ -40,6 +41,7 @@ export async function applyCloudBuildConfig({
   const selectedLanguages = Array.isArray(payload.selectedLanguages)
     ? payload.selectedLanguages
     : [defaultLanguage];
+  const logoRatio = String(payload.logoRatio ?? "1:1");
   for (const name of ["enablePullToRefresh", "enableBackToTop"]) {
     if (payload[name] !== undefined && typeof payload[name] !== "boolean") {
       throw new Error(`${name} must be a boolean.`);
@@ -49,7 +51,7 @@ export async function applyCloudBuildConfig({
   const enableBackToTop = payload.enableBackToTop === true;
   const selectedTheme = themesByBuildColor.get(themeColor.toLowerCase());
 
-  if (!appName || appName.length > 60) {
+  if (!appName || appName.length > 60 || /[\u0000-\u001f\u007f]/u.test(appName)) {
     throw new Error("The app name must contain 1 to 60 characters.");
   }
   if (
@@ -69,8 +71,14 @@ export async function applyCloudBuildConfig({
   if (!["https:", "http:"].includes(websiteUrl.protocol)) {
     throw new Error("The website URL must use HTTP or HTTPS.");
   }
+  if (!websiteUrl.hostname) {
+    throw new Error("The website URL must include a valid host.");
+  }
   if (!selectedTheme) {
     throw new Error("Choose one of the supported app themes.");
+  }
+  if (!supportedLogoRatios.has(logoRatio)) {
+    throw new Error("Choose one of the supported logo image ratios.");
   }
   if (
     !supportedLanguages.has(defaultLanguage) ||
@@ -111,7 +119,7 @@ export async function applyCloudBuildConfig({
     languageDirection: selectedLanguage.dir,
     selectedLanguages,
     primaryColor: selectedTheme.colors.accent,
-    logoRatio: String(payload.logoRatio ?? "1:1"),
+    logoRatio,
     themeSettings: {
       defaultTheme: selectedTheme.id,
       splashTagline: currentTaglineMatch?.[1] ?? "Build, convert, launch",
@@ -127,6 +135,10 @@ export async function applyCloudBuildConfig({
     accentColor: selectedTheme.colors.accent,
     enablePullToRefresh,
     enableBackToTop,
+    defaultLanguage,
+    languageDirection: selectedLanguage.dir,
+    selectedLanguages,
+    logoRatio,
   };
 
   appJson.expo.name = appName;
@@ -153,6 +165,9 @@ export async function applyCloudBuildConfig({
     }
     if (!["https:", "http:"].includes(logoUrl.protocol)) {
       throw new Error("The app logo URL must use HTTP or HTTPS.");
+    }
+    if (!logoUrl.hostname) {
+      throw new Error("The app logo URL must include a valid host.");
     }
     const response = await fetchImpl(logoUrl, { signal: AbortSignal.timeout(20_000) });
     if (!response.ok) {

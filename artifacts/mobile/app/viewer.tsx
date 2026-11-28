@@ -1,5 +1,6 @@
 import React, { useCallback, useState, useEffect, useRef } from 'react';
 import {
+  AppState,
   RefreshControl,
   ScrollView,
   View,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { getTheme } from '@/constants/themes';
 import BrandSplashOverlay from '@/components/BrandSplashOverlay';
@@ -22,23 +24,24 @@ const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
 const nativeAppPwaPolicy = `
 (function () {
-  if (window.__webToAppCloudPwaPolicyInstalled) {
-    true;
-    return;
-  }
+  if (window.__webToAppCloudPwaPolicyInstalled) return;
   window.__webToAppCloudPwaPolicyInstalled = true;
-  // Website owners can use this signal to hide only their own PWA install UI.
-  // The native wrapper does not hide or rewrite other website controls.
   window.__WEBTOAPPCLOUD_NATIVE_APP__ = true;
   window.__WEBTOAPPCLOUD_DISABLE_PWA_INSTALL_PROMPT__ = true;
-
-  window.addEventListener('beforeinstallprompt', function (event) {
-    if (!event || typeof event.preventDefault !== 'function') return;
-    event.preventDefault();
-    if (typeof event.stopImmediatePropagation === 'function') {
-      event.stopImmediatePropagation();
-    }
-  }, true);
+  var active = true;
+  function suppressInstall(event) {
+    if (!active || !event) return;
+    try { if (typeof event.preventDefault === 'function') event.preventDefault(); } catch (_) {}
+    try { if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation(); } catch (_) {}
+  }
+  function cleanup() {
+    if (!active) return;
+    active = false;
+    window.removeEventListener('beforeinstallprompt', suppressInstall, true);
+    window.removeEventListener('pagehide', cleanup);
+  }
+  window.addEventListener('beforeinstallprompt', suppressInstall, true);
+  window.addEventListener('pagehide', cleanup, { once: true });
 })();
 true;
 `;
@@ -52,18 +55,39 @@ ${nativeAppPwaPolicy}
   }
   window.__web2appBridgeInstalled = true;
 
+  var active = true;
+  var disposed = false;
+  var observer = null;
+  var timers = [];
   var lastBackToTopState = null;
   var lastPullToRefreshState = null;
   var lastScrollState = null;
 
+  function sendMessage(message) {
+    if (!active) return false;
+    try {
+      var bridge = window.ReactNativeWebView;
+      if (!bridge || typeof bridge.postMessage !== 'function') return false;
+      bridge.postMessage(JSON.stringify(message));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function isVisible(element) {
-    var style = window.getComputedStyle(element);
-    var rect = element.getBoundingClientRect();
-    return style.display !== 'none' &&
-      style.visibility !== 'hidden' &&
-      Number(style.opacity || 1) > 0.01 &&
-      rect.width > 0 &&
-      rect.height > 0;
+    if (!element || !element.isConnected) return false;
+    try {
+      var style = window.getComputedStyle(element);
+      var rect = element.getBoundingClientRect();
+      return style.display !== 'none' &&
+        style.visibility !== 'hidden' &&
+        Number(style.opacity || 1) > 0.01 &&
+        rect.width > 0 &&
+        rect.height > 0;
+    } catch (_) {
+      return false;
+    }
   }
 
   function hasBackToTopControl() {
@@ -120,49 +144,98 @@ ${nativeAppPwaPolicy}
   }
 
   function report() {
-    var backToTop = hasBackToTopControl();
-    var pullToRefresh = hasPullToRefreshControl();
-    var scrollY = window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
-    var canScroll = document.documentElement.scrollHeight > window.innerHeight + 24;
-
-    if (backToTop !== lastBackToTopState) {
-      lastBackToTopState = backToTop;
-      window.ReactNativeWebView.postMessage(JSON.stringify({
+    if (!active) return;
+    var root = document.documentElement;
+    if (!root) return;
+    try {
+      var backToTop = hasBackToTopControl();
+      var pullToRefresh = hasPullToRefreshControl();
+      var scrollY = window.pageYOffset || root.scrollTop || (document.body && document.body.scrollTop) || 0;
+      var canScroll = root.scrollHeight > window.innerHeight + 24;
+      if (backToTop !== lastBackToTopState && sendMessage({
         type: 'web2app-back-to-top',
         available: backToTop
-      }));
-    }
-
-    if (pullToRefresh !== lastPullToRefreshState) {
-      lastPullToRefreshState = pullToRefresh;
-      window.ReactNativeWebView.postMessage(JSON.stringify({
+      })) lastBackToTopState = backToTop;
+      if (pullToRefresh !== lastPullToRefreshState && sendMessage({
         type: 'web2app-pull-to-refresh',
         available: pullToRefresh
-      }));
-    }
-
-    var scrollState = String(Math.round(scrollY)) + ':' + String(canScroll);
-    if (scrollState !== lastScrollState) {
-      lastScrollState = scrollState;
-      window.ReactNativeWebView.postMessage(JSON.stringify({
+      })) lastPullToRefreshState = pullToRefresh;
+      var scrollState = String(Math.round(scrollY)) + ':' + String(canScroll);
+      if (scrollState !== lastScrollState && sendMessage({
         type: 'web2app-scroll',
         y: scrollY,
         canScroll: canScroll
-      }));
+      })) lastScrollState = scrollState;
+    } catch (_) {
+      // A site can replace or remove its document while this observer runs.
     }
   }
 
-  window.addEventListener('scroll', report, { passive: true });
-  window.addEventListener('resize', report);
-  new MutationObserver(report).observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['id', 'class', 'style', 'aria-label', 'title', 'href', 'data-testid', 'data-pull-to-refresh', 'data-webtoapp-pull-to-refresh']
-  });
-  window.setTimeout(report, 0);
-  window.setTimeout(report, 600);
-  window.setTimeout(report, 1500);
+  function stop() {
+    active = false;
+    window.removeEventListener('scroll', report);
+    window.removeEventListener('resize', report);
+    document.removeEventListener('DOMContentLoaded', attach);
+    if (observer) {
+      try { observer.disconnect(); } catch (_) {}
+      observer = null;
+    }
+    timers.forEach(function (timer) { window.clearTimeout(timer); });
+    timers = [];
+  }
+
+  function attach() {
+    if (!active || disposed || observer) return;
+    var root = document.documentElement;
+    if (!root) {
+      document.addEventListener('DOMContentLoaded', attach, { once: true });
+      return;
+    }
+    window.addEventListener('scroll', report, { passive: true });
+    window.addEventListener('resize', report);
+    if (typeof MutationObserver === 'function') {
+      try {
+        observer = new MutationObserver(report);
+        observer.observe(root, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['id', 'class', 'style', 'aria-label', 'title', 'href', 'data-testid', 'data-pull-to-refresh', 'data-webtoapp-pull-to-refresh']
+        });
+      } catch (_) {
+        observer = null;
+      }
+    }
+    timers = [0, 600, 1500].map(function (delay) {
+      return window.setTimeout(report, delay);
+    });
+  }
+
+  function pause() {
+    if (disposed || !active) return;
+    stop();
+  }
+
+  function resume() {
+    if (disposed || active) return;
+    active = true;
+    attach();
+    report();
+  }
+
+  function cleanup() {
+    if (disposed) return;
+    stop();
+    disposed = true;
+    window.removeEventListener('pagehide', cleanup);
+    window.__web2appBridgePause = null;
+    window.__web2appBridgeResume = null;
+  }
+
+  window.__web2appBridgePause = pause;
+  window.__web2appBridgeResume = resume;
+  window.addEventListener('pagehide', cleanup, { once: true });
+  attach();
 })();
 true;
 `;
@@ -181,83 +254,191 @@ export default function ViewerScreen() {
   const webviewRef = useRef<any>(null);
   const initialLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialLoadCycleRef = useRef(0);
-  const hideStartupSplash = useCallback(() => {
-    setShowStartupSplash(false);
+  const currentUrlRef = useRef<string | null>(null);
+  const mountedRef = useRef(false);
+  const screenFocusedRef = useRef(false);
+  const screenHasBlurredRef = useRef(false);
+  const appActiveRef = useRef(
+    AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
+  );
+  const canGoBackRef = useRef(canGoBack);
+  const startupPageReadyRef = useRef(startupPageReady);
+  canGoBackRef.current = canGoBack;
+  startupPageReadyRef.current = startupPageReady;
+
+  const clearInitialLoadTimer = useCallback(() => {
+    if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
+    initialLoadTimerRef.current = null;
   }, []);
 
-  // Android hardware back → WebView back if possible
+  const isScreenActive = useCallback(
+    () => mountedRef.current && screenFocusedRef.current && appActiveRef.current,
+    [],
+  );
+
+  const controlPageBridge = useCallback((action: 'Pause' | 'Resume') => {
+    try {
+      webviewRef.current?.injectJavaScript(
+        `if (typeof window.__web2appBridge${action} === "function") window.__web2appBridge${action}(); true;`,
+      );
+    } catch {
+      // The native WebView can finish tearing down before navigation cleanup runs.
+    }
+  }, []);
+
+  const hideStartupSplash = useCallback(() => {
+    if (mountedRef.current) setShowStartupSplash(false);
+  }, []);
+
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (canGoBack) {
-        webviewRef.current?.goBack();
-        return true;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      screenFocusedRef.current = false;
+      clearInitialLoadTimer();
+    };
+  }, [clearInitialLoadTimer]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      appActiveRef.current = nextState !== 'background' && nextState !== 'inactive';
+      if (!appActiveRef.current) {
+        clearInitialLoadTimer();
+        if (mountedRef.current && screenFocusedRef.current) {
+          controlPageBridge('Pause');
+          setRefreshing(false);
+        }
+        return;
       }
-      return false;
+      if (mountedRef.current && screenFocusedRef.current) {
+        controlPageBridge('Resume');
+        if (!startupPageReadyRef.current) setStartupPageReady(true);
+      }
     });
-    return () => sub.remove();
-  }, [canGoBack]);
+    return () => subscription.remove();
+  }, [clearInitialLoadTimer, controlPageBridge]);
+
+  useFocusEffect(
+    useCallback(() => {
+      screenFocusedRef.current = true;
+      if (screenHasBlurredRef.current) {
+        controlPageBridge('Resume');
+        if (mountedRef.current && !startupPageReadyRef.current) {
+          setStartupPageReady(true);
+        }
+      }
+
+      const backSubscription = Platform.OS === 'android'
+        ? BackHandler.addEventListener('hardwareBackPress', () => {
+            if (!isScreenActive() || !canGoBackRef.current) return false;
+            try {
+              webviewRef.current?.goBack();
+              return true;
+            } catch {
+              return false;
+            }
+          })
+        : null;
+
+      return () => {
+        screenFocusedRef.current = false;
+        screenHasBlurredRef.current = true;
+        clearInitialLoadTimer();
+        controlPageBridge('Pause');
+        backSubscription?.remove();
+      };
+    }, [clearInitialLoadTimer, controlPageBridge, isScreenActive]),
+  );
 
   const theme = getTheme(appConfig.themeSettings.defaultTheme);
 
   const onNavState = (state: WebViewNavigation) => {
+    if (!isScreenActive() || !state) return;
     setCanGoBack(state.canGoBack);
   };
 
   const onRefresh = () => {
+    if (!isScreenActive() || !webviewRef.current) {
+      if (mountedRef.current) setRefreshing(false);
+      return;
+    }
     setRefreshing(true);
-    webviewRef.current?.reload();
+    try {
+      webviewRef.current.reload();
+    } catch {
+      setRefreshing(false);
+    }
   };
 
-  const onLoadEnd = () => {
+  const eventMatchesCurrentUrl = (event?: { nativeEvent?: { url?: string } }) => {
+    const eventUrl = event?.nativeEvent?.url;
+    return !eventUrl || !currentUrlRef.current || eventUrl === currentUrlRef.current;
+  };
+
+  const onLoadEnd = (event?: { nativeEvent?: { url?: string } }) => {
+    if (!isScreenActive() || !eventMatchesCurrentUrl(event)) return;
     setRefreshing(false);
-    if (startupPageReady) return;
-    if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
+    if (startupPageReadyRef.current) return;
+    clearInitialLoadTimer();
     const loadCycle = initialLoadCycleRef.current;
-    initialLoadTimerRef.current = setTimeout(() => {
-      if (loadCycle === initialLoadCycleRef.current) setStartupPageReady(true);
+    let timer: ReturnType<typeof setTimeout>;
+    timer = setTimeout(() => {
+      if (initialLoadTimerRef.current !== timer) return;
       initialLoadTimerRef.current = null;
+      if (
+        loadCycle === initialLoadCycleRef.current &&
+        isScreenActive()
+      ) {
+        setStartupPageReady(true);
+      }
     }, 650);
+    initialLoadTimerRef.current = timer;
   };
 
-  const onLoadFailure = (event?: { nativeEvent?: { isForMainFrame?: boolean } }) => {
+  const onLoadFailure = (event?: { nativeEvent?: { isForMainFrame?: boolean; url?: string } }) => {
+    if (!isScreenActive() || !eventMatchesCurrentUrl(event)) return;
     if (event?.nativeEvent?.isForMainFrame === false) return;
-    if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
-    initialLoadTimerRef.current = null;
+    initialLoadCycleRef.current += 1;
+    clearInitialLoadTimer();
     setRefreshing(false);
     setStartupPageReady(true);
   };
 
-  const onLoadStart = () => {
-    if (!startupPageReady) {
-      initialLoadCycleRef.current += 1;
-      if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
-      initialLoadTimerRef.current = null;
-    }
+  const onLoadStart = (event?: { nativeEvent?: { url?: string } }) => {
+    if (!isScreenActive()) return;
+    currentUrlRef.current = event?.nativeEvent?.url ?? currentUrlRef.current;
+    initialLoadCycleRef.current += 1;
+    clearInitialLoadTimer();
+    setRefreshing(false);
     setWebsiteHasBackToTop(false);
+    setWebsiteHasPullToRefresh(false);
     setPageCanScroll(false);
     setScrollY(0);
   };
 
-  useEffect(
-    () => () => {
-      if (initialLoadTimerRef.current) clearTimeout(initialLoadTimerRef.current);
-    },
-    [],
-  );
-
-  const onWebViewMessage = (event: { nativeEvent: { data: string } }) => {
+  const onWebViewMessage = (event: { nativeEvent?: { data?: string } }) => {
+    if (!isScreenActive()) return;
+    const rawData = event?.nativeEvent?.data;
+    if (typeof rawData !== 'string' || rawData.length > 16_384) return;
     try {
-      const message = JSON.parse(event.nativeEvent.data);
+      const message = JSON.parse(rawData);
+      if (!message || typeof message !== 'object' || Array.isArray(message)) return;
       if (message.type === 'web2app-back-to-top') {
-        setWebsiteHasBackToTop(Boolean(message.available));
+        if (typeof message.available === 'boolean') {
+          setWebsiteHasBackToTop(message.available);
+        }
       }
       if (message.type === 'web2app-pull-to-refresh') {
-        setWebsiteHasPullToRefresh(Boolean(message.available));
+        if (typeof message.available === 'boolean') {
+          setWebsiteHasPullToRefresh(message.available);
+        }
       }
       if (message.type === 'web2app-scroll') {
-        setScrollY(Number(message.y) || 0);
-        setPageCanScroll(Boolean(message.canScroll));
+        const y = Number(message.y);
+        if (Number.isFinite(y) && y >= 0 && typeof message.canScroll === 'boolean') {
+          setScrollY(Math.min(Math.round(y), 1_000_000));
+          setPageCanScroll(message.canScroll);
+        }
       }
     } catch {
       // Ignore messages sent by the website that are not JSON bridge events.
@@ -265,9 +446,14 @@ export default function ViewerScreen() {
   };
 
   const scrollToTop = () => {
-    webviewRef.current?.injectJavaScript(
-      'window.scrollTo({ top: 0, behavior: "smooth" }); true;',
-    );
+    if (!isScreenActive()) return;
+    try {
+      webviewRef.current?.injectJavaScript(
+        'window.scrollTo({ top: 0, behavior: "smooth" }); true;',
+      );
+    } catch {
+      // The WebView may be navigating or already disposed.
+    }
   };
 
   return (
@@ -281,6 +467,7 @@ export default function ViewerScreen() {
         },
       ]}
       onLayout={(event) => {
+        if (!mountedRef.current) return;
         const measuredHeight = Math.max(
           1,
           event.nativeEvent.layout.height - insets.top - insets.bottom,

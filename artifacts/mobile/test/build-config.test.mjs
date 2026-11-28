@@ -88,7 +88,10 @@ for (const theme of contract.themes) {
     assert.equal(nativeConfig.accentColor, theme.colors.accent);
     assert.equal(nativeConfig.enablePullToRefresh, true);
     assert.equal(nativeConfig.enableBackToTop, false);
-    assert.equal("selectedLanguages" in nativeConfig, false);
+    assert.equal(nativeConfig.defaultLanguage, contract.defaultLanguage);
+    assert.equal(nativeConfig.languageDirection, "ltr");
+    assert.deepEqual(nativeConfig.selectedLanguages, [contract.defaultLanguage]);
+    assert.equal(nativeConfig.logoRatio, "4:3");
     assert.equal(
       (await fs.stat(
         path.join(projectRoot, "native-android/app/src/main/res/drawable-nodpi/app_icon.png"),
@@ -224,6 +227,15 @@ for (const language of contract.languages) {
     assert.equal(mobileConfig.language, language.code);
     assert.equal(mobileConfig.languageDirection, language.dir);
     assert.deepEqual(mobileConfig.selectedLanguages, [language.code]);
+    const nativeConfig = JSON.parse(
+      await fs.readFile(
+        path.join(projectRoot, "native-android/app/src/main/assets/web2app-config.json"),
+        "utf8",
+      ),
+    );
+    assert.equal(nativeConfig.defaultLanguage, language.code);
+    assert.equal(nativeConfig.languageDirection, language.dir);
+    assert.deepEqual(nativeConfig.selectedLanguages, [language.code]);
   });
 }
 
@@ -252,6 +264,58 @@ test("build config rejects unsupported or incomplete language selections", async
       },
     }),
     /include the default language/,
+  );
+});
+
+for (const logoRatio of contract.logoRatios) {
+  test(`native build config preserves the ${logoRatio} logo ratio`, async (t) => {
+    const projectRoot = await makeProject();
+    t.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
+
+    await applyCloudBuildConfig({
+      projectRoot,
+      payload: {
+        ...basePayload,
+        themeColor: contract.themes[0].buildColor,
+        logoRatio,
+      },
+    });
+
+    const nativeConfig = JSON.parse(
+      await fs.readFile(
+        path.join(projectRoot, "native-android/app/src/main/assets/web2app-config.json"),
+        "utf8",
+      ),
+    );
+    assert.equal(nativeConfig.logoRatio, logoRatio);
+  });
+}
+
+test("build config rejects unsupported logo ratios and control characters in app names", async (t) => {
+  const projectRoot = await makeProject();
+  t.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
+
+  await assert.rejects(
+    applyCloudBuildConfig({
+      projectRoot,
+      payload: {
+        ...basePayload,
+        themeColor: contract.themes[0].buildColor,
+        logoRatio: "2:1",
+      },
+    }),
+    /supported logo image ratios/,
+  );
+  await assert.rejects(
+    applyCloudBuildConfig({
+      projectRoot,
+      payload: {
+        ...basePayload,
+        appName: "Bakery\nApp",
+        themeColor: contract.themes[0].buildColor,
+      },
+    }),
+    /app name must contain/,
   );
 });
 

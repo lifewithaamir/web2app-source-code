@@ -13,16 +13,16 @@ def appName = String.valueOf(appConfig.appName ?: "WebToApp Cloud")
 def appVersionCode = Integer.valueOf(String.valueOf(appConfig.versionCode ?: 1))
 
 android {
-    namespace "com.webtoappcloud.wrapper"
-    compileSdk 36
+    namespace = "com.webtoappcloud.wrapper"
+    compileSdk = 36
 
     defaultConfig {
-        applicationId String.valueOf(appConfig.applicationId ?: "com.anonymous.mobile")
-        minSdk 24
-        targetSdk 36
-        versionCode appVersionCode
-        versionName String.valueOf(appConfig.versionName ?: "1.0.0")
-        resValue "string", "app_name", appName
+        applicationId = String.valueOf(appConfig.applicationId ?: "com.anonymous.mobile")
+        minSdk = 24
+        targetSdk = 36
+        versionCode = appVersionCode
+        versionName = String.valueOf(appConfig.versionName ?: "1.0.0")
+        resValue("string", "app_name", appName)
     }
 
     signingConfigs {
@@ -30,24 +30,24 @@ android {
             def keystorePath = System.getenv("ANDROID_KEYSTORE_FILE")
             def keystoreFile = keystorePath ? file(keystorePath) : null
             if (keystoreFile != null && keystoreFile.exists()) {
-                storeFile keystoreFile
-                storeType "PKCS12"
-                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                storeFile = keystoreFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
             } else {
                 // Customer APK builds use a disposable CI key; Play Store builds
                 // pass the customer's persistent upload-key environment values.
                 def apkKeystorePath = System.getenv("ANDROID_DEBUG_KEYSTORE_FILE")
                 def apkKeystoreFile = apkKeystorePath ? file(apkKeystorePath) : null
                 if (apkKeystoreFile != null && apkKeystoreFile.exists()) {
-                    storeFile apkKeystoreFile
-                    storeType "PKCS12"
-                    storePassword "android"
-                    keyAlias "webtoapp-apk"
-                    keyPassword "android"
+                    storeFile = apkKeystoreFile
+                    storeType = "PKCS12"
+                    storePassword = "android"
+                    keyAlias = "webtoapp-apk"
+                    keyPassword = "android"
                 } else {
-                    initWith signingConfigs.debug
+                    initWith(signingConfigs.debug)
                 }
             }
         }
@@ -55,22 +55,28 @@ android {
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.debug
         }
         release {
-            signingConfig signingConfigs.release
-            minifyEnabled true
-            shrinkResources true
+            signingConfig = signingConfigs.release
+            minifyEnabled = true
+            // The generated per-customer app icon was absent from release APK
+            // outputs despite keep.xml. Keep resources intact until the package
+            // verifier confirms that optimization can safely be restored.
+            shrinkResources = false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
         resources {
             excludes += [
                 "META-INF/AL2.0",

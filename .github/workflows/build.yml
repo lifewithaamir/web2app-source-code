@@ -165,6 +165,14 @@ jobs:
         working-directory: artifacts/mobile/native-android
         run: ./gradlew bundleRelease --no-daemon
 
+      - name: Verify selected logo and native compatibility in release AAB
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          AAB="$(find artifacts/mobile/native-android/app/build/outputs/bundle/release -name '*.aab' -print -quit)"
+          test -n "$AAB"
+          node artifacts/mobile/scripts/verify-release-apk-branding.mjs "$AAB"
+
       - name: Record release AAB size
         if: github.event_name == 'workflow_dispatch'
         working-directory: artifacts/mobile/native-android

@@ -244,6 +244,14 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
         run: ./gradlew bundleRelease --no-daemon
 
+      - name: Verify Play Store bundle branding and native compatibility
+        id: verify_bundle
+        run: |
+          set -euo pipefail
+          AAB="$(find artifacts/mobile/native-android/app/build/outputs/bundle/release -name '*.aab' -print -quit)"
+          test -n "$AAB"
+          node artifacts/mobile/scripts/verify-release-apk-branding.mjs "$AAB"
+
       - name: Assemble Play Store package
         id: package
         env:

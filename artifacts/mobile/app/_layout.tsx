@@ -16,7 +16,9 @@ import {
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync().catch((error) => {
+  console.warn('Could not keep the startup screen visible while fonts load.', error);
+});
 
 const queryClient = new QueryClient();
 const isNativePlatform = Platform.OS !== 'web';
@@ -52,7 +54,9 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
+      void SplashScreen.hideAsync().catch((error) => {
+        console.warn('Could not hide the startup screen.', error);
+      });
     }
   }, [fontsLoaded, fontError]);
 
