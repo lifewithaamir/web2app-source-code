@@ -17,7 +17,11 @@ function boundedString(value: unknown, maxLength = 256): string | undefined {
 
 function numericStatus(record: JsonRecord, nested?: JsonRecord): number | undefined {
   const response = isRecord(nested?.res) ? nested.res : undefined;
-  const candidate = record.statusCode ?? record.status_code ?? response?.statusCode;
+  const candidate =
+    record.statusCode ??
+    record.status_code ??
+    record.status ??
+    response?.statusCode;
   return typeof candidate === "number" && Number.isInteger(candidate)
     ? candidate
     : undefined;
@@ -54,18 +58,25 @@ function classifyLog(
   message: string,
   nested?: JsonRecord,
 ): PersistedLogEntry["level"] | undefined {
-  const explicitLevel = levelFromValue(record.severity ?? record.level) ??
-    levelFromValue(nested?.severity ?? nested?.level);
+  const explicitLevel =
+    levelFromValue(record.severity ?? record.level ?? record.logLevel) ??
+    levelFromValue(nested?.severity ?? nested?.level ?? nested?.logLevel);
   if (explicitLevel) return explicitLevel;
 
   const statusCode = numericStatus(record, nested);
   if (statusCode !== undefined) {
     if (statusCode >= 500) return "error";
-    if (statusCode >= 400 && statusCode !== 401 && statusCode !== 404) return "warn";
+    if (statusCode >= 400 && statusCode !== 401 && statusCode !== 404) {
+      return "warn";
+    }
   }
 
   if (/\bstderr\s+F\b/i.test(message)) return "error";
-  if (/\b(fatal|critical|panic|uncaught exception|unhandled rejection|failed|failure|exception|crash(?:ed)?)\b/i.test(message)) {
+  if (
+    /\b(fatal|critical|panic|uncaught exception|unhandled rejection|failed|failure|exception|crash(?:ed)?)\b/i.test(
+      message,
+    )
+  ) {
     return "error";
   }
   if (/\b(warn(?:ing)?)\b/i.test(message)) return "warn";
@@ -73,12 +84,15 @@ function classifyLog(
 }
 
 function logMessage(record: JsonRecord, nested?: JsonRecord): string | undefined {
-  const raw = record.message ?? record.log ?? record.msg;
+  const raw = record.message ?? record.log ?? record.msg ?? record.body;
   const message = boundedString(raw, 8_000);
   if (!message) return undefined;
   if (nested) {
-    const nestedMessage = boundedString(nested.msg, 4_000) ??
-      (isRecord(nested.err) ? boundedString(nested.err.message, 4_000) : undefined);
+    const nestedMessage =
+      boundedString(nested.msg, 4_000) ??
+      (isRecord(nested.err)
+        ? boundedString(nested.err.message, 4_000)
+        : undefined);
     if (nestedMessage) return nestedMessage;
   }
   return message;
@@ -86,7 +100,10 @@ function logMessage(record: JsonRecord, nested?: JsonRecord): string | undefined
 
 function toPersistedLog(record: unknown): PersistedLogEntry | undefined {
   if (!isRecord(record)) return undefined;
-  const rawMessage = boundedString(record.message ?? record.log ?? record.msg, 8_000);
+  const rawMessage = boundedString(
+    record.message ?? record.log ?? record.msg ?? record.body,
+    8_000,
+  );
   if (!rawMessage) return undefined;
   const nested = parseEmbeddedJson(rawMessage);
   const level = classifyLog(record, rawMessage, nested);
@@ -95,14 +112,27 @@ function toPersistedLog(record: unknown): PersistedLogEntry | undefined {
   const message = logMessage(record, nested);
   if (!message) return undefined;
   const nestedError = isRecord(nested?.err) ? nested.err : undefined;
-  const stack = boundedString(
-    nestedError?.stack ?? nested?.stack ?? record.stack,
-    12_000,
-  ) ?? null;
-  const meta: Record<string, unknown> = { source: "northflank" };
-  for (const field of ["host", "project", "service", "pod", "type", "source_type"] as const) {
+  const stack =
+    boundedString(
+      nestedError?.stack ?? nested?.stack ?? record.stack,
+      12_000,
+    ) ?? null;
+  const meta: Record<string, unknown> = { source: "runtime_host" };
+  for (const field of [
+    "host",
+    "service",
+    "instance",
+    "container",
+    "environment",
+    "project",
+    "pod",
+    "type",
+    "source_type",
+  ] as const) {
     const value = boundedString(record[field]);
-    if (value) meta[field.replace("source_type", "sourceType")] = value;
+    if (value) {
+      meta[field.replace("source_type", "sourceType")] = value;
+    }
   }
   const statusCode = numericStatus(record, nested);
   if (statusCode !== undefined) meta.statusCode = statusCode;
@@ -114,12 +144,14 @@ function toPersistedLog(record: unknown): PersistedLogEntry | undefined {
   return { level, message, stack, meta };
 }
 
-export function parseNorthflankLogBatch(body: unknown):
+export function parseRuntimeLogBatch(body: unknown):
   | { ok: true; received: number; logs: PersistedLogEntry[] }
   | { ok: false; reason: "invalid" | "too_many" } {
   const records = Array.isArray(body) ? body : isRecord(body) ? [body] : null;
   if (!records) return { ok: false, reason: "invalid" };
-  if (records.length > MAX_BATCH_SIZE) return { ok: false, reason: "too_many" };
+  if (records.length > MAX_BATCH_SIZE) {
+    return { ok: false, reason: "too_many" };
+  }
   return {
     ok: true,
     received: records.length,
@@ -130,21 +162,32 @@ export function parseNorthflankLogBatch(body: unknown):
   };
 }
 
-export function isNorthflankBearerAuthorized(
+export function isRuntimeLogSinkAuthorized(
   authorizationHeader: string | undefined,
   configuredToken: string,
 ): boolean {
-  if (configuredToken.length < 32 || !authorizationHeader || authorizationHeader.length > 512) {
+  if (
+    configuredToken.length < 32 ||
+    !authorizationHeader ||
+    authorizationHeader.length > 512
+  ) {
     return false;
   }
-  const match = /^Bearer\s+([A-Za-z0-9._~+/_=-]+)$/i.exec(authorizationHeader.trim());
+  const match = /^Bearer\s+([A-Za-z0-9._~+/_=-]+)$/i.exec(
+    authorizationHeader.trim(),
+  );
   if (!match) return false;
   const presented = match[1];
   const candidates = [presented];
   if (presented.length % 4 === 0) {
     try {
       const decoded = Buffer.from(presented, "base64").toString("utf8");
-      if (decoded && Buffer.from(decoded, "utf8").toString("base64").replace(/=+$/, "") === presented.replace(/=+$/, "")) {
+      if (
+        decoded &&
+        Buffer.from(decoded, "utf8")
+          .toString("base64")
+          .replace(/=+$/, "") === presented.replace(/=+$/, "")
+      ) {
         candidates.push(decoded);
       }
     } catch {

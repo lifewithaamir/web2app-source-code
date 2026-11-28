@@ -88,14 +88,14 @@ import type {
   ListPublicReviewsParams,
   MarkApkBuildStartedBody,
   MarkApkBuildStartedParams,
-  NorthflankLogBatchInput,
-  NorthflankLogIngestResponse,
   PaymentMethod,
   PaymentMethodInput,
   PlayStoreBuildStartedInput,
   PublicConfig,
   PublicImpactStats,
   RegisterPlayStoreBuildRunParams,
+  RuntimeLogBatchInput,
+  RuntimeLogIngestResponse,
   SuccessResponse,
   UpdateAdminStorageLimit,
   UploadLocalObjectParams,
@@ -517,26 +517,26 @@ export const useReportClientError = <TError = ErrorType<void>,
       return useMutation(getReportClientErrorMutationOptions(options));
     }
 
-export const getReceiveNorthflankLogsUrl = () => {
+export const getReceiveRuntimeLogsUrl = () => {
 
 
 
 
-  return `/api/telemetry/northflank`
+  return `/api/telemetry/runtime`
 }
 
 /**
- * Stores warning and error entries from Northflank's JSON HTTP log sink. Requires the configured bearer token.
- * @summary Receive authenticated Northflank runtime logs
+ * Stores warning and error entries from a hosting provider's JSON HTTP log drain. Requires the configured runtime log bearer token.
+ * @summary Receive authenticated runtime logs
  */
-export const receiveNorthflankLogs = async (northflankLogBatchInput: NorthflankLogBatchInput, options?: Parameters<typeof customFetch>[1]): Promise<NorthflankLogIngestResponse> => {
+export const receiveRuntimeLogs = async (runtimeLogBatchInput: RuntimeLogBatchInput, options?: Parameters<typeof customFetch>[1]): Promise<RuntimeLogIngestResponse> => {
 
-  return customFetch<NorthflankLogIngestResponse>(getReceiveNorthflankLogsUrl(),
+  return customFetch<RuntimeLogIngestResponse>(getReceiveRuntimeLogsUrl(),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(northflankLogBatchInput)
+    body: JSON.stringify(runtimeLogBatchInput)
   }
 );}
 
@@ -544,11 +544,11 @@ export const receiveNorthflankLogs = async (northflankLogBatchInput: NorthflankL
 
 
 
-export const getReceiveNorthflankLogsMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveNorthflankLogs>>, TError,{data: BodyType<NorthflankLogBatchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof receiveNorthflankLogs>>, TError,{data: BodyType<NorthflankLogBatchInput>}, TContext> => {
+export const getReceiveRuntimeLogsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveRuntimeLogs>>, TError,{data: BodyType<RuntimeLogBatchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof receiveRuntimeLogs>>, TError,{data: BodyType<RuntimeLogBatchInput>}, TContext> => {
 
-const mutationKey = ['receiveNorthflankLogs'];
+const mutationKey = ['receiveRuntimeLogs'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -558,10 +558,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof receiveNorthflankLogs>>, {data: BodyType<NorthflankLogBatchInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof receiveRuntimeLogs>>, {data: BodyType<RuntimeLogBatchInput>}> = (props) => {
           const {data} = props ?? {};
 
-          return  receiveNorthflankLogs(data,requestOptions)
+          return  receiveRuntimeLogs(data,requestOptions)
         }
 
 
@@ -571,22 +571,22 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type ReceiveNorthflankLogsMutationResult = NonNullable<Awaited<ReturnType<typeof receiveNorthflankLogs>>>
-    export type ReceiveNorthflankLogsMutationBody = BodyType<NorthflankLogBatchInput>
-    export type ReceiveNorthflankLogsMutationError = ErrorType<void>
+    export type ReceiveRuntimeLogsMutationResult = NonNullable<Awaited<ReturnType<typeof receiveRuntimeLogs>>>
+    export type ReceiveRuntimeLogsMutationBody = BodyType<RuntimeLogBatchInput>
+    export type ReceiveRuntimeLogsMutationError = ErrorType<void>
 
     /**
- * @summary Receive authenticated Northflank runtime logs
+ * @summary Receive authenticated runtime logs
  */
-export const useReceiveNorthflankLogs = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveNorthflankLogs>>, TError,{data: BodyType<NorthflankLogBatchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+export const useReceiveRuntimeLogs = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveRuntimeLogs>>, TError,{data: BodyType<RuntimeLogBatchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
-        Awaited<ReturnType<typeof receiveNorthflankLogs>>,
+        Awaited<ReturnType<typeof receiveRuntimeLogs>>,
         TError,
-        {data: BodyType<NorthflankLogBatchInput>},
+        {data: BodyType<RuntimeLogBatchInput>},
         TContext
       > => {
-      return useMutation(getReceiveNorthflankLogsMutationOptions(options));
+      return useMutation(getReceiveRuntimeLogsMutationOptions(options));
     }
 
 export const getCreateCaptchaUrl = () => {

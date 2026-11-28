@@ -72,6 +72,24 @@ To move a local-storage deployment to S3, keep the local volume available and co
 
 Keep secrets in the hosting provider’s secret manager. Never commit `.env`, database credentials, GitHub tokens, or storage keys. Configure `PUBLIC_BASE_URL` as the public **API origin**. For automatic builds, set `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` that can dispatch workflows in that repository.
 
+### Provider-neutral deployment
+
+The production app uses the repository's standard Node.js and pnpm commands; it does not require a provider SDK, provider-specific build script, or provider-specific start command. Any Node.js host that supports the requirements below can build and run it:
+
+1. Provide Node.js 24, pnpm 10.26.1, PostgreSQL, and the required secrets.
+2. Install and build from the repository root:
+
+   ```bash
+   pnpm install --frozen-lockfile
+   pnpm run build
+   ```
+
+3. Start the combined API and web service with `pnpm start` (also declared in `Procfile`). The server listens on `0.0.0.0` using the host-provided `PORT`, with `8080` as a local default.
+4. Configure the platform health check to request `/api/healthz`.
+5. Choose persistent local storage for a single server with a durable volume, or shared S3-compatible storage for ephemeral or multi-instance deployments. Keep PostgreSQL and object-storage credentials in the host's secret manager.
+
+The default setup serves the built website and API from the same origin. For separate web and API domains, use the CORS, cookie, and API-origin settings described above. When moving hosts, migrate the database and persistent files before switching traffic; changing the hosting provider alone does not move stored data.
+
 The app-download and handling fee is configured separately with `DOWNLOAD_FEE_USD`. The optional Play Store publishing offer is managed from **Admin → Public site settings** and is stored in the database, so changing it updates the public homepage without a rebuild or redeploy. Add a Play Store publishing WhatsApp contact under **Admin → Settings** to give customers a direct inquiry link.
 
 ## Build an Android APK locally

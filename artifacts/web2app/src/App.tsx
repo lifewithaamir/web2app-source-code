@@ -3255,7 +3255,7 @@ function AdminLogs() {
 
   return <AdminGate><AdminShell active="logs">
     <div className="admin-page-heading">
-      <div><div className="eyebrow">APP DIAGNOSTICS</div><h1>System logs</h1><p>App server, browser, GitHub build, and forwarded Northflank runtime errors stay here for three days.</p><p>To forward Northflank runtime warnings and errors, set <code>NORTHFLANK_LOG_SINK_TOKEN</code> on the API service, then create an HTTP log sink using Bearer authentication, JSON encoding, and <code>/api/telemetry/northflank</code>. Northflank build and control-plane logs remain separate.</p></div>
+      <div><div className="eyebrow">APP DIAGNOSTICS</div><h1>System logs</h1><p>App server, browser, GitHub build, and forwarded hosting-runtime errors stay here for three days.</p><p>If your hosting provider supports an HTTP/JSON log drain, set <code>RUNTIME_LOG_SINK_TOKEN</code> on the API service and send warning/error logs with Bearer authentication to <code>/api/telemetry/runtime</code>. Build and platform control-plane logs stay separate unless your provider forwards them.</p></div>
       <FeedbackRefreshButton onRefresh={() => query.refetch()} isFetching={query.isFetching} testId="button-refresh-system-logs"/>
     </div>
     <div className="table-toolbar system-log-toolbar">
@@ -3289,7 +3289,7 @@ function AdminLogs() {
     <div className="system-log-list" aria-live="polite">
       {query.isLoading ? <div className="table-skeleton"><i/><i/><i/><i/></div> :
         query.isError ? <LoadError retry={() => query.refetch()} message="Could not load system logs."/> :
-        !result?.items.length ? <div className="empty-state"><div className="empty-icon"><FileText/></div><h3>No logs yet</h3><p>App server, browser, GitHub build, and forwarded Northflank runtime errors will appear here.</p></div> :
+        !result?.items.length ? <div className="empty-state"><div className="empty-icon"><FileText/></div><h3>No logs yet</h3><p>App server, browser, GitHub build, and forwarded hosting-runtime errors will appear here.</p></div> :
         result.items.map((log: AdminSystemLog) => <article className={`system-log-card system-log-${log.level}`} key={log.id} data-testid={`system-log-${log.id}`}>
           <div className="system-log-card-header">
             <span className={`system-log-level system-log-level-${log.level}`}>{log.level}</span>

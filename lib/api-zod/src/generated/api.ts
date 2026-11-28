@@ -169,27 +169,27 @@ export const ReportClientErrorResponse = zod.object({
 
 
 /**
- * Stores warning and error entries from Northflank's JSON HTTP log sink. Requires the configured bearer token.
- * @summary Receive authenticated Northflank runtime logs
+ * Stores warning and error entries from a hosting provider's JSON HTTP log drain. Requires the configured runtime log bearer token.
+ * @summary Receive authenticated runtime logs
  */
-export const receiveNorthflankLogsBodyOneMax = 100;
+export const receiveRuntimeLogsBodyOneMax = 100;
 
 
 
-export const ReceiveNorthflankLogsBody = zod.union([zod.array(zod.record(zod.string(), zod.unknown())).max(receiveNorthflankLogsBodyOneMax),zod.record(zod.string(), zod.unknown())])
+export const ReceiveRuntimeLogsBody = zod.union([zod.array(zod.record(zod.string(), zod.unknown())).max(receiveRuntimeLogsBodyOneMax),zod.record(zod.string(), zod.unknown())])
 
-export const receiveNorthflankLogsResponseAcceptedMin = 0;
+export const receiveRuntimeLogsResponseAcceptedMin = 0;
 
-export const receiveNorthflankLogsResponseRecordedMin = 0;
+export const receiveRuntimeLogsResponseRecordedMin = 0;
 
-export const receiveNorthflankLogsResponseIgnoredMin = 0;
+export const receiveRuntimeLogsResponseIgnoredMin = 0;
 
 
 
-export const ReceiveNorthflankLogsResponse = zod.object({
-  "accepted": zod.number().min(receiveNorthflankLogsResponseAcceptedMin),
-  "recorded": zod.number().min(receiveNorthflankLogsResponseRecordedMin),
-  "ignored": zod.number().min(receiveNorthflankLogsResponseIgnoredMin)
+export const ReceiveRuntimeLogsResponse = zod.object({
+  "accepted": zod.number().min(receiveRuntimeLogsResponseAcceptedMin),
+  "recorded": zod.number().min(receiveRuntimeLogsResponseRecordedMin),
+  "ignored": zod.number().min(receiveRuntimeLogsResponseIgnoredMin)
 })
 
 

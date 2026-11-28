@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { isNorthflankBearerAuthorized, parseNorthflankLogBatch } from "../lib/northflank-log-sink";
+import {
+  isRuntimeLogSinkAuthorized,
+  parseRuntimeLogBatch,
+} from "../lib/runtime-log-sink";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
-import { Router, type IRouter, type Request } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import {
   CreateCaptchaResponse,
   GetPublicConfigResponse,
@@ -197,23 +200,28 @@ router.post("/telemetry/client-errors", async (req, res): Promise<void> => {
   res.status(202).json(ReportClientErrorResponse.parse({ success: true }));
 });
 
-router.post("/telemetry/northflank", async (req, res): Promise<void> => {
-  const configuredToken = process.env.NORTHFLANK_LOG_SINK_TOKEN?.trim();
+const receiveRuntimeLogs = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const configuredToken =
+    process.env.RUNTIME_LOG_SINK_TOKEN?.trim() ||
+    process.env.NORTHFLANK_LOG_SINK_TOKEN?.trim();
   if (!configuredToken || configuredToken.length < 32) {
-    res.status(503).json({ message: "Northflank log forwarding is not configured." });
+    res.status(503).json({ message: "Runtime log forwarding is not configured." });
     return;
   }
-  if (!isNorthflankBearerAuthorized(req.headers.authorization, configuredToken)) {
-    res.status(401).json({ message: "Northflank log sink authorization failed." });
+  if (!isRuntimeLogSinkAuthorized(req.headers.authorization, configuredToken)) {
+    res.status(401).json({ message: "Runtime log sink authorization failed." });
     return;
   }
 
-  const parsed = parseNorthflankLogBatch(req.body);
+  const parsed = parseRuntimeLogBatch(req.body);
   if (!parsed.ok) {
     res.status(parsed.reason === "too_many" ? 413 : 400).json({
       message: parsed.reason === "too_many"
         ? "The log batch contains too many entries."
-        : "The Northflank log batch must be a JSON object or array of objects.",
+        : "The log batch must be a JSON object or array of objects.",
     });
     return;
   }
@@ -226,7 +234,11 @@ router.post("/telemetry/northflank", async (req, res): Promise<void> => {
     recorded: parsed.logs.length,
     ignored: parsed.received - parsed.logs.length,
   });
-});
+};
+
+router.post("/telemetry/runtime", receiveRuntimeLogs);
+// Keep the previous host-specific URL as a compatibility alias during migration.
+router.post("/telemetry/northflank", receiveRuntimeLogs);
 
 router.post("/security/captcha", async (req, res) => {
   const rate = await allowRequest(

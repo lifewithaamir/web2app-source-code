@@ -7,4 +7,4 @@ Keep system logs for three days, automatically remove expired entries, and aggre
 
 **Why:** The user requested three-day cleanup and fewer repeated rows after raw request failures produced more than two thousand entries in a day.
 
-**How to apply:** Retain counts and last-seen timestamps during cleanup, keep materially different diagnostics separate, and distinguish the Replit development database from Northflank production data.
+**How to apply:** Retain counts and last-seen timestamps during cleanup, keep materially different diagnostics separate, and distinguish Replit development data from the active external production database.

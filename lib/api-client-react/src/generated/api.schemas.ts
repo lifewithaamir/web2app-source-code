@@ -46,11 +46,11 @@ export interface ClientErrorReportInput {
   route?: string;
 }
 
-export interface NorthflankLogEntryInput { [key: string]: unknown }
+export interface RuntimeLogEntryInput { [key: string]: unknown }
 
-export type NorthflankLogBatchInput = NorthflankLogEntryInput[] | NorthflankLogEntryInput;
+export type RuntimeLogBatchInput = RuntimeLogEntryInput[] | RuntimeLogEntryInput;
 
-export interface NorthflankLogIngestResponse {
+export interface RuntimeLogIngestResponse {
   /** @minimum 0 */
   accepted: number;
   /** @minimum 0 */

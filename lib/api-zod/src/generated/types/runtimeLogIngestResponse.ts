@@ -6,7 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface NorthflankLogIngestResponse {
+export interface RuntimeLogIngestResponse {
   /** @minimum 0 */
   accepted: number;
   /** @minimum 0 */

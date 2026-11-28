@@ -51,6 +51,8 @@ describe('public publisher-content pages', () => {
     const about = await fs.readFile(path.join(publicDirectory, 'about.html'), 'utf8');
     const privacy = await fs.readFile(path.join(publicDirectory, 'privacy-policy.html'), 'utf8');
     const terms = await fs.readFile(path.join(publicDirectory, 'terms.html'), 'utf8');
+    const localeDirectory = path.join(publicDirectory, 'page-locales');
+    const localeFiles = (await fs.readdir(localeDirectory)).filter((file) => file.endsWith('.json'));
 
     expect(about).toContain('CH Aamir Habib');
     expect(about).toContain('six themes');
@@ -58,7 +60,9 @@ describe('public publisher-content pages', () => {
     expect(privacy).toContain('CH Aamir Habib');
     expect(privacy).toContain('Pakistan');
     expect(privacy).toContain('under 13');
-    expect(privacy).toContain('Northflank');
+    expect(privacy).toContain('Hosting and database providers:');
+    expect(privacy).toContain('They may change if we move servers');
+    expect(privacy).not.toContain('Northflank');
     expect(privacy).toContain('GitHub Actions');
     expect(privacy).toContain('S3-compatible');
     expect(privacy).toContain('selected language for the WebToApp Cloud website interface');
@@ -67,6 +71,17 @@ describe('public publisher-content pages', () => {
     expect(terms).toContain('generated wrapper’s built-in controls are in English');
     expect(terms).not.toContain('Language choices apply to the app’s own interface');
     expect(terms).toContain('Google reviews submissions and makes its own decisions');
+
+    for (const file of localeFiles) {
+      const translations = JSON.parse(await fs.readFile(path.join(localeDirectory, file), 'utf8'));
+      expect(translations.strings['Hosting and database providers:'], `${file} has the generic provider heading`).toBeTruthy();
+      expect(
+        translations.strings['These providers host the website and API and operate or store the service database. They may change if we move servers; the data types and purposes described here remain the same.'],
+        `${file} explains provider changes without naming a host`,
+      ).toBeTruthy();
+      expect(translations.strings['November 28, 2026'], `${file} has the revised policy date`).toBeTruthy();
+      expect(JSON.stringify(translations), `${file} no longer names the previous host`).not.toContain('Northflank');
+    }
   });
 
   it('keeps AdSense off utility pages and only serves content or footer placements', async () => {

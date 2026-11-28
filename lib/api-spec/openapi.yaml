@@ -101,27 +101,27 @@ paths:
           description: Invalid error report
         "429":
           description: Too many error reports
-  /telemetry/northflank:
+  /telemetry/runtime:
     post:
-      operationId: receiveNorthflankLogs
+      operationId: receiveRuntimeLogs
       tags: [public]
-      summary: Receive authenticated Northflank runtime logs
-      description: Stores warning and error entries from Northflank's JSON HTTP log sink. Requires the configured bearer token.
+      summary: Receive authenticated runtime logs
+      description: Stores warning and error entries from a hosting provider's JSON HTTP log drain. Requires the configured runtime log bearer token.
       security:
-        - northflankLogSinkBearer: []
+        - runtimeLogSinkBearer: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NorthflankLogBatchInput"
+              $ref: "#/components/schemas/RuntimeLogBatchInput"
       responses:
         "202":
           description: Log batch accepted
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/NorthflankLogIngestResponse"
+                $ref: "#/components/schemas/RuntimeLogIngestResponse"
         "400":
           description: Invalid log batch
         "401":
@@ -1767,7 +1767,7 @@ components:
       type: apiKey
       in: cookie
       name: web2app_admin_session
-    northflankLogSinkBearer:
+    runtimeLogSinkBearer:
       type: http
       scheme: bearer
   parameters:
@@ -1814,17 +1814,17 @@ components:
           type: string
           maxLength: 256
       required: [source, kind, message]
-    NorthflankLogEntryInput:
+    RuntimeLogEntryInput:
       type: object
       additionalProperties: true
-    NorthflankLogBatchInput:
+    RuntimeLogBatchInput:
       oneOf:
         - type: array
           maxItems: 100
           items:
-            $ref: "#/components/schemas/NorthflankLogEntryInput"
-        - $ref: "#/components/schemas/NorthflankLogEntryInput"
-    NorthflankLogIngestResponse:
+            $ref: "#/components/schemas/RuntimeLogEntryInput"
+        - $ref: "#/components/schemas/RuntimeLogEntryInput"
+    RuntimeLogIngestResponse:
       type: object
       properties:
         accepted:

@@ -19,9 +19,9 @@
 - [GitHub pushes from Replit](github-push-from-replit.md) — Replit’s secure Git proxy may need separate access to a newly authorized private repository.
 - [GitHub dispatch payload limit](github-dispatch-payload-limit.md) — keep repository_dispatch client payloads under 10 top-level properties; nest app config and callbacks.
 - [GitHub Actions callback secrets](github-actions-callback-secrets.md) — isolate callback payloads; Actions reads GitHub secrets, not Replit workspace secrets.
-- [Northflank pnpm builds](northflank-pnpm-builds.md) — pin pnpm and use `allowBuilds`; newer pnpm ignores the legacy build-script allowlist.
-- [Northflank workspace builds](northflank-workspace-builds.md) — preserve automatic website builds on Git pushes; keep production builds scoped to web/API.
-- [Database portability](database-portability.md) — prepare external schemas safely; Replit-managed production data is not a mirror of Northflank production.
+- [Portable pnpm builds](portable-pnpm-builds.md) — pin the package-manager version and approved install scripts instead of relying on a host default.
+- [Host-neutral deployments](host-neutral-deployments.md) — keep product code and policies provider-neutral while preserving the configured push-triggered deploy.
+- [Database portability](database-portability.md) — prepare external schemas safely; Replit-managed data may differ from the active production database.
 - [Integration test database safety](integration-test-db-safety.md) — run API integration tests on isolated databases because failed requests can leak into the admin queue.
 - [Build callback recovery](build-callback-recovery.md) — keep customer builds in progress through short API restarts; retry callback delivery after eight minutes without rebuilding the APK.
 - [Play Store build cancellation](playstore-build-cancellation.md) — cancel only an exactly matched GitHub run; preserve the prior ZIP, permanent key vault, and monotonic version counter.
